@@ -118,8 +118,10 @@ def build_payload(state, entity, source):
         })
     tasks.sort(key=lambda x: (x["time"], x["id"]))
     week = {d: [t["id"] for t in tasks if d in t["days"]] for d in ALL_DAYS}
+    offline = str(state.get("state")).lower() in ("unavailable", "unknown") or sched_key is None
     return {
         "ok": True,
+        "offline": offline,
         "source": source,
         "entity": entity,
         "schedule_attribute": sched_key,
@@ -187,9 +189,13 @@ def render_page(payload):
                 f'{_task_label(t)}</span>{once}</div>{rooms}'
                 f'<div class="meta">task {t["id"]} &middot; suction {e(str(t["suction"]))} '
                 f'&middot; room count {t["room_count"]}</div></article>')
-        body = "".join(cards) or '<div class="empty">no tasks</div>'
+        empty = "schedule unknown" if payload.get("offline") else "no tasks"
+        body = "".join(cards) or f'<div class="empty">{empty}</div>'
         cols.append(f'<div class="day"><h3>{day}</h3>{body}</div>')
-    grid = f'<section class="week">{"".join(cols)}</section>'
+    banner = ('<section class="error"><h2>Robot offline</h2><p>Home Assistant cannot reach the robot, '
+              'so its schedule is unknown (not empty). Check the robot has Wi-Fi.</p></section>'
+              if payload.get("offline") else "")
+    grid = banner + f'<section class="week">{"".join(cols)}</section>'
     return head + top + status + grid + footer + '</body></html>'
 
 

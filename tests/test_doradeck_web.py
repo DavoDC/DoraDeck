@@ -140,3 +140,28 @@ def test_source_has_no_ha_write_call():
     assert "data=" not in src
     assert "method=" not in src
     assert "/api/states/" in src
+
+
+# --- offline robot (BL-7): unavailable must not look like an empty schedule ---
+
+def _offline_state():
+    return {"state": "unavailable", "attributes": {"friendly_name": "Dora"}}
+
+
+def test_unavailable_robot_is_flagged_offline_in_payload():
+    p = web.build_payload(_offline_state(), "vacuum.dora_l40", "home_assistant")
+    assert p["offline"] is True and p["tasks"] == []
+
+
+def test_unavailable_robot_page_shows_banner_not_no_tasks():
+    page = web.render_page(web.build_payload(_offline_state(), "vacuum.dora_l40", "home_assistant"))
+    assert "robot offline" in page.lower()
+    assert "no tasks" not in page
+    assert "unknown" in page.lower()
+
+
+def test_online_robot_is_not_flagged_offline():
+    state = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    p = web.build_payload(state, "vacuum.dora_l40", "fixture")
+    assert p["offline"] is False
+    assert "robot offline" not in web.render_page(p).lower()

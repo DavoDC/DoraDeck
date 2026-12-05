@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Runs INSIDE the Home Assistant container (python -I). UNVERIFIED, never run yet.
+
+Modes:
+  probe   read-only: prints which Dreame config entry keys exist (names only, never values),
+          and whether the integration's protocol class and its set_property method import.
+  write   reads the full new schedule value from stdin and sets siid 8 piid 2 once.
+Credentials come from HA's own stored config entry and are never printed.
+"""
+import json
+import sys
+
+sys.path.insert(0, "/config/custom_components")
+
+ENTRIES = "/config/.storage/core.config_entries"
+
+
+def entry_data():
+    with open(ENTRIES, encoding="utf-8") as f:
+        for e in json.load(f)["data"]["entries"]:
+            if e.get("domain") == "dreame_vacuum":
+                return e["data"]
+    raise SystemExit("no dreame_vacuum config entry found")
+
+
+def make_protocol(data):
+    from dreame_vacuum.dreame.protocol import DreameVacuumProtocol
+    return DreameVacuumProtocol(
+        username=data.get("username"), password=data.get("password"), country=data.get("country"),
+        prefer_cloud=True, account_type=data.get("account_type", "mi"),
+        device_id=data.get("did"), auth_key=data.get("auth_key"))
+
+
+def main(argv):
+    mode = argv[1] if len(argv) > 1 else "probe"
+    data = entry_data()
+    if mode == "probe":
+        print("entry keys:", ", ".join(sorted(data)))
+        proto = make_protocol(data)
+        print("protocol class ok, has set_property:", hasattr(proto, "set_property"),
+              "has connect:", hasattr(proto, "connect"))
+        return 0
+    if mode == "write":
+        value = sys.stdin.read().strip()
+        if not value:
+            raise SystemExit("empty value refused")
+        proto = make_protocol(data)
+        if hasattr(proto, "connect"):
+            proto.connect()
+        result = proto.set_property(8, 2, value)
+        print("set_property returned:", bool(result))
+        return 0
+    raise SystemExit("mode must be probe or write")
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

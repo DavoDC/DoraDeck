@@ -1,0 +1,104 @@
+"""The gated writer: refuses unless David approved the exact string. Transport is always faked here."""
+import pytest
+
+import dreame_write as w
+
+EXISTING = "5-1-13:00-1111111-1-1-0-0-1124208898,1124208907;12-1-14:00-1000000-1-1-0-0-1124143370"
+NEW = "20-1-13:00-0100000-1-1-0-0-1124143369"
+
+
+class FakeTransport:
+    def __init__(self, after):
+        self.sent = []
+        self.after = after
+
+    def send(self, value):
+        self.sent.append(value)
+
+    def read(self):
+        return self.after
+
+
+def approve(tmp_path, *strings):
+    f = tmp_path / "WRITE_APPROVED"
+    f.write_text("\n".join(strings) + "\n", encoding="utf-8")
+    return f
+
+
+def test_merge_appends_one_task():
+    assert w.merge(EXISTING, NEW) == EXISTING + ";" + NEW
+
+
+def test_merge_into_empty_schedule():
+    assert w.merge("", NEW) == NEW
+
+
+def test_merge_refuses_duplicate_id():
+    with pytest.raises(w.WriteRefused, match="id 12"):
+        w.merge(EXISTING, "12-1-13:00-0100000-1-1-0-0-1124143369")
+
+
+def test_merge_refuses_malformed_task():
+    with pytest.raises(w.WriteRefused):
+        w.merge(EXISTING, "20-1-1300-0100000")
+
+
+def test_no_approval_file_refuses_before_any_send(tmp_path):
+    t = FakeTransport(EXISTING + ";" + NEW)
+    with pytest.raises(w.WriteRefused, match="approval"):
+        w.apply_task(NEW, EXISTING, t, approval_file=tmp_path / "missing", snapshot_dir=tmp_path)
+    assert t.sent == []
+
+
+def test_unapproved_string_refuses(tmp_path):
+    t = FakeTransport("")
+    f = approve(tmp_path, "21-1-13:00-0100000-1-1-0-0-1")
+    with pytest.raises(w.WriteRefused, match="not in the approval"):
+        w.apply_task(NEW, EXISTING, t, approval_file=f, snapshot_dir=tmp_path)
+    assert t.sent == []
+
+
+def test_approved_write_sends_merged_value_snapshots_and_verifies(tmp_path):
+    merged = w.merge(EXISTING, NEW)
+    t = FakeTransport(merged)
+    f = approve(tmp_path, NEW)
+    result = w.apply_task(NEW, EXISTING, t, approval_file=f, snapshot_dir=tmp_path)
+    assert t.sent == [merged]
+    assert result["verified"] is True
+    snaps = list(tmp_path.glob("snapshot-*.txt"))
+    assert len(snaps) == 1 and snaps[0].read_text(encoding="utf-8").strip() == EXISTING
+
+
+def test_readback_mismatch_is_reported_not_hidden(tmp_path):
+    t = FakeTransport(EXISTING)
+    f = approve(tmp_path, NEW)
+    result = w.apply_task(NEW, EXISTING, t, approval_file=f, snapshot_dir=tmp_path)
+    assert result["verified"] is False
+
+
+def test_one_task_only_per_call(tmp_path):
+    t = FakeTransport("")
+    f = approve(tmp_path, NEW)
+    with pytest.raises(w.WriteRefused, match="one task"):
+        w.apply_task(NEW + ";" + NEW, EXISTING, t, approval_file=f, snapshot_dir=tmp_path)
+
+
+def test_default_transport_is_disabled_until_probed():
+    with pytest.raises(w.WriteRefused, match="transport"):
+        w.ContainerTransport().send("x")
+
+
+def test_raw_rebuilds_live_strings_from_the_ha_attribute():
+    import json
+    from pathlib import Path
+    st = json.loads((Path(__file__).parent / "fixtures" / "ha_state_sample.json").read_text(encoding="utf-8"))
+    tasks = w.ds.tasks_from_attribute(st["attributes"]["schedule"])
+    raws = {t["id"]: w._raw(t) for t in tasks}
+    assert raws[12] == "12-1-14:00-1000000-1-1-0-0-1124143370"
+    assert raws[5] == "5-1-13:00-1111111-1-1-0-0-1124208898,1124208907"
+
+
+def test_web_never_imports_the_writer():
+    from pathlib import Path
+    src = (Path(__file__).parent.parent / "src" / "doradeck_web.py").read_text(encoding="utf-8")
+    assert "dreame_write" not in src
