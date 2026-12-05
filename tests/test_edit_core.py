@@ -208,3 +208,30 @@ def test_suction_and_cycles_are_icon_button_rows_not_selects():
     assert "h('select'" not in drawer
     assert "function segRow(" in html and "role: 'radiogroup'" in html and "'aria-checked'" in html
     assert ".seg button[aria-checked=true]" in html
+
+
+def test_plan_settings_file_gives_each_planned_room_its_suction_and_cycles(tmp_path):
+    p = tmp_path / "plan.json"
+    p.write_text('{"base_rooms": ["Kitchen"], "week_extras": {}, "settings": {"Kitchen": [2, 1]}}', encoding="utf-8")
+    assert ec.ds.load_plan_settings(p) == {"Kitchen": (2, 1)}
+    q = tmp_path / "none.json"
+    q.write_text('{"base_rooms": ["Kitchen"], "week_extras": {}}', encoding="utf-8")
+    assert ec.ds.load_plan_settings(q) == {}
+
+
+def test_plan_settings_rejects_out_of_range(tmp_path):
+    import pytest
+    p = tmp_path / "plan.json"
+    p.write_text('{"base_rooms": ["Kitchen"], "week_extras": {}, "settings": {"Kitchen": [9, 1]}}', encoding="utf-8")
+    with pytest.raises(ValueError, match="suction"):
+        ec.ds.load_plan_settings(p)
+
+
+def test_plan_edit_attaches_planned_settings_to_each_add(monkeypatch):
+    attrs = dict(ATTRS)
+    names = list(dict.fromkeys(ec.ds.BASE_ROOMS + [n for ex in ec.ds.WEEK_EXTRAS.values() for n in ex]))
+    attrs["rooms"] = {"M": [{"id": i + 2, "name": n} for i, n in enumerate(names)]}
+    monkeypatch.setattr(ec.ds, "PLAN_SETTINGS", {ec.ds.BASE_ROOMS[0]: (2, 1)})
+    e = ec.plan_edit(attrs)
+    rid = next(r["id"] for r in ec.rooms_list(attrs) if r["name"] == ec.ds.BASE_ROOMS[0])
+    assert e["adds"][0]["settings"][str(rid)] == [2, 1] or e["adds"][0]["settings"][rid] == [2, 1]

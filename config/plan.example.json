@@ -8,5 +8,9 @@
     "Fri": ["Study", "Laundry"],
     "Sat": ["Dining"],
     "Sun": ["Bedroom"]
+  },
+  "settings": {
+    "Kitchen": [2, 1],
+    "Hall": [2, 1]
   }
 }

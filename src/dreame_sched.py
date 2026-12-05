@@ -178,7 +178,24 @@ def load_plan(path=PLAN_FILE, fallback=None):
     return list(base), {day: list(extras.get(day, [])) for day in DAY_NAMES}
 
 
+def load_plan_settings(path=PLAN_FILE, fallback=None):
+    """{room name: (suction, cycles)} from the optional `settings` object of a plan JSON; rooms not listed stay Standard x1."""
+    p = Path(path)
+    if not p.exists() and fallback is not None:
+        p = Path(fallback)
+    out = {}
+    for name, pair in (json.loads(p.read_text(encoding="utf-8")).get("settings") or {}).items():
+        su, cy = pair
+        if su not in range(4):
+            raise ValueError(f"plan settings for {name}: suction must be 0 to 3, got {su!r}")
+        if cy not in range(1, 4):
+            raise ValueError(f"plan settings for {name}: cycles must be 1 to 3, got {cy!r}")
+        out[name] = (su, cy)
+    return out
+
+
 BASE_ROOMS, WEEK_EXTRAS = load_plan(fallback=EXAMPLE_PLAN)  # day -> extra rooms on top of the daily base
+PLAN_SETTINGS = load_plan_settings(fallback=EXAMPLE_PLAN)
 
 
 def room_settings(options):

@@ -120,5 +120,9 @@ def plan_edit(attrs):
     adds = []
     for day in DISPLAY_DAYS:
         rooms = [by_name[n] for n in ds.BASE_ROOMS + ds.WEEK_EXTRAS[day]]
-        adds.append({"days": [day], "time": ds.PLAN_TIME, "rooms": rooms})
+        add = {"days": [day], "time": ds.PLAN_TIME, "rooms": rooms}
+        planned = {str(by_name[n]): list(ds.PLAN_SETTINGS[n]) for n in ds.BASE_ROOMS + ds.WEEK_EXTRAS[day] if n in ds.PLAN_SETTINGS}
+        if planned:
+            add["settings"] = planned
+        adds.append(add)
     return {"adds": adds, "deletes": sorted(t["id"] for t in _tasks(attrs)), "missing": []}
