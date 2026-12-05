@@ -45,6 +45,16 @@ def _build(attrs, names, tid, a, label, keep=None):
                                          "per_room": ds.room_settings(keep.get("options"))}
         if "enabled" in a:
             extra["enabled"] = bool(a["enabled"])
+        chosen = {}
+        for rid, pair in (a.get("settings") or {}).items():
+            su, cy = pair
+            if su not in range(4):
+                raise ValueError("suction must be Quiet, Standard, Intense or Max")
+            if cy not in range(1, 4):
+                raise ValueError("cycles must be 1, 2 or 3")
+            chosen[int(rid)] = (su, cy)
+        if chosen:
+            extra["per_room"] = {**extra.get("per_room", {}), **chosen}
         s = ds.build_task(tid, a.get("time", ""), a.get("days") or [], rooms, _map_id(attrs), **extra)
     except (ValueError, TypeError) as e:
         return None, f"{label} {tid}: {e}"

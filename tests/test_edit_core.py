@@ -156,3 +156,27 @@ def test_header_has_a_pulsing_liveness_dot_that_respects_reduced_motion():
     assert "class: 'live ' + (d.offline ? 'off' : 'on')" in html
     assert "@keyframes pulse" in html and "prefers-reduced-motion:no-preference" in html
     assert ".live.off{" in html
+
+
+def _rooms_of(task):
+    return ec.ds.room_settings(task["string"].split("-")[8].split(","))
+
+
+def test_new_task_takes_per_room_suction_and_cycles_from_the_draft():
+    add = {"days": ["Mon"], "time": "10:00", "rooms": [2, 11], "settings": {"2": [3, 2], "11": [0, 1]}}
+    r = ec.preview(ATTRS, [add], [])
+    assert r["ok"] is True, r["errors"]
+    assert _rooms_of(r["new_tasks"][0]) == {2: (3, 2), 11: (0, 1)}
+
+
+def test_edit_changes_one_room_and_keeps_the_other():
+    edit = {"id": 5, "days": ["Mon"], "time": "13:00", "rooms": [2, 11], "settings": {"2": [1, 3]}}
+    r = ec.preview(ATTRS, [], [], edits=[edit])
+    assert r["ok"] is True, r["errors"]
+    assert _rooms_of(r["edits"][0]) == {2: (1, 3), 11: (2, 1)}
+
+
+def test_bad_suction_or_cycles_is_a_plain_error():
+    add = {"days": ["Mon"], "time": "10:00", "rooms": [2], "settings": {"2": [4, 1]}}
+    r = ec.preview(ATTRS, [add], [])
+    assert r["ok"] is False and "suction" in r["errors"][0].lower()
