@@ -664,6 +664,8 @@ function renderSettings() {
   if (!box) return;
   clear(box);
   var d = S.data, rows = [];
+  if (d && d.ha_device_url) box.appendChild(h('p', {class: 'mapnote'}, 'Robot settings (do not disturb, volume, consumables) live in Home Assistant. ',
+    h('a', {href: d.ha_device_url, target: '_blank', rel: 'noopener', text: 'Open the robot in Home Assistant'})));
   ((d && d.tasks) || []).forEach(function (t) {
     (t.rooms || []).forEach(function (r) {
       rows.push(h('tr', {}, h('td', {text: roomName(r.id)}), h('td', {text: SUCTION[r.suction] || String(r.suction)}), h('td', {text: 'x' + r.cycles}), h('td', {text: dayText(t.days || []) + ' ' + (t.time || '')})));

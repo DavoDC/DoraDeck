@@ -228,6 +228,7 @@ class EditHandler(BaseHTTPRequestHandler):
         p["write_block"] = block
         p["display_days"] = list(ec.DISPLAY_DAYS)
         p["today"] = web.today_name()
+        p["ha_device_url"] = ds.device_url(self.settings)
         p["schema"] = SCHEMA
         p["poll_interval"] = POLL_SECONDS
         p["max_tasks"] = ec.MAX_TASKS

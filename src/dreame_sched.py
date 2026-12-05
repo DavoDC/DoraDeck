@@ -38,10 +38,20 @@ def load_settings(path=CONFIG_PATH):
         s["url"] = data.get("ha_url", s["url"])
         s["token"] = data.get("ha_token", s["token"])
         s["entity"] = data.get("entity_id", s["entity"])
+        if data.get("ha_device_id"):
+            s["device_id"] = data["ha_device_id"]
     s["url"] = os.environ.get("DORA_HA_URL", s["url"]).rstrip("/").replace("//localhost", "//127.0.0.1", 1)  # "localhost" costs about 2 s per call on Windows (IPv6 tried first)
     s["token"] = os.environ.get("DORA_HA_TOKEN", s["token"])
     s["entity"] = os.environ.get("DORA_HA_ENTITY", s["entity"])
     return s
+
+
+def device_url(settings):
+    """Browser link to the robot's Home Assistant device page, or None when no device id is configured."""
+    if not settings.get("device_id"):
+        return None
+    base = settings["url"].replace("//127.0.0.1", "//localhost", 1)
+    return f'{base}/config/devices/device/{settings["device_id"]}'
 
 
 def parse_schedule(raw):

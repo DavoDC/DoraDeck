@@ -242,3 +242,11 @@ def test_localhost_url_uses_ipv4_literal(tmp_path):
     assert d.load_settings(cfg)["url"] == "http://127.0.0.1:8123"
     cfg.write_text(json.dumps({"ha_url": "http://ha.example:8123"}), encoding="utf-8")
     assert d.load_settings(cfg)["url"] == "http://ha.example:8123"
+
+
+def test_device_id_in_config_gives_browser_url(tmp_path):
+    cfg = tmp_path / "c.json"
+    cfg.write_text('{"ha_url": "http://localhost:8123", "ha_token": "t", "ha_device_id": "abc123"}', encoding="utf-8")
+    assert d.device_url(d.load_settings(cfg)) == "http://localhost:8123/config/devices/device/abc123"
+    cfg.write_text('{"ha_url": "http://localhost:8123", "ha_token": "t"}', encoding="utf-8")
+    assert d.device_url(d.load_settings(cfg)) is None

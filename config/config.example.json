@@ -1,5 +1,6 @@
 {
   "ha_url": "http://localhost:8123",
   "ha_token": "YOUR_LONG_LIVED_TOKEN_HERE",
-  "entity_id": "vacuum.dora_l40"
+  "entity_id": "vacuum.dora_l40",
+  "ha_device_id": "YOUR_HA_DEVICE_ID_OPTIONAL"
 }

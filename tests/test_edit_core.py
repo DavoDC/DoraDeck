@@ -421,3 +421,11 @@ def test_setup_panel_stays_right_of_a_large_map():
     assert ".mapcols{display:flex;gap:20px;align-items:flex-start;flex-wrap:nowrap}" in html
     assert ".mapleft{flex:1 1 0;min-width:0" in html
     assert "@media (max-width:760px){.mapcols{flex-wrap:wrap}" in html
+
+
+def test_settings_pane_links_to_ha_device_page():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    fn = html.split("function renderSettings(")[1].split("\nfunction ")[0]
+    assert "ha_device_url" in fn and "noopener" in fn
+    assert fn.index("ha_device_url") < fn.index("if (!rows.length)")
