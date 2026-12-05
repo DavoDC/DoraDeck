@@ -151,12 +151,12 @@ def test_apply_changes_mismatch_reported(tmp_path):
     assert r["verified"] is False
 
 
-def test_apply_changes_stops_if_a_send_fails_and_says_where(tmp_path):
+def test_apply_changes_stops_if_a_send_fails_and_says_so_in_plain_words(tmp_path):
     class Boom(FakeTransport2):
         def send(self, value):
             raise RuntimeError("cloud said no")
     t = Boom("")
-    with pytest.raises(w.WriteRefused, match="after the snapshot"):
+    with pytest.raises(w.WriteRefused, match="nothing was written"):
         w.apply_changes([NEW], [5], EXISTING, t, snapshot_dir=tmp_path, delete_mode="action")
     assert t.deleted == []
 
@@ -203,3 +203,20 @@ def test_container_script_logs_in_before_connect_in_every_mode():
     assert src.count("        connect_ready(proto)") == 3  # the def line has no leading indent
     assert "proto.connect()" in src and src.count("proto.connect()") == 1  # only inside connect_ready
     assert "cloud.login()" in src and "return 0 if result else 1" in src
+
+
+class BrokenTransport(FakeTransport2):
+    def send(self, value):
+        raise RuntimeError("robot script exit 1: connect failed: Cloud unreachable | CalledProcessError")
+
+
+def test_a_failed_send_shows_plain_words_and_keeps_the_technical_text_for_the_log(tmp_path):
+    # David 2026-12-05: error messages must never be cryptic in the UI; detail belongs in the log.
+    with pytest.raises(w.WriteRefused) as ex:
+        w.apply_changes([NEW], [], EXISTING, BrokenTransport(""), snapshot_dir=tmp_path)
+    shown = str(ex.value)
+    assert "Dreame cloud" in shown and "nothing was written" in shown
+    for jargon in ("CalledProcessError", "exit 1", "Traceback", "docker", "RuntimeError"):
+        assert jargon not in shown
+    assert "RuntimeError" in ex.value.detail and "Cloud unreachable" in ex.value.detail
+    assert list(tmp_path.glob("snapshot-*.txt")), "the snapshot is still taken first"

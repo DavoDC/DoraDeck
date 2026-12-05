@@ -248,11 +248,25 @@ class EditHandler(BaseHTTPRequestHandler):
                                      snapshot_dir=self.snapshot_dir or dw.SNAPSHOT_DIR,
                                      replace_tasks=[e["string"] for e in pv["edits"]], delete_mode="omit")
             except dw.WriteRefused as e:
+                self._send_log(e, pv)
                 self._json(409, {"ok": False, "error": str(e)})
                 return
             self._json(200, {"ok": True, **r})
         finally:
             self.write_lock.release()
+
+    def _send_log(self, e, pv):
+        """Every refused or failed send leaves a detailed line (reason, technical text, task strings)."""
+        try:
+            folder = Path(self.log_dir or LOG_DIR)
+            folder.mkdir(parents=True, exist_ok=True)
+            strings = [t["string"] for t in pv.get("new_tasks", [])] + [x["string"] for x in pv.get("edits", [])]
+            with open(folder / "send-errors.log", "a", encoding="utf-8") as fh:
+                fh.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} boot {self.build['boot_id']} "
+                         f"shown: {e} | detail: {getattr(e, 'detail', '') or 'none'} | "
+                         f"tasks: {strings} | deletes: {[x['id'] for x in pv.get('deletes', [])]}\n")
+        except OSError:
+            pass  # logging must never hide the real answer from the person
 
     def _ui_log(self, d):
         """Browser errors land in a gitignored log (WS-053, WS-055). Capped, one line, never the token."""

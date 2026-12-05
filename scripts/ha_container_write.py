@@ -68,8 +68,12 @@ def main(argv):
             raise SystemExit("empty value refused")
         proto = make_protocol(data)
         connect_ready(proto)
-        result = proto.set_property(8, 2, value)
-        print("set_property returned:", bool(result))
+        try:
+            result = proto.set_property(8, 2, value)
+        except Exception as ex:  # say what failed instead of a bare traceback
+            print("set_property raised:", type(ex).__name__, str(ex)[:200])
+            return 1
+        print("set_property returned:", json.dumps(result)[:300])
         return 0 if result else 1
     if mode == "delete":
         task_id = int(sys.stdin.read().strip())

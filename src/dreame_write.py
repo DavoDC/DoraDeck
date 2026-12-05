@@ -23,6 +23,21 @@ SNAPSHOT_DIR = ds.REPO_ROOT / "config" / "snapshots"
 
 class WriteRefused(Exception):
     """A gate said no. Nothing was sent."""
+    detail = ""  # the technical text for the log; str(e) is what a person reads
+
+
+def friendly(e):
+    """Plain-language reason for a failed send. Technical text goes to the log, never the popup."""
+    s = (str(e) + " " + type(e).__name__).lower()
+    if "connect failed" in s or "cloud" in s or "unreachable" in s:
+        why = "DoraDeck could not reach Dora through the Dreame cloud. Check that Dora is online in the Dreame app."
+    elif "docker" in s or "filenotfound" in s or "timeoutexpired" in s:
+        why = "DoraDeck could not run its helper inside Home Assistant. Check that Docker and Home Assistant are running."
+    elif "set_property" in s or "exit 1" in s:
+        why = "Dora did not accept the change."
+    else:
+        why = "Something went wrong while sending."
+    return why + " As far as DoraDeck can tell nothing was written, and a copy of the schedule is saved. Review changes and try again, or see the log for details."
 
 
 def _check_task(task):
@@ -112,7 +127,9 @@ def apply_changes(new_tasks, delete_ids, existing_raw, transport, snapshot_dir=S
             for d in delete_ids:
                 transport.delete(d)
     except Exception as e:  # report where it stopped; the snapshot is the way back
-        raise WriteRefused(f"stopped after the snapshot: {type(e).__name__}: {e}") from e
+        err = WriteRefused(friendly(e))
+        err.detail = f"send failed after the snapshot: {type(e).__name__}: {e}"
+        raise err from e
     expected = dict(final)
     if delete_mode == "action":
         for d in delete_ids:
@@ -136,8 +153,12 @@ class ContainerTransport:
         subprocess.run(["docker", "cp", str(self.SCRIPT), f"{self.CONTAINER}:/tmp/ha_container_write.py"],
                        check=True, timeout=30, creationflags=NO_WINDOW)
         cmd = ["docker", "exec", self.CONTAINER, "python", "-I", "/tmp/ha_container_write.py", mode]
-        return subprocess.run(cmd, input=value, text=True, capture_output=True, timeout=60, check=True,
-                              creationflags=NO_WINDOW).stdout
+        done = subprocess.run(cmd, input=value, text=True, capture_output=True, timeout=60,
+                              creationflags=NO_WINDOW)
+        if done.returncode != 0:  # surface the script's own words, not just "exit status 1"
+            said = ((done.stdout or "") + (done.stderr or "")).strip().splitlines()
+            raise RuntimeError("robot script exit %s: %s" % (done.returncode, " | ".join(said[-3:])[-400:]))
+        return done.stdout
 
     def send(self, value):
         self._run("write", value)
