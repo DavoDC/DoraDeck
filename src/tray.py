@@ -117,13 +117,13 @@ def start(port, on_quit, log=print, fetch=fetch_state, on_reload=None):
     items += [pystray.MenuItem("", make_double_click_handler(open_page), default=True, visible=False),
               pystray.MenuItem("Quit", quit_item)]
     menu = pystray.Menu(*items)
-    icon = pystray.Icon("DoraDeck", app_icon.render("OFFLINE", 64), "DoraDeck", menu)
+    icon = pystray.Icon("DoraDeck", app_icon.render("OFFLINE", 64, bare=True), "DoraDeck", menu)
     stop = threading.Event()
 
     def refresh():
         while not stop.is_set():
             state["payload"] = fetch(port)
-            icon.icon = app_icon.render(app_icon.verdict(state["payload"]), 64)
+            icon.icon = app_icon.render(app_icon.verdict(state["payload"]), 64, bare=True)
             icon.title = tooltip(state["payload"])
             stop.wait(REFRESH_SECONDS)
 

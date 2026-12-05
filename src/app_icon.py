@@ -31,7 +31,7 @@ def verdict(payload):
     return "OK"
 
 
-def render(state=None, size=64):
+def render(state=None, size=64, bare=False):
     """The app icon at size px. state None = plain icon (.ico, header); a state adds only the corner dot."""
     from PIL import Image, ImageDraw
     big = max(size * 4, 256)
@@ -41,13 +41,20 @@ def render(state=None, size=64):
     def circle(cx, cy, r, fill):
         d.ellipse((big * (cx - r), big * (cy - r), big * (cx + r), big * (cy + r)), fill=fill)
 
-    d.rounded_rectangle((0, 0, big - 1, big - 1), radius=big * 0.19, fill=INK)
-    circle(0.5, 0.5, 0.34, PAPER)
-    circle(0.5, 0.40, 0.115, INK)
-    circle(0.5, 0.40, 0.045, SIGNAL)
+    if bare:  # tray: no badge, the disc fills the slot, a thin dark rim keeps it visible on light taskbars
+        circle(0.5, 0.5, 0.5, INK)
+        circle(0.5, 0.5, 0.45, PAPER)
+        circle(0.5, 0.40, 0.16, INK)
+        circle(0.5, 0.40, 0.065, SIGNAL)
+    else:
+        d.rounded_rectangle((0, 0, big - 1, big - 1), radius=big * 0.19, fill=INK)
+        circle(0.5, 0.5, 0.34, PAPER)
+        circle(0.5, 0.40, 0.115, INK)
+        circle(0.5, 0.40, 0.045, SIGNAL)
     if state is not None:
-        circle(0.76, 0.76, 0.215, INK)
-        circle(0.76, 0.76, 0.165, STATES[state])
+        r, c = (0.25, 0.74) if bare else (0.215, 0.76)
+        circle(c, c, r, INK)
+        circle(c, c, r - 0.05, STATES[state])
     return img.resize((size, size), Image.LANCZOS)
 
 
