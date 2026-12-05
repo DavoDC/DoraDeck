@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runs INSIDE the Home Assistant container (python -I). UNVERIFIED, never run yet.
+"""Runs INSIDE the Home Assistant container (python -I). probe and read verified live 2026-12-05; write and delete not yet run.
 
 Modes:
   probe   read-only: prints which Dreame config entry keys exist (names only, never values),
