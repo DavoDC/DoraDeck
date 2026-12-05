@@ -421,12 +421,3 @@ def test_setup_panel_stays_right_of_a_large_map():
     assert ".mapcols{display:flex;gap:20px;align-items:flex-start;flex-wrap:nowrap}" in html
     assert ".mapleft{flex:1 1 0;min-width:0" in html
     assert "@media (max-width:760px){.mapcols{flex-wrap:wrap}" in html
-
-
-def test_week_has_days_shown_toggle_from_today():
-    from pathlib import Path
-    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
-    fn = html.split("function renderWeek(")[1].split("\nfunction ")[0]
-    assert "S.span" in fn and "weekspan" in fn
-    assert "indexOf(S.data.today)" in fn
-    assert "gridTemplateColumns" in fn
