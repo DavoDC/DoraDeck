@@ -1,0 +1,74 @@
+import pytest
+
+import edit_core as ec
+
+ATTRS = {
+    "selected_map_id": 1,
+    "rooms": {"M": [{"id": 2, "name": "Kitchen"}, {"id": 11, "name": "Entrance"},
+                    {"id": 9, "name": "Living Room"}, {"id": 10, "name": "Dining Table"}]},
+    "schedule": [
+        {"id": 5, "enabled": True, "invalid": False, "time": "13:00", "repeats": "1111111", "once": False,
+         "map_id": "1", "suction_level": 0, "water_volume": 0, "options": ["1124208898", "1124208907"]},
+        {"id": 11, "enabled": True, "invalid": False, "time": "14:00", "repeats": "0100000", "once": False,
+         "map_id": "0", "suction_level": 0, "water_volume": 297795604, "options": None},
+    ],
+}
+
+
+def test_rooms_list_has_ids_and_names():
+    assert ec.rooms_list(ATTRS)[0] == {"id": 2, "name": "Kitchen"}
+    assert len(ec.rooms_list(ATTRS)) == 4
+
+
+def test_next_ids_skips_used_and_counts_up():
+    assert ec.next_ids(ATTRS, 2) == [12, 13]
+
+
+def test_preview_builds_strings_and_names():
+    r = ec.preview(ATTRS, [{"days": ["Mon"], "time": "13:00", "rooms": [2, 11, 9]}], [11])
+    assert r["ok"] is True
+    t = r["new_tasks"][0]
+    assert t["id"] == 12 and t["string"].startswith("12-1-13:00-0100000-1-1-0-0-")
+    assert t["room_names"] == ["Kitchen", "Entrance", "Living Room"]
+    assert r["deletes"][0]["id"] == 11 and r["deletes"][0]["global"] is True
+
+
+def test_preview_rejects_unknown_room_and_unknown_delete():
+    assert ec.preview(ATTRS, [{"days": ["Mon"], "time": "13:00", "rooms": [99]}], [])["ok"] is False
+    assert ec.preview(ATTRS, [], [777])["ok"] is False
+
+
+def test_preview_rejects_bad_time_empty_rooms_or_days():
+    for add in ({"days": ["Mon"], "time": "9am", "rooms": [2]},
+                {"days": ["Mon"], "time": "13:00", "rooms": []},
+                {"days": [], "time": "13:00", "rooms": [2]},
+                {"days": ["Mon"], "time": "13:00", "rooms": [2, 2]}):
+        assert ec.preview(ATTRS, [add], [])["ok"] is False
+
+
+def test_preview_warns_when_a_day_is_left_empty():
+    r = ec.preview(ATTRS, [], [5, 11])
+    assert r["ok"] is True
+    assert any("no tasks" in w for w in r["warnings"])
+
+
+def test_preview_changes_nothing_in_the_input():
+    import copy
+    before = copy.deepcopy(ATTRS)
+    ec.preview(ATTRS, [{"days": ["Mon"], "time": "13:00", "rooms": [2]}], [11])
+    assert ATTRS == before
+
+
+def test_plan_edit_adds_week_and_deletes_every_existing_task():
+    attrs = dict(ATTRS)
+    names = ["Kitchen", "Entrance", "Living Room", "Dining Table", "Bathroom", "TV Room", "Hallway_MB", "Office",
+             "Wash house", "Hallway", "Master Bathroom", "Master Bedroom"]
+    attrs["rooms"] = {"M": [{"id": i + 2, "name": n} for i, n in enumerate(names)]}
+    e = ec.plan_edit(attrs)
+    assert len(e["adds"]) == 7 and sorted(e["deletes"]) == [5, 11]
+    assert e["adds"][0]["days"] == ["Mon"]
+
+
+def test_plan_edit_reports_missing_rooms():
+    e = ec.plan_edit(ATTRS)
+    assert e["adds"] == [] and e["missing"]
