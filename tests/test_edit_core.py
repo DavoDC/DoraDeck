@@ -375,3 +375,14 @@ def test_map_draws_its_own_room_labels_only_when_the_image_has_none():
     fn = html.split("function renderMap(")[1].split("\nfunction ")[0]
     assert "classList.add('own')" in fn and "m.stale_at" in fn
     assert "class: 'tag'" in fn
+
+
+def test_settings_pane_lists_per_room_suction_and_cycles_read_only():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    assert "Not built yet" not in html
+    assert 'id="settings-body"' in html and "function renderSettings(" in html
+    fn = html.split("function renderSettings(")[1].split("\nfunction ")[0]
+    assert "SUCTION[" in fn and "roomName(" in fn and "t.rooms" in fn
+    assert "/api/apply" not in fn and "fetch(" not in fn and "POST" not in fn
+    assert "renderSettings()" in html.split("function refresh(")[1].split("\nfunction ")[0] or html.count("renderSettings()") >= 2

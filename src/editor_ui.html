@@ -34,6 +34,9 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .mapwrap .room .tag{display:none}
 .mapwrap.own .room .tag{display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(18,24,30,.82);color:#f3f6f8;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;white-space:nowrap;pointer-events:none}
 .mapwrap.own .room[aria-pressed=true] .tag{background:var(--signal);color:var(--on-signal)}
+.stbl{border-collapse:collapse;min-width:420px}
+.stbl th,.stbl td{text-align:left;padding:6px 14px 6px 0;border-bottom:1px solid var(--rule)}
+.stbl th{color:var(--mute);font-weight:600}
 .mapwrap.big{max-width:none}
 .mapwrap.big img{max-width:none;max-height:none;width:1336px}
 .mapzoom{margin-bottom:8px}
@@ -154,7 +157,7 @@ footer{padding:10px 20px;color:var(--mute);font-size:13px}
 <div id="banners"></div>
 <main id="week" class="week" aria-label="Weekly schedule, Monday first"><div class="loading" role="status">Reading the robot schedule...</div></main>
 <section id="pane-map" class="pane mappane" aria-label="Map"><h2>Map</h2><div id="mapbox"><div class="loading" role="status">Loading the robot map...</div></div></section>
-<section id="pane-settings" class="pane" aria-label="Settings"><h2>Settings</h2><p>Per-room Suction and Cycles, vacuum only. Not built yet. Only you change these, by clicking Send here, never Claude.</p></section>
+<section id="pane-settings" class="pane" aria-label="Settings"><h2>Settings</h2><p class="mapnote">What each room is set to in the robot's current schedule. View only: changes happen in a task, and only you send them.</p><div id="settings-body"></div></section>
 <footer id="foot"></footer>
 <div id="bar" class="bar"></div>
 <div id="overlay"></div>
@@ -644,11 +647,26 @@ function refresh() {
       if (!S.data) S.data = {ok: false, build: (r.json || {}).build};
     }
   }).catch(function () { S.stale = true; }).then(function () {
-    renderTop(); renderBanners(); renderWeek(); renderBar(); renderFoot();
+    renderTop(); renderBanners(); renderWeek(); renderBar(); renderFoot(); renderSettings();
   });
 }
 
 S.mapSel = [];
+function renderSettings() {
+  var box = $('settings-body');
+  if (!box) return;
+  clear(box);
+  var d = S.data, rows = [];
+  ((d && d.tasks) || []).forEach(function (t) {
+    (t.rooms || []).forEach(function (r) {
+      rows.push(h('tr', {}, h('td', {text: roomName(r.id)}), h('td', {text: SUCTION[r.suction] || String(r.suction)}), h('td', {text: 'x' + r.cycles}), h('td', {text: dayText(t.days || []) + ' ' + (t.time || '')})));
+    });
+  });
+  if (!rows.length) { box.appendChild(h('p', {class: 'mapnote', text: d && d.offline && !d.stale ? 'Schedule unknown while the robot is offline.' : 'No tasks yet, so no room settings to show.'})); return; }
+  var tb = h('tbody', {});
+  rows.forEach(function (r) { tb.appendChild(r); });
+  box.appendChild(h('table', {class: 'stbl'}, h('thead', {}, h('tr', {}, h('th', {text: 'Room'}), h('th', {text: 'Suction'}), h('th', {text: 'Passes'}), h('th', {text: 'In task'}))), tb));
+}
 function renderMap(m) {
   var box = clear($('mapbox'));
   if (!m || !m.available) {
