@@ -133,3 +133,11 @@ def test_preview_allows_exactly_the_cap_when_deletes_make_room():
     adds = [{"days": ["Mon"], "time": "10:00", "rooms": [2]} for _ in range(ec.MAX_TASKS)]
     r = ec.preview(ATTRS, adds, [t["id"] for t in ec._tasks(ATTRS)])
     assert r["ok"] is True, (n, r["errors"])
+
+
+def test_editor_has_map_schedule_and_settings_tabs():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    assert "TABS = [['map', 'Map'], ['schedule', 'Schedule'], ['settings', 'Settings']]" in html
+    assert 'id="pane-map"' in html and 'id="pane-settings"' in html
+    assert "click: function () { location.hash = x[0]; }" in html  # h() binds events by bare name, not onclick

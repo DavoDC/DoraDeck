@@ -18,6 +18,14 @@ button{cursor:pointer}
 header{display:flex;align-items:center;gap:14px;padding:12px 20px;border-bottom:2px solid var(--ink);background:var(--card)}
 header img{width:30px;height:30px}
 header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
+.tabs{display:flex;gap:4px;margin-left:12px}
+.tab{background:transparent;border:0;border-bottom:4px solid transparent;padding:8px 14px;font-weight:700;color:var(--mute)}
+.tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--signal)}
+.pane{margin:24px 20px;max-width:720px}
+.pane h2{margin:0 0 8px}
+.pane ul{color:var(--mute);padding-left:20px}
+body[data-tab=map] #week,body[data-tab=map] #banners,body[data-tab=map] #bar,body[data-tab=settings] #week,body[data-tab=settings] #banners,body[data-tab=settings] #bar{display:none}
+body[data-tab=schedule] .pane,body[data-tab=map] #pane-settings,body[data-tab=settings] #pane-map{display:none}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
 .pill{border:1px solid var(--rule);border-radius:999px;padding:3px 12px;background:var(--paper);font-size:14px}
 .pill b{font-weight:700}
@@ -97,6 +105,8 @@ footer{padding:10px 20px;color:var(--mute);font-size:13px}
 <header id="top"><img src="/icon.png" alt=""><h1>DoraDeck</h1></header>
 <div id="banners"></div>
 <main id="week" class="week" aria-label="Weekly schedule, Monday first"><div class="loading" role="status">Reading the robot schedule...</div></main>
+<section id="pane-map" class="pane" aria-label="Map"><h2>Map</h2><p>The app's main screen: the map with clickable rooms, then Start, Dock and Zone. Not built yet, and read-only first.</p><ul><li>Rooms with names and colours, click to select</li><li>Robot position and battery</li><li>Clean and Dock only after David approves live robot actions</li></ul></section>
+<section id="pane-settings" class="pane" aria-label="Settings"><h2>Settings</h2><p>Per-room Suction and Cycles, vacuum only. Not built yet. Only you change these, by clicking Send here, never Claude.</p></section>
 <footer id="foot"></footer>
 <div id="bar" class="bar"></div>
 <div id="overlay"></div>
@@ -198,10 +208,19 @@ function views() {
   return out;
 }
 
+var TABS = [['map', 'Map'], ['schedule', 'Schedule'], ['settings', 'Settings']];
+function curTab() { var t = (location.hash || '').slice(1); return TABS.some(function (x) { return x[0] === t; }) ? t : 'schedule'; }
 function renderTop() {
   var top = clear($('top'));
+  document.body.setAttribute('data-tab', curTab());
   top.appendChild(h('img', {src: '/icon.png', alt: ''}));
   top.appendChild(h('h1', {text: 'DoraDeck'}));
+  var tabs = h('nav', {class: 'tabs', role: 'tablist', 'aria-label': 'Views'});
+  TABS.forEach(function (x) {
+    tabs.appendChild(h('button', {class: 'tab', role: 'tab', 'aria-selected': String(curTab() === x[0]), text: x[1],
+      click: function () { location.hash = x[0]; }}));
+  });
+  top.appendChild(tabs);
   var chips = h('div', {class: 'chips'});
   var d = S.data;
   if (d && d.ok) {
@@ -495,6 +514,7 @@ function refresh() {
   });
 }
 
+window.addEventListener('hashchange', renderTop);
 refresh().then(function () {
   var secs = (S.data && S.data.poll_interval) || 30;
   setInterval(function () { if (!S.editing && !S.modal) refresh(); }, secs * 1000);
