@@ -24,6 +24,8 @@ The Dreame app uses a warm sand accent on light grey. Here that becomes one ambe
 
 Bahnschrift (falls back to Segoe UI, then system-ui), one family, weights 400 and 700. Sentence case everywhere, no all-caps labels. Base 15px, line height 1.4, headings 20px. Task strings in review use the system monospace.
 
+Form controls (button, select, input, textarea) inherit the app font and the select is restyled; never leave a browser default font on any control (David, 2026-12-05). A test guards it.
+
 ## Layout
 
 ```
