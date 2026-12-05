@@ -4,13 +4,15 @@
 
 DoraDeck reads your Dreame L40 Plus robot vacuum's on-robot cleaning schedules from the command line, through Home Assistant. Dora is the author's nickname for the robot.
 
-It decodes the raw schedule string the robot stores, prints every task as a readable table, and checks the tasks against a plan of run times. A local web app for viewing schedules is being added.
+It decodes the raw schedule string the robot stores, prints every task as a readable table, and checks the tasks against a plan of run times. Two local web pages show the week, Monday first: a read-only viewer and a schedule editor.
 
 ## Status
 
-- Read-only command line tool. It can parse a raw schedule string, read the vacuum entity from Home Assistant, and check the schedule against a plan.
-- A local web app is being added. It will show the schedule without changing the robot.
-- It never writes to the robot. Writes are not planned until a supervised test on a real robot passes.
+- Command line: parse a raw schedule string, read the vacuum entity from Home Assistant, and check the schedule against a plan.
+- Viewer (port 8477): a read-only week grid. It has no write handler at all.
+- Editor (port 8478): add, edit and delete tasks in a draft, review exactly what would change, then send. Sending is switched off in this build, so the editor currently only drafts and reviews.
+- A tray icon (needs `pystray` and Pillow) shows the robot state as a dot on the app icon. Open and Quit are in its menu, and two quick left clicks open the page.
+- Nothing writes to the robot until a supervised test on a real robot passes.
 
 ## Setup
 
@@ -34,6 +36,19 @@ python src/dreame_sched.py check "<raw schedule string>"
 - `read` fetches the vacuum entity from Home Assistant and prints any schedule attributes.
 - `check` compares the decoded tasks with a planned run time.
 
+The editor has a windowless launcher. Double-click `scripts/DoraDeck.bat`, or from a terminal:
+
+```
+python src/doradeck_edit.py --launch      start windowless, replace an earlier DoraDeck, open the page
+python src/doradeck_edit.py --check       print the URL, pid, boot id and build, exit 1 if not running
+python src/doradeck_edit.py --stop        stop the editor
+python src/doradeck_edit.py --preflight   check the config and the port
+python src/doradeck_edit.py --fixture tests/fixtures/ha_state_sample.json   offline demo, nothing can be sent
+python src/doradeck_web.py                the read-only viewer on port 8477
+```
+
+Both servers bind to the loopback address only. Set `DORADECK_NO_TRAY=1` or pass `--no-tray` to skip the tray icon. `python scripts/ui_check.py` loads the editor in a real browser against the offline fixture and fails on any console error (needs `playwright` and Chrome).
+
 Run the tests with `python -m pytest -q`.
 
 ## Documentation
@@ -42,7 +57,7 @@ Start with [docs/README.md](docs/README.md). It covers the schedule string forma
 
 ## Safety
 
-The tool never writes to the robot. Writes will only be added after a supervised small test on a real robot. The token is never printed and is kept in a gitignored file.
+Sending is disabled in code, and the editor refuses it for offline fixture data. When it is enabled, a send needs a per-launch CSRF token, a reviewed single-use plan that the server rebuilt itself, and a read-back from the robot afterwards. The token is never printed and is kept in a gitignored file.
 
 ## License
 
