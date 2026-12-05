@@ -61,6 +61,7 @@ body[data-tab=schedule] .pane,body[data-tab=map] #pane-settings,body[data-tab=se
 .wempty{grid-column:1 / -1;color:var(--mute);font-size:14px;padding:16px 12px}
 .waddrow{display:grid;grid-template-columns:repeat(7,minmax(168px,1fr));border-top:1px solid var(--rule)}
 .waddrow .add{margin:8px}
+.waddrow .add:disabled{opacity:.4;cursor:not-allowed}
 .task .sub{font-size:13px;color:var(--mute);margin-top:4px}
 .task.span .rooms{margin-top:4px}
 .task{display:block;width:100%;text-align:left;background:var(--raise);border:1px solid var(--rule);border-left:6px solid var(--mute);padding:8px 10px}
