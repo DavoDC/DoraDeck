@@ -249,6 +249,19 @@ def test_ui_log_endpoint_needs_csrf_and_is_capped(srv, tmp_path):
     assert call(srv, "POST", "/__log", {"msg": "boom"}, {"X-CSRF": tok})[0] == 204
 
 
+def test_a_client_hanging_up_mid_response_logs_no_traceback(srv, capsys):
+    try:
+        raise ConnectionAbortedError("client went away")
+    except ConnectionAbortedError:
+        srv.handle_error(None, ("127.0.0.1", 1))
+    try:
+        raise ValueError("a real bug")
+    except ValueError:
+        srv.handle_error(None, ("127.0.0.1", 1))
+    err = capsys.readouterr().err
+    assert "client went away" not in err and "a real bug" in err
+
+
 def test_favicon_is_served_as_an_icon_with_img_src_allowed(srv):
     status, headers, _ = call(srv, "GET", "/favicon.ico")
     assert status == 200 and headers["Content-Type"] == "image/x-icon"

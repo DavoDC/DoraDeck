@@ -47,10 +47,9 @@ class SourceError(Exception):
 
 
 def _git(args):
-    kwargs = {"cwd": REPO_ROOT, "capture_output": True, "text": True, "timeout": 5}
-    if os.name == "nt":
-        kwargs["creationflags"] = 0x08000000  # CREATE_NO_WINDOW
-    return subprocess.run(["git"] + args, **kwargs).stdout.strip()
+    no_window = 0x08000000 if os.name == "nt" else 0  # CREATE_NO_WINDOW
+    return subprocess.run(["git"] + args, cwd=REPO_ROOT, capture_output=True, text=True, timeout=5,
+                          creationflags=no_window).stdout.strip()
 
 
 def compute_build():

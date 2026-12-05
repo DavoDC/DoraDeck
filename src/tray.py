@@ -56,7 +56,7 @@ def make_double_click_handler(open_url, window=0.5, clock=time.monotonic):
     return click
 
 
-def fetch_state(port, timeout=2.0):
+def fetch_state(port, timeout=10.0):  # a live Home Assistant read can take several seconds
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
         with opener.open(f"http://127.0.0.1:{port}/api/state", timeout=timeout) as resp:

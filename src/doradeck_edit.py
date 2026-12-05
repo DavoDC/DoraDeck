@@ -32,6 +32,7 @@ import doradeck_web as web  # noqa: E402
 import dreame_sched as ds  # noqa: E402
 import dreame_write as dw  # noqa: E402
 import edit_core as ec  # noqa: E402
+import launcher  # noqa: E402
 import tray  # noqa: E402
 
 DEFAULT_PORT = 8478
@@ -262,6 +263,15 @@ class EditHandler(BaseHTTPRequestHandler):
         self._send(204, "text/plain; charset=utf-8", "")
 
 
+class QuietServer(ThreadingHTTPServer):
+    """A client that hangs up mid-response (closed tab, probe timeout) is not an error worth a traceback."""
+
+    def handle_error(self, request, client_address):
+        if isinstance(sys.exc_info()[1], ConnectionError):
+            return
+        super().handle_error(request, client_address)
+
+
 def make_server(host, port, settings, fixture, transport=None, snapshot_dir=None, loader=None, log_dir=None):
     """Loopback server. Port 0 asks the OS for a free port (tests)."""
     if host != "127.0.0.1":
@@ -273,8 +283,7 @@ def make_server(host, port, settings, fixture, transport=None, snapshot_dir=None
         "transport": transport if transport is not None else dw.ContainerTransport(),
         "csrf": secrets.token_urlsafe(24), "log_dir": log_dir, "build": build, "plans": [],
         "write_lock": threading.Lock()})
-    srv = ThreadingHTTPServer((host, port), handler)
-    return srv
+    return QuietServer((host, port), handler)
 
 
 def main(argv):
@@ -285,7 +294,28 @@ def main(argv):
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--no-pause", action="store_true", help="launcher flag; ignored here")
     ap.add_argument("--no-tray", action="store_true", help="no tray icon (also DORADECK_NO_TRAY=1)")
+    verbs = ap.add_mutually_exclusive_group()
+    verbs.add_argument("--launch", action="store_true", help="start windowless, replace an earlier DoraDeck, open the page")
+    verbs.add_argument("--stop", action="store_true", help="stop the DoraDeck editor on the port")
+    verbs.add_argument("--check", action="store_true", help="print url, pid, boot id and sha, exit 1 if not running")
+    verbs.add_argument("--preflight", action="store_true", help="check config and port, print problems, exit 1 if any")
     args = ap.parse_args(argv[1:])
+    if args.launch:
+        return launcher.launch(args.port, open_browser=not args.no_browser)
+    if args.stop:
+        return launcher.stop(args.port)
+    if args.check:
+        line = launcher.check_line(args.port)
+        print(line)
+        return 0 if line.startswith("running") else 1
+    if args.preflight:
+        problems = launcher.preflight(args.port)
+        print("\n".join(problems) if problems else f"ok: ready to launch on port {args.port}")
+        return 1 if problems else 0
+    if sys.stdout is None or sys.stderr is None:  # pythonw has no console: log instead of crashing on a print
+        log_file = launcher.LOG_PATH.with_name("editor.log")
+        log_file.parent.mkdir(parents=True, exist_ok=True)
+        sys.stdout = sys.stderr = open(log_file, "a", buffering=1, encoding="utf-8")
     settings = ds.load_settings()
     try:
         srv = make_server("127.0.0.1", args.port, settings, args.fixture)

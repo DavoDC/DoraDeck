@@ -1,0 +1,129 @@
+"""Launcher: lifecycle verbs without ever starting a real process."""
+import re
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+import pytest
+
+import doradeck_edit as de
+import launcher
+
+SRC = Path(__file__).parent.parent / "src"
+FIXTURE = Path(__file__).parent / "fixtures" / "ha_state_sample.json"
+NETSTAT = """\
+  Proto  Local Address          Foreign Address        State           PID
+  TCP    0.0.0.0:135            0.0.0.0:0              LISTENING       1004
+  TCP    127.0.0.1:8478         0.0.0.0:0              LISTENING       4242
+  TCP    127.0.0.1:8478         127.0.0.1:50000        ESTABLISHED     4242
+  TCP    [::1]:18478            [::]:0                 LISTENING       999
+"""
+
+
+@pytest.fixture
+def live():
+    settings = {"url": "http://127.0.0.1:1", "token": "t", "entity": "vacuum.dora_l40"}
+    srv = de.make_server("127.0.0.1", 0, settings, str(FIXTURE))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield srv.server_address[1]
+    srv.shutdown()
+    srv.server_close()
+
+
+def test_parse_netstat_finds_only_the_exact_listening_port():
+    assert launcher.parse_netstat(NETSTAT, 8478) == 4242
+    assert launcher.parse_netstat(NETSTAT, 847) is None
+    assert launcher.parse_netstat(NETSTAT, 18478) == 999
+    assert launcher.parse_netstat(NETSTAT, 9999) is None
+
+
+def test_build_info_reads_a_running_editor_and_none_for_a_dead_port(live):
+    info = launcher.build_info(live)
+    assert info["repo"] == "DoraDeck" and info["boot_id"]
+    assert launcher.build_info(1) is None
+
+
+def test_check_line_has_url_pid_boot_and_sha(live):
+    line = launcher.check_line(live, pid_of=lambda port: 777)
+    assert f"http://localhost:{live}/" in line and "pid 777" in line and "boot " in line
+    assert launcher.check_line(1, pid_of=lambda port: None).startswith("not running")
+
+
+def test_preflight_flags_missing_config_and_a_foreign_port_owner(tmp_path):
+    problems = launcher.preflight(8478, config_path=tmp_path / "nope.json", owner_of=lambda p: 55,
+                                  info_of=lambda p: None)
+    text = " ".join(problems)
+    assert "config" in text and "pid 55" in text
+    ok = tmp_path / "config.json"
+    ok.write_text("{}")
+    assert launcher.preflight(8478, config_path=ok, owner_of=lambda p: None, info_of=lambda p: None) == []
+    # our own previous instance on the port is not a problem, it is replaced
+    assert launcher.preflight(8478, config_path=ok, owner_of=lambda p: 55,
+                              info_of=lambda p: {"repo": "DoraDeck"}) == []
+
+
+def test_launch_replaces_own_instance_spawns_windowless_and_opens_localhost(tmp_path):
+    calls = {"killed": [], "spawned": [], "opened": []}
+    ok = tmp_path / "config.json"
+    ok.write_text("{}")
+    rc = launcher.launch(8478, config_path=ok, owner_of=lambda p: 55 if not calls["spawned"] else 56,
+                         info_of=lambda p: {"repo": "DoraDeck", "sha": "abc"}, kill=calls["killed"].append,
+                         spawn=lambda cmd, flags: calls["spawned"].append((cmd, flags)),
+                         open_url=calls["opened"].append, sleep=lambda s: None, log=lambda m: None)
+    assert rc == 0 and calls["killed"] == [55]
+    cmd, flags = calls["spawned"][0]
+    assert Path(cmd[0]).name.lower() in ("pythonw.exe", Path(sys.executable).name.lower())
+    assert "--no-browser" in cmd and "--port" in cmd and "8478" in cmd
+    assert flags & subprocess.CREATE_NO_WINDOW
+    assert calls["opened"] == ["http://localhost:8478/"]
+
+
+def test_launch_with_failed_preflight_spawns_nothing(tmp_path):
+    shown, spawned = [], []
+    rc = launcher.launch(8478, config_path=tmp_path / "nope.json", owner_of=lambda p: None,
+                         info_of=lambda p: None, kill=lambda p: None, spawn=lambda c, f: spawned.append(c),
+                         open_url=lambda u: None, sleep=lambda s: None, log=lambda m: None,
+                         message_box=shown.append)
+    assert rc == 1 and spawned == [] and shown and "config" in shown[0]
+
+
+def test_stop_kills_only_a_doradeck_owner():
+    killed = []
+    assert launcher.stop(8478, owner_of=lambda p: 9, info_of=lambda p: {"repo": "DoraDeck"},
+                         kill=killed.append, log=lambda m: None) == 0 and killed == [9]
+    killed.clear()
+    assert launcher.stop(8478, owner_of=lambda p: 9, info_of=lambda p: None,
+                         kill=killed.append, log=lambda m: None) == 1 and killed == []
+    assert launcher.stop(8478, owner_of=lambda p: None, info_of=lambda p: None,
+                         kill=killed.append, log=lambda m: None) == 0
+
+
+def console_spawns_without_flag(text):
+    """Source snippets of subprocess calls that pass no creationflags."""
+    bad = []
+    for m in re.finditer(r"subprocess\.(run|Popen|check_output|check_call|call)\(", text):
+        call = text[m.start():m.start() + 600]
+        depth, end = 0, len(call)
+        for i, ch in enumerate(call):
+            depth += ch == "("
+            depth -= ch == ")"
+            if depth == 0 and ch == ")":
+                end = i
+                break
+        if "creationflags" not in call[:end + 1]:
+            bad.append(call[:60])
+    return bad
+
+
+def test_the_scan_catches_a_bare_spawn_and_accepts_a_flagged_one():
+    assert console_spawns_without_flag('x = subprocess.run(["git", "log"], timeout=5)')
+    assert console_spawns_without_flag('subprocess.Popen(cmd,\n  stdout=PIPE)\ny = 1')
+    assert not console_spawns_without_flag('subprocess.run(["git"], timeout=5,\n  creationflags=NO_WINDOW)')
+
+
+def test_every_subprocess_call_in_src_is_windowless():
+    """WS-151: a pythonw parent has no console, so each console child would flash a window."""
+    offenders = [f"{p.name}: {b!r}" for p in SRC.glob("*.py")
+                 for b in console_spawns_without_flag(p.read_text(encoding="utf-8"))]
+    assert offenders == []
