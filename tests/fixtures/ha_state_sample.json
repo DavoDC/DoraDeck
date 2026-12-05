@@ -1,0 +1,28 @@
+{
+  "entity_id": "vacuum.dora_l40",
+  "state": "docked",
+  "attributes": {
+    "friendly_name": "Dora L40",
+    "battery": 100,
+    "selected_map": "MapA",
+    "selected_map_id": 1,
+    "rooms": {
+      "MapA": [
+        {"id": 2, "name": "Kitchen"},
+        {"id": 9, "name": "Living Room"},
+        {"id": 10, "name": "Dining Table"},
+        {"id": 11, "name": "Entrance"},
+        {"id": 13, "name": "Master Bedroom"}
+      ]
+    },
+    "scheduled_clean": true,
+    "schedule": [
+      {"id": 5, "enabled": true, "invalid": false, "time": "13:00", "repeats": "1111111", "once": false,
+       "map_id": "1", "suction_level": 0, "water_volume": 0, "options": ["1124208898", "1124208907"]},
+      {"id": 12, "enabled": true, "invalid": false, "time": "14:00", "repeats": "1000000", "once": false,
+       "map_id": "1", "suction_level": 0, "water_volume": 0, "options": ["1124143370"]},
+      {"id": 11, "enabled": true, "invalid": false, "time": "14:00", "repeats": "0100000", "once": false,
+       "map_id": "0", "suction_level": 0, "water_volume": 297795604, "options": null}
+    ]
+  }
+}
