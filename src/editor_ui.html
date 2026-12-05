@@ -28,10 +28,9 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .pane{margin:24px 20px;max-width:720px}
 .pane.mappane{max-width:none}
 #pane-settings{max-width:none}
-.mapwrap{position:relative;display:inline-block;max-width:100%;border:1px solid var(--rule);background:#D5DCE0}
-.mapwrap img{display:block;width:auto;height:auto;max-width:100%;max-height:calc(100vh - 340px);opacity:0}
+.mapwrap{position:relative;display:inline-block;max-width:100%;transform-origin:0 0;will-change:transform;border:1px solid var(--rule);background:#D5DCE0}
+.mapwrap img{display:block;width:auto;height:auto;max-width:100%;max-height:max(240px,calc(100vh - 340px));opacity:0}
 .mapwrap.ready img{opacity:1}
-.mapscroll{overflow:hidden;max-width:100%;max-height:calc(100vh - 300px)}
 .mapwrap .room .tag{display:none}
 .mapwrap.own .room .tag{display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(18,24,30,.82);color:#f3f6f8;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;white-space:nowrap;pointer-events:none}
 .mapwrap.own .room[aria-pressed=true] .tag{background:var(--signal);color:var(--on-signal)}
@@ -40,11 +39,16 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .stbl{border-collapse:collapse;min-width:420px}
 .stbl th,.stbl td{text-align:left;padding:6px 14px 6px 0;border-bottom:1px solid var(--rule)}
 .stbl th{color:var(--mute);font-weight:600}
-.mapwrap.big{max-width:none}
-.mapwrap.big img{max-width:none;max-height:none;width:1336px}
-.mapbox{position:relative}
-.mapzoom{position:absolute;top:8px;right:8px;z-index:2;width:32px;height:32px;padding:0;font-size:18px;line-height:1;border-radius:8px;background:rgba(17,22,26,.82);border:1px solid var(--rule);cursor:pointer}
-.mapzoom:hover,.mapzoom[aria-pressed=true]{background:var(--accent,#f5c518);color:#111}
+.mapview{position:relative;display:inline-block;max-width:100%;overflow:hidden;line-height:0;touch-action:none;user-select:none}
+.mapview.zoomed{cursor:grab}
+.mapview.panning{cursor:grabbing}
+.mapview .room:disabled{pointer-events:none}
+.mapctl{position:absolute;top:10px;right:10px;z-index:2;display:flex;flex-direction:column;border:1px solid var(--rule);border-radius:10px;overflow:hidden;background:rgba(17,22,26,.88);line-height:1}
+.mapctl button{width:34px;height:34px;padding:0;border:0;border-bottom:1px solid var(--rule);background:transparent;color:inherit;font:700 20px/1 inherit;cursor:pointer}
+.mapctl button:last-child{border-bottom:0;font-size:15px}
+.mapctl button:hover:not(:disabled){background:var(--raise)}
+.mapctl button:disabled{opacity:.35;cursor:default}
+body[data-tab=map]{overflow:hidden}
 .mapwrap .room{position:absolute;background:transparent;border:2px solid transparent;color:transparent;font-size:13px;padding:0;cursor:pointer}
 .mapwrap .room:hover{border-color:var(--mute)}
 .mapwrap .room[aria-pressed=true]{border-color:var(--signal);background:rgba(242,194,48,.22)}
@@ -713,10 +717,47 @@ function renderMap(m) {
     wrap.appendChild(b);
   });
   if (!m.stale_at) wrap.classList.add('own');  // a saved map still has the old baked-in labels
-  var zoom = h('button', {class: 'mapzoom', type: 'button', id: 'mapzoom', text: '⤢', title: 'Large map', 'aria-label': 'Large map', 'aria-pressed': 'false', click: function () {
-    var big = wrap.classList.toggle('big'); wrap.parentNode.style.overflow = big ? 'auto' : 'hidden';
-    var tip = big ? 'Fit to window' : 'Large map'; zoom.textContent = big ? '⤡' : '⤢'; zoom.title = tip; zoom.setAttribute('aria-label', tip); zoom.setAttribute('aria-pressed', String(big)); }});
-  var left = h('div', {class: 'mapleft'}, h('div', {class: 'mapbox'}, h('div', {class: 'mapscroll'}, wrap), zoom), note);
+  var T = {k: 1, x: 0, y: 0}, MAXK = 5;
+  var view = h('div', {class: 'mapview', 'aria-label': 'Map. Scroll or use the zoom buttons to magnify, drag to move.'});
+  function apply() {
+    var vw = view.clientWidth, vh = view.clientHeight;
+    T.k = Math.min(MAXK, Math.max(1, T.k));
+    T.x = Math.min(0, Math.max(vw * (1 - T.k), T.x)); T.y = Math.min(0, Math.max(vh * (1 - T.k), T.y));
+    wrap.style.transform = T.k === 1 ? '' : 'translate(' + T.x + 'px,' + T.y + 'px) scale(' + T.k + ')';
+    view.classList.toggle('zoomed', T.k > 1);
+    bIn.disabled = T.k >= MAXK; bOut.disabled = bFit.disabled = T.k <= 1;
+  }
+  function zoomAt(f, cx, cy) { var k2 = Math.min(MAXK, Math.max(1, T.k * f)), r = k2 / T.k; T.x = cx - (cx - T.x) * r; T.y = cy - (cy - T.y) * r; T.k = k2; apply(); }
+  function mid(f) { zoomAt(f, view.clientWidth / 2, view.clientHeight / 2); }
+  var bIn = h('button', {type: 'button', id: 'mapzoom', text: '+', title: 'Zoom in', 'aria-label': 'Zoom in', click: function () { mid(1.6); }});
+  var bOut = h('button', {type: 'button', text: '−', title: 'Zoom out', 'aria-label': 'Zoom out', click: function () { mid(1 / 1.6); }});
+  var bFit = h('button', {type: 'button', text: 'Fit', title: 'Fit the whole map', 'aria-label': 'Fit the whole map', click: function () { T.k = 1; T.x = T.y = 0; apply(); }});
+  view.appendChild(wrap); view.appendChild(h('div', {class: 'mapctl'}, bIn, bOut, bFit));
+  view.addEventListener('wheel', function (ev) {
+    ev.preventDefault();
+    var r = view.getBoundingClientRect();
+    zoomAt(Math.exp(-ev.deltaY * 0.0018), ev.clientX - r.left, ev.clientY - r.top);
+  }, {passive: false});
+  var drag = null, moved = false;
+  view.addEventListener('pointerdown', function (ev) {
+    moved = false;
+    if (ev.button !== 0 || ev.target.closest('.mapctl')) return;
+    drag = {x: ev.clientX, y: ev.clientY, tx: T.x, ty: T.y};
+  });
+  view.addEventListener('pointermove', function (ev) {
+    if (!drag) return;
+    var dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+    if (!moved && Math.abs(dx) + Math.abs(dy) < 5) return;
+    if (T.k === 1) return;
+    if (!moved) { moved = true; view.classList.add('panning'); view.setPointerCapture(ev.pointerId); }
+    T.x = drag.tx + dx; T.y = drag.ty + dy; apply();
+  });
+  function endDrag() { drag = null; view.classList.remove('panning'); }
+  view.addEventListener('pointerup', endDrag); view.addEventListener('pointercancel', endDrag);
+  view.addEventListener('click', function (ev) { if (moved) { ev.stopPropagation(); ev.preventDefault(); moved = false; } }, true);  // a drag is a pan, never a room pick
+  window.addEventListener('resize', apply);
+  apply();
+  var left = h('div', {class: 'mapleft'}, view, note);
   box.appendChild(h('div', {class: 'mapcols'}, left, h('aside', {id: 'setup', class: 'setup', 'aria-label': 'Cleaning setup'})));
   say();
 }

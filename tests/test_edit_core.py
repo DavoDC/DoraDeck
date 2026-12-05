@@ -326,7 +326,7 @@ def test_ui_freezes_edits_on_saved_state_fits_map_and_hides_it_until_loaded():
     assert "d.stale" in html.split("function renderBanners(")[1].split("\nfunction ")[0]
     drawer = html.split("function renderDrawer(")[1].split("\nfunction ")[0]
     assert "frozen" in drawer and "disabled: frozen" in drawer
-    assert "max-height:calc(100vh" in html and ".mapwrap.ready img{opacity:1}" in html
+    assert "max-height:max(240px,calc(100vh" in html and ".mapwrap.ready img{opacity:1}" in html
     assert "classList.add('ready')" in html and "stale_at" in html
     assert "Vac & Mop" in html and "Vacuum and mop" not in html
 
@@ -363,9 +363,9 @@ def test_form_controls_use_the_app_font_and_a_styled_select():
 def test_map_has_a_fit_or_large_toggle_so_baked_in_labels_can_be_read():
     from pathlib import Path
     html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
-    assert ".mapwrap.big img" in html and "overflow:auto" in html
     fn = html.split("function renderMap(")[1].split("\nfunction ")[0]
-    assert "mapzoom" in fn and "'big'" in fn
+    assert "mapzoom" in fn and "wheel" in fn and "scale(" in fn and "Zoom in" in fn and "Zoom out" in fn  # magnifier, not a big mode
+    assert ".mapview{" in html and "overflow:hidden" in html and ".mapscroll" not in html and ".mapwrap.big" not in html
 
 
 def test_map_draws_its_own_room_labels_only_when_the_image_has_none():
@@ -410,9 +410,9 @@ def test_header_shows_robot_name_and_last_known_battery():
 def test_large_map_button_is_a_corner_overlay():
     from pathlib import Path
     html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
-    assert ".mapzoom{position:absolute;top:8px;right:8px" in html
+    assert ".mapctl{position:absolute;top:10px;right:10px" in html
     fn = html.split("function renderMap(")[1].split("\nfunction ")[0]
-    assert "'mapbox'" in fn and "aria-label" in fn
+    assert "'mapctl'" in fn and "aria-label" in fn and "moved" in fn  # a drag pans, never picks a room
 
 
 def test_setup_panel_stays_right_of_a_large_map():
@@ -451,6 +451,5 @@ def test_header_map_and_plan_rules():
     assert "'Live'" not in html  # only the offline state is shown
     assert "'Tasks '" not in html and "class: 'wsum" in html  # header chips are the same on every tab; the counter lives on the Schedule page
     assert "white-space:nowrap;padding-left:10px" in html  # Vac / Mop / Vac & Mop never wrap
-    assert ".mapscroll{overflow:hidden;" in html  # a fitted map never scrolls
-    assert "big ? 'auto' : 'hidden'" in html
+    assert "body[data-tab=map]{overflow:hidden}" in html  # the Map tab never shows a page scrollbar
     assert "text: 'Load weekly plan', disabled:" in html
