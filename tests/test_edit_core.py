@@ -351,3 +351,18 @@ def test_offline_is_a_red_header_pill_not_a_banner_unless_showing_saved_state():
     banners = html.split("function renderBanners(")[1].split("\nfunction ")[0]
     assert "Home Assistant cannot reach the robot" not in banners
     assert "last saved state" in banners
+
+
+def test_form_controls_use_the_app_font_and_a_styled_select():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    assert "button,select,input,textarea{font:inherit" in html
+    assert "select{appearance:none" in html
+
+
+def test_map_has_a_fit_or_large_toggle_so_baked_in_labels_can_be_read():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    assert ".mapwrap.big img" in html and "overflow:auto" in html
+    fn = html.split("function renderMap(")[1].split("\nfunction ")[0]
+    assert "mapzoom" in fn and "'big'" in fn

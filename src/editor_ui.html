@@ -14,6 +14,10 @@ html{background:#12171B}
 body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.4 var(--font);padding-bottom:84px}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer}
+button,select,input,textarea{font:inherit;color:inherit}
+select{appearance:none;-webkit-appearance:none;background:var(--raise) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%239aa7b2' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 10px center;border:1px solid var(--rule);border-radius:6px;padding:7px 32px 7px 10px;font-weight:600}
+select:focus-visible{outline:2px solid var(--signal);outline-offset:1px}
+option{background:var(--paper);color:var(--ink);font:inherit}
 :focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 header{display:flex;align-items:center;gap:14px;padding:12px 20px;border-bottom:2px solid var(--ink);background:var(--card)}
 header img{width:30px;height:30px}
@@ -26,6 +30,10 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .mapwrap{position:relative;display:inline-block;max-width:100%;border:1px solid var(--rule);background:#D5DCE0}
 .mapwrap img{display:block;width:auto;height:auto;max-width:100%;max-height:calc(100vh - 230px);opacity:0}
 .mapwrap.ready img{opacity:1}
+.mapscroll{overflow:auto;max-width:100%;max-height:calc(100vh - 190px)}
+.mapwrap.big{max-width:none}
+.mapwrap.big img{max-width:none;max-height:none;width:1336px}
+.mapzoom{margin-bottom:8px}
 .mapwrap .room{position:absolute;background:transparent;border:2px solid transparent;color:transparent;font-size:13px;padding:0;cursor:pointer}
 .mapwrap .room:hover{border-color:var(--mute)}
 .mapwrap .room[aria-pressed=true]{border-color:var(--signal);background:rgba(242,194,48,.22)}
@@ -666,7 +674,10 @@ function renderMap(m) {
       }});
     wrap.appendChild(b);
   });
-  var left = h('div', {}, wrap, note);
+  var zoom = h('button', {class: 'mapzoom', type: 'button', id: 'mapzoom', text: 'Large map', 'aria-pressed': 'false', click: function () {
+    var big = wrap.classList.toggle('big');
+    zoom.textContent = big ? 'Fit to window' : 'Large map'; zoom.setAttribute('aria-pressed', String(big)); }});
+  var left = h('div', {}, zoom, h('div', {class: 'mapscroll'}, wrap), note);
   box.appendChild(h('div', {class: 'mapcols'}, left, h('aside', {id: 'setup', class: 'setup', 'aria-label': 'Cleaning setup'})));
   say();
 }
