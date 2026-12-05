@@ -310,3 +310,11 @@ def test_tabs_remember_last_tab_use_arrow_keys_and_flag_pending_changes():
     top = html.split("function renderTop()")[1].split("\nfunction ")[0]
     assert "ArrowRight" in top and "ArrowLeft" in top and "tabindex" in top
     assert "draftCount()" in top and "pending" in top
+
+
+def test_add_buttons_are_disabled_while_the_robot_is_offline():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    week = html.split("function renderWeek(")[1].split("\nfunction ")[0]
+    add = [l for l in week.splitlines() if "'+ Add '" in l][0]
+    assert "disabled" in add and "offline" in add  # a write from an unknown schedule would replace the whole list
