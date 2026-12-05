@@ -192,10 +192,16 @@ function draftCount() {
 }
 function draftPayload() {
   return {
-    adds: S.draft.adds.map(function (a) { return {days: a.days, time: a.time, rooms: a.rooms, enabled: a.enabled !== false}; }),
-    edits: Object.keys(S.draft.edits).map(function (k) { var e = S.draft.edits[k]; return {id: e.id, days: e.days, time: e.time, rooms: e.rooms, enabled: e.enabled !== false}; }),
+    adds: S.draft.adds.map(function (a) { return {days: a.days, time: a.time, rooms: a.rooms, settings: a.settings, enabled: a.enabled !== false}; }),
+    edits: Object.keys(S.draft.edits).map(function (k) { var e = S.draft.edits[k]; return {id: e.id, days: e.days, time: e.time, rooms: e.rooms, settings: e.settings, enabled: e.enabled !== false}; }),
     deletes: S.draft.deletes.slice()
   };
+}
+
+function origSettings(t) {
+  var m = {};
+  (t.rooms || []).forEach(function (r) { m[r.id] = [r.suction, r.cycles]; });
+  return m;
 }
 
 function views() {
@@ -205,11 +211,12 @@ function views() {
     out.push({key: 't' + t.id, id: t.id, kind: 'existing', status: del ? 'deleted' : (ed ? 'edited' : ''),
       days: ed ? ed.days : t.days, time: ed ? ed.time : t.time,
       rooms: ed ? ed.rooms : t.rooms.map(function (r) { return r.id; }),
+      settings: ed && ed.settings ? ed.settings : origSettings(t),
       global: !ed && t.global, enabled: ed ? ed.enabled !== false : t.enabled, orig: t});
   });
   S.draft.adds.forEach(function (a) {
     out.push({key: 'n' + a.key, kind: 'add', status: 'new', days: a.days, time: a.time, rooms: a.rooms,
-      global: false, enabled: a.enabled !== false, add: a});
+      settings: a.settings || {}, global: false, enabled: a.enabled !== false, add: a});
   });
   return out;
 }
@@ -310,9 +317,9 @@ function openDrawer(v, day) {
   if (v && v.status === 'deleted') {
     S.editing = {mode: 'undelete', v: v};
   } else if (v) {
-    S.editing = {mode: v.kind, v: v, days: v.days.slice(), time: v.time, rooms: v.rooms.slice(), enabled: v.enabled !== false, error: ''};
+    S.editing = {mode: v.kind, v: v, days: v.days.slice(), time: v.time, rooms: v.rooms.slice(), settings: JSON.parse(JSON.stringify(v.settings || {})), enabled: v.enabled !== false, error: ''};
   } else {
-    S.editing = {mode: 'new', v: null, days: [day], time: '13:00', rooms: [], enabled: true, error: ''};
+    S.editing = {mode: 'new', v: null, days: [day], time: '13:00', rooms: [], settings: {}, enabled: true, error: ''};
   }
   renderDrawer();
 }
@@ -358,7 +365,14 @@ function renderDrawer() {
     clear(order);
     Array.prototype.forEach.call(pick.children, function (b) { b.setAttribute('aria-pressed', e.rooms.indexOf(Number(b.dataset.id)) >= 0 ? 'true' : 'false'); });
     e.rooms.forEach(function (id, i) {
-      order.appendChild(h('li', null, h('span', {class: 'nm', text: roomName(id)}),
+      var cur = e.settings[id] || (e.settings[id] = [1, 1]);
+      var su = h('select', {'aria-label': 'Suction for ' + roomName(id), change: function () { e.settings[id][0] = Number(su.value); }});
+      ['Quiet', 'Standard', 'Intense', 'Max'].forEach(function (nm, k) { su.appendChild(h('option', {value: String(k), text: nm})); });
+      su.value = String(cur[0]);
+      var cy = h('select', {'aria-label': 'Cycles for ' + roomName(id), change: function () { e.settings[id][1] = Number(cy.value); }});
+      [1, 2, 3].forEach(function (n) { cy.appendChild(h('option', {value: String(n), text: 'x' + n})); });
+      cy.value = String(cur[1]);
+      order.appendChild(h('li', null, h('span', {class: 'nm', text: roomName(id)}), su, cy,
         h('button', {class: 'mini', type: 'button', text: 'Up', disabled: i === 0, 'aria-label': 'Move ' + roomName(id) + ' earlier', click: function () { e.rooms.splice(i - 1, 0, e.rooms.splice(i, 1)[0]); drawOrder(); }}),
         h('button', {class: 'mini', type: 'button', text: 'Down', disabled: i === e.rooms.length - 1, 'aria-label': 'Move ' + roomName(id) + ' later', click: function () { e.rooms.splice(i + 1, 0, e.rooms.splice(i, 1)[0]); drawOrder(); }}),
         h('button', {class: 'mini', type: 'button', text: 'Remove', 'aria-label': 'Remove ' + roomName(id), click: function () { e.rooms.splice(i, 1); drawOrder(); }})));
@@ -392,13 +406,17 @@ function renderDrawer() {
 
 function saveDraft(e) {
   var days = (S.data.display_days || []).filter(function (d) { return e.days.indexOf(d) >= 0; });
-  var body = {days: days, time: e.time, rooms: e.rooms.slice(), enabled: e.enabled !== false};
+  var keep = {};
+  e.rooms.forEach(function (id) { keep[id] = (e.settings[id] || [1, 1]).slice(); });
+  var body = {days: days, time: e.time, rooms: e.rooms.slice(), settings: keep, enabled: e.enabled !== false};
   if (e.mode === 'new') { body.key = ++S.seq; S.draft.adds.push(body); return; }
-  if (e.mode === 'add') { e.v.add.days = body.days; e.v.add.time = body.time; e.v.add.rooms = body.rooms; e.v.add.enabled = body.enabled; return; }
+  if (e.mode === 'add') { e.v.add.days = body.days; e.v.add.time = body.time; e.v.add.rooms = body.rooms; e.v.add.settings = body.settings; e.v.add.enabled = body.enabled; return; }
   var o = e.v.orig;
-  var same = o.time === body.time && (o.enabled !== false) === body.enabled && !o.global && JSON.stringify(o.rooms.map(function (r) { return r.id; })) === JSON.stringify(body.rooms) &&
+  var oset = origSettings(o);
+  var sameSet = body.rooms.every(function (id) { return JSON.stringify(body.settings[id]) === JSON.stringify(oset[id]); });
+  var same = sameSet && o.time === body.time && (o.enabled !== false) === body.enabled && !o.global && JSON.stringify(o.rooms.map(function (r) { return r.id; })) === JSON.stringify(body.rooms) &&
     JSON.stringify((S.data.display_days || []).filter(function (d) { return o.days.indexOf(d) >= 0; })) === JSON.stringify(body.days);
-  if (same) delete S.draft.edits[o.id]; else S.draft.edits[o.id] = {id: o.id, days: body.days, time: body.time, rooms: body.rooms, enabled: body.enabled};
+  if (same) delete S.draft.edits[o.id]; else S.draft.edits[o.id] = {id: o.id, days: body.days, time: body.time, rooms: body.rooms, settings: body.settings, enabled: body.enabled};
 }
 
 function loadPlan() {

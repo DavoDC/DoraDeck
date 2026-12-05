@@ -180,3 +180,12 @@ def test_bad_suction_or_cycles_is_a_plain_error():
     add = {"days": ["Mon"], "time": "10:00", "rooms": [2], "settings": {"2": [4, 1]}}
     r = ec.preview(ATTRS, [add], [])
     assert r["ok"] is False and "suction" in r["errors"][0].lower()
+
+
+def test_drawer_has_per_room_suction_and_cycles_controls_sent_with_the_draft():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    for marker in ("function origSettings(", "['Quiet', 'Standard', 'Intense', 'Max']", "settings: a.settings", "settings: e.settings",
+                   "e.settings[id]", "'x' + n"):
+        assert marker in html, marker
+    assert "water" not in html.split("function renderDrawer")[1].split("function saveDraft")[0].lower()  # vacuum only
