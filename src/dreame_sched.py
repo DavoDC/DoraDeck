@@ -68,6 +68,30 @@ def parse_schedule(raw):
     return tasks
 
 
+def tasks_from_attribute(value):
+    """Tasks from the HA `schedule` attribute. Live HA gives a list of dicts; the old CLI string also works."""
+    if isinstance(value, str):
+        return parse_schedule(value)
+    tasks = []
+    for item in value or []:
+        if not isinstance(item, dict):
+            continue
+        opts = item.get("options")
+        tasks.append({
+            "id": int(item["id"]),
+            "enabled": bool(item.get("enabled")),
+            "invalid": bool(item.get("invalid")),
+            "time": str(item.get("time", "")),
+            "repeats": str(item.get("repeats", "")).zfill(7),
+            "once": bool(item.get("once")),
+            "map_id": str(item.get("map_id", "")),
+            "suction": int(item.get("suction_level", 0)),
+            "water": int(item.get("water_volume", 0)),
+            "options": None if not opts else [str(o) for o in opts],
+        })
+    return tasks
+
+
 def format_tasks(tasks):
     lines = ["id state    time  repeats(7)  once map suction water options"]
     for t in tasks:
@@ -91,6 +115,41 @@ def check_plan(tasks):
         if t["options"] is None:
             problems.append(f'task {t["id"]} has options 0 (looks like Global cleaning, cleans every room)')
     return problems
+
+
+DAY_NAMES = ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")  # repeats mask is Sunday first
+
+
+def repeats_to_days(mask):
+    """7 char mask, index 0 = Sunday ... 6 = Saturday; '1' means the task runs that day."""
+    if not isinstance(mask, str) or len(mask) != 7 or set(mask) - {"0", "1"}:
+        raise ValueError(f"repeats mask must be 7 chars of 0/1, got {mask!r}")
+    return [DAY_NAMES[i] for i, ch in enumerate(mask) if ch == "1"]
+
+
+def decode_options(options, rooms):
+    """Decode a task's options list. None means Global cleaning (all rooms).
+
+    Each room option is an integer: low byte = room id, byte 2 = flags (0x11 constant, shown raw),
+    byte 3 = number of rooms in the task, top byte 0x43. Names come from the HA `rooms` attribute
+    shaped {"MapName": [{"id": 2, "name": "Kitchen"}, ...]}.
+    """
+    if options is None:
+        return {"global": True, "rooms": [], "room_count": 0, "flags": None}
+    names = {}
+    for lst in (rooms or {}).values():
+        for r in lst or []:
+            names[int(r["id"])] = r["name"]
+    room_list = []
+    count = 0
+    flags = None
+    for opt in options:
+        value = int(opt)
+        room_id = value & 0xFF
+        flags = hex((value >> 8) & 0xFF)
+        count = (value >> 16) & 0xFF
+        room_list.append({"id": room_id, "name": names.get(room_id, f"Room {room_id}")})
+    return {"global": False, "rooms": room_list, "room_count": count, "flags": flags}
 
 
 def ha_get(path, settings):
