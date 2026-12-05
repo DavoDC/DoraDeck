@@ -340,3 +340,14 @@ def test_room_picker_falls_back_to_map_names_or_explains_when_robot_has_no_rooms
     drawer = html.split("function renderDrawer(")[1].split("\nfunction ")[0]
     assert "pickerRooms()" in drawer and "S.data.rooms" not in drawer
     assert "No rooms known yet" in drawer
+
+
+def test_offline_is_a_red_header_pill_not_a_banner_unless_showing_saved_state():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    assert ".pill.down{" in html and ".live.off{background:#ef4444}" in html
+    top = html.split("function renderTop()")[1].split("\nfunction ")[0]
+    assert "pill' + (d.offline ? ' down'" in top
+    banners = html.split("function renderBanners(")[1].split("\nfunction ")[0]
+    assert "Home Assistant cannot reach the robot" not in banners
+    assert "last saved state" in banners
