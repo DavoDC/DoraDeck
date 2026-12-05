@@ -148,3 +148,11 @@ def test_header_shows_a_tasks_counter_against_the_cap_and_warns_near_it():
     html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
     assert "function taskCount()" in html and "d.max_tasks" in html
     assert "' of ' + " in html and "' warn'" in html and ".pill.warn" in html
+
+
+def test_header_has_a_pulsing_liveness_dot_that_respects_reduced_motion():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    assert "class: 'live ' + (d.offline ? 'off' : 'on')" in html
+    assert "@keyframes pulse" in html and "prefers-reduced-motion:no-preference" in html
+    assert ".live.off{" in html
