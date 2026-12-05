@@ -18,6 +18,7 @@ import argparse
 import hashlib
 import json
 import secrets
+import subprocess
 import sys
 import threading
 import time
@@ -331,7 +332,11 @@ def main(argv):
         import webbrowser
         webbrowser.open(url)
     if not args.no_tray and tray.requested():
-        tray.start(args.port, on_quit=lambda: threading.Thread(target=srv.shutdown, daemon=True).start())
+        def reload_self():  # the launcher replaces this process with a fresh one on the latest code
+            subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--launch", "--no-browser", "--port", str(args.port)],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        tray.start(args.port, on_quit=lambda: threading.Thread(target=srv.shutdown, daemon=True).start(), on_reload=reload_self)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

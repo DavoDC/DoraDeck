@@ -1,6 +1,6 @@
 """Tray icon for the DoraDeck editor, hosted by the editor process in a daemon thread (WS-011).
 
-Menu: Open (visible), an invisible default item that opens the page only on two left clicks within
+Menu: Open (visible), Reload (restart on the latest code, no browser tab), an invisible default item that opens the page only on two left clicks within
 0.5 s (WS-152, never default=True on Open), and Quit. Quit stops ONLY the editor, never the robot.
 The icon is the one app icon (app_icon.render) with a state dot from one health verdict, read from
 the editor's own /api/state over loopback, so a hung server shows as offline.
@@ -80,7 +80,12 @@ def acquire_mutex(name=MUTEX_NAME):
         return True
 
 
-def start(port, on_quit, log=print, fetch=fetch_state):
+def menu_labels(with_reload):
+    """The visible menu entries, in order."""
+    return ["Open"] + (["Reload"] if with_reload else []) + ["Quit"]
+
+
+def start(port, on_quit, log=print, fetch=fetch_state, on_reload=None):
     """Start the tray in a daemon thread. False (and a log line) when unavailable or already running."""
     try:
         import pystray
@@ -101,11 +106,17 @@ def start(port, on_quit, log=print, fetch=fetch_state):
         icon.stop()
         on_quit()
 
-    menu = pystray.Menu(
-        pystray.MenuItem("Open", open_page),
-        pystray.MenuItem("", make_double_click_handler(open_page), default=True, visible=False),
-        pystray.MenuItem("Quit", quit_item),
-    )
+    def reload_item(icon=None, item=None):
+        icon.visible = False
+        icon.stop()
+        on_reload()
+
+    items = [pystray.MenuItem("Open", open_page)]
+    if on_reload:
+        items.append(pystray.MenuItem("Reload", reload_item))
+    items += [pystray.MenuItem("", make_double_click_handler(open_page), default=True, visible=False),
+              pystray.MenuItem("Quit", quit_item)]
+    menu = pystray.Menu(*items)
     icon = pystray.Icon("DoraDeck", app_icon.render("OFFLINE", 64), "DoraDeck", menu)
     stop = threading.Event()
 

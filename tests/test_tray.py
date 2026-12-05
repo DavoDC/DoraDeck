@@ -41,3 +41,8 @@ def test_menu_has_open_and_quit_but_open_is_never_the_default():
     src = inspect.getsource(tray.start)
     assert 'MenuItem("Open", open_page)' in src and "default=True" in src
     assert src.count("default=True") == 1 and "visible=False" in src
+
+
+def test_menu_has_reload_between_open_and_quit_when_wired():
+    assert tray.menu_labels(True) == ["Open", "Reload", "Quit"]
+    assert tray.menu_labels(False) == ["Open", "Quit"]
