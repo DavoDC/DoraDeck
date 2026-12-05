@@ -57,9 +57,10 @@ def compute_build():
     try:
         sha = _git(["rev-parse", "--short", "HEAD"]) or "unknown"
         date = _git(["show", "-s", "--format=%cs", "HEAD"]) or "unknown"
+        dirty = bool(_git(["status", "--porcelain", "--untracked-files=no"]))
     except (OSError, subprocess.SubprocessError):
-        sha, date = "unknown", "unknown"
-    return {"repo": "DoraDeck", "sha": sha, "date": date}
+        sha, date, dirty = "unknown", "unknown", False
+    return {"repo": "DoraDeck", "sha": sha, "date": date, "dirty": dirty}
 
 
 BUILD = compute_build()

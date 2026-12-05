@@ -1,0 +1,312 @@
+#!/usr/bin/env python3
+"""doradeck_edit: the schedule EDITOR for the Dreame L40 Plus. A separate server from the read-only viewer.
+
+The owner edits in the browser (a draft), reviews the exact change, and clicks Send. Claude never needs to.
+Routes (loopback only, Host header checked):
+  GET  /              the editor page (script allowed only by a per-load nonce)
+  GET  /api/state     robot state, rooms, decoded tasks, whether writes are enabled and why not
+  GET  /api/plan      the weekly plan from the owner's schedule doc as a draft (or the rooms still missing)
+  POST /api/preview   validate a draft, return the exact strings that would be sent (sends nothing)
+  POST /api/apply     write the draft. Needs the CSRF header, "confirm": true, a live robot, a non-fixture
+                      source and an enabled transport. The server rebuilds every string itself.
+A draft is {"adds": [{days,time,rooms}], "edits": [{id,days,time,rooms}], "deletes": [ids]}; rooms are ids in
+cleaning order. Writes are DISABLED in this build (dreame_write.ContainerTransport.ENABLED is False).
+
+Usage: python src/doradeck_edit.py [--fixture FILE] [--port 8478] [--no-browser]
+"""
+import argparse
+import hashlib
+import json
+import secrets
+import sys
+import threading
+import time
+import uuid
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import app_icon  # noqa: E402
+import doradeck_web as web  # noqa: E402
+import dreame_sched as ds  # noqa: E402
+import dreame_write as dw  # noqa: E402
+import edit_core as ec  # noqa: E402
+
+DEFAULT_PORT = 8478
+UI_FILE = Path(__file__).resolve().parent / "editor_ui.html"
+LOG_DIR = Path(__file__).resolve().parent.parent / "data" / "logs"
+MAX_BODY = 64 * 1024
+SCHEMA = 1
+POLL_SECONDS = 30
+MAX_PLANS = 20
+
+
+def csp(nonce):
+    return (f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; "
+            "img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+
+
+def plan_id(salt, existing_raw, pv):
+    """Names exactly one reviewed change against exactly one robot schedule (single use at apply)."""
+    parts = [salt, existing_raw, *[t["string"] for t in pv["new_tasks"]], "|",
+             *[e["string"] for e in pv["edits"]], "|", *[str(d["id"]) for d in pv["deletes"]]]
+    return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()[:32]
+
+
+def write_block(handler):
+    """Why Send is unavailable right now, or None when it would go through."""
+    if handler.fixture:
+        return "Showing saved data (fixture mode), so nothing can be sent."
+    if not handler.transport.ENABLED:
+        return "Sending is switched off in this build. Edit and review work; Send waits for the supervised test."
+    return None
+
+
+class EditHandler(BaseHTTPRequestHandler):
+    settings = None
+    fixture = None
+    transport = None
+    snapshot_dir = None
+    loader = None
+    csrf = ""
+    log_dir = None
+    build = None
+    plans = None
+    write_lock = None
+    server_version = "DoraDeckEdit"
+
+    def log_message(self, fmt, *args):
+        sys.stderr.write(f"{datetime.now():%H:%M:%S} {self.command} {self.path.split('?')[0]} "
+                         f"{args[1] if len(args) > 1 else ''}\n")
+
+    def _send(self, status, ctype, body, nonce="-"):
+        data = body if isinstance(body, bytes) else body.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", csp(nonce))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _json(self, status, obj):
+        self._send(status, "application/json; charset=utf-8", json.dumps(obj, default=str))
+
+    def _host_ok(self):
+        port = self.server.server_address[1]
+        return self.headers.get("Host", "") in (f"localhost:{port}", f"127.0.0.1:{port}")
+
+    def _origin_ok(self):
+        origin = self.headers.get("Origin")
+        if origin is None:
+            return True
+        port = self.server.server_address[1]
+        return origin in (f"http://localhost:{port}", f"http://127.0.0.1:{port}")
+
+    def _state(self):
+        if self.loader:
+            return self.loader()
+        return web.load_raw_state(self.settings, self.fixture)
+
+    def _payload(self, state):
+        p = web.build_payload(state, self.settings["entity"], "fixture" if self.fixture else "home_assistant")
+        attrs = state.get("attributes", {}) or {}
+        p["rooms"] = ec.rooms_list(attrs)
+        block = write_block(self)
+        p["writes_enabled"] = block is None
+        p["write_block"] = block
+        p["display_days"] = list(ec.DISPLAY_DAYS)
+        p["today"] = web.today_name()
+        p["schema"] = SCHEMA
+        p["poll_interval"] = POLL_SECONDS
+        p["build"] = self.build
+        return p
+
+    def do_GET(self):
+        if not self._host_ok():
+            self._send(403, "text/plain; charset=utf-8", "forbidden host\n")
+            return
+        path = self.path.split("?")[0]
+        if path == "/":
+            nonce = secrets.token_urlsafe(16)
+            page = UI_FILE.read_text(encoding="utf-8").replace("{{NONCE}}", nonce).replace("{{CSRF}}", self.csrf)
+            self._send(200, "text/html; charset=utf-8", page, nonce)
+        elif path == "/favicon.ico":
+            self._send(200, "image/x-icon", app_icon.ico_bytes())
+        elif path == "/icon.png":
+            self._send(200, "image/png", app_icon.png_bytes("app"))
+        elif path == "/api/build":
+            self._json(200, self.build)
+        elif path in ("/api/state", "/api/plan"):
+            try:
+                state = self._state()
+            except web.SourceError as e:
+                self._json(503, web.error_payload(str(e), self.settings["entity"]))
+                return
+            except Exception as e:  # a loader failure must not kill the page
+                self._json(503, web.error_payload(f"cannot read the robot ({type(e).__name__})",
+                                                  self.settings["entity"]))
+                return
+            if path == "/api/state":
+                self._json(200, self._payload(state))
+            else:
+                self._json(200, ec.plan_edit(state.get("attributes", {}) or {}))
+        else:
+            self._send(404, "text/plain; charset=utf-8", "not found\n")
+
+    def _body(self):
+        try:
+            n = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            return None
+        if n <= 0 or n > MAX_BODY:
+            return None
+        try:
+            d = json.loads(self.rfile.read(n).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return None
+        return d if isinstance(d, dict) else None
+
+    def _draft(self, d):
+        adds = [a for a in d.get("adds", []) if isinstance(a, dict)]
+        edits = [a for a in d.get("edits", []) if isinstance(a, dict)]
+        deletes = [x for x in d.get("deletes", []) if isinstance(x, int)]
+        return adds, edits, deletes
+
+    def do_POST(self):
+        if not self._host_ok() or not self._origin_ok():
+            self._send(403, "text/plain; charset=utf-8", "forbidden\n")
+            return
+        if not secrets.compare_digest(self.headers.get("X-CSRF", ""), self.csrf):
+            self._send(403, "text/plain; charset=utf-8", "missing or wrong CSRF token\n")
+            return
+        path = self.path.split("?")[0]
+        if path not in ("/api/preview", "/api/apply", "/__log"):
+            self._send(404, "text/plain; charset=utf-8", "not found\n")
+            return
+        d = self._body()
+        if d is None:
+            self._json(400, {"ok": False, "error": "send a JSON object under 64 KB"})
+            return
+        if path == "/__log":
+            self._ui_log(d)
+            return
+        try:
+            state = self._state()
+        except Exception as e:
+            self._json(503, {"ok": False, "error": f"cannot read the robot ({type(e).__name__})"})
+            return
+        attrs = state.get("attributes", {}) or {}
+        adds, edits, deletes = self._draft(d)
+        pv = ec.preview(attrs, adds, deletes, edits=edits)
+        tasks = ds.tasks_from_attribute(attrs.get("schedule"))
+        existing_raw = ";".join(dw._raw(t) for t in tasks)
+        if path == "/api/preview":
+            if pv["ok"]:
+                pv["plan_id"] = plan_id(self.csrf, existing_raw, pv)
+                self.plans.append(pv["plan_id"])
+                del self.plans[:-MAX_PLANS]
+            self._json(200, pv)
+            return
+        block = write_block(self)
+        if block:
+            self._json(403, {"ok": False, "error": block})
+            return
+        if d.get("confirm") is not True:
+            self._json(400, {"ok": False, "error": "confirm is required"})
+            return
+        pid = d.get("plan_id")
+        if not isinstance(pid, str) or pid not in self.plans:
+            self._json(400, {"ok": False, "error": "Review the change first (Review changes), then send."})
+            return
+        if self._payload(state)["offline"]:
+            self._json(409, {"ok": False, "error": "The robot is offline, so nothing was sent."})
+            return
+        if not pv["ok"]:
+            self._json(400, pv)
+            return
+        if not self.write_lock.acquire(blocking=False):
+            self._json(409, {"ok": False, "error": "Another write is running. Wait for it to finish."})
+            return
+        try:
+            if pid not in self.plans:  # consumed by a racing request
+                self._json(400, {"ok": False, "error": "This review was already used. Review again."})
+                return
+            self.plans.remove(pid)  # single use, even if the write then fails
+            if plan_id(self.csrf, existing_raw, pv) != pid:
+                self._json(409, {"ok": False, "error": "The draft or the robot changed since the review. "
+                                                      "Review again."})
+                return
+            try:
+                r = dw.apply_changes([t["string"] for t in pv["new_tasks"]], [x["id"] for x in pv["deletes"]],
+                                     existing_raw, self.transport,
+                                     snapshot_dir=self.snapshot_dir or dw.SNAPSHOT_DIR,
+                                     replace_tasks=[e["string"] for e in pv["edits"]], delete_mode="omit")
+            except dw.WriteRefused as e:
+                self._json(409, {"ok": False, "error": str(e)})
+                return
+            self._json(200, {"ok": True, **r})
+        finally:
+            self.write_lock.release()
+
+    def _ui_log(self, d):
+        """Browser errors land in a gitignored log (WS-053, WS-055). Capped, one line, never the token."""
+        msg = " ".join(str(d.get("msg", "")).split())[:500]
+        folder = Path(self.log_dir or LOG_DIR)
+        folder.mkdir(parents=True, exist_ok=True)
+        with open(folder / "ui-errors.log", "a", encoding="utf-8") as fh:
+            fh.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} boot {self.build['boot_id']} {msg}\n")
+        self._send(204, "text/plain; charset=utf-8", "")
+
+
+def make_server(host, port, settings, fixture, transport=None, snapshot_dir=None, loader=None, log_dir=None):
+    """Loopback server. Port 0 asks the OS for a free port (tests)."""
+    if host != "127.0.0.1":
+        raise ValueError("doradeck_edit binds 127.0.0.1 only")
+    build = dict(web.BUILD, boot_id=uuid.uuid4().hex[:12], started_at=datetime.now().isoformat(timespec="seconds"))
+    handler = type("BoundEditHandler", (EditHandler,), {
+        "settings": settings, "fixture": fixture, "snapshot_dir": snapshot_dir,
+        "loader": staticmethod(loader) if loader else None,  # a bare function would bind as a method
+        "transport": transport if transport is not None else dw.ContainerTransport(),
+        "csrf": secrets.token_urlsafe(24), "log_dir": log_dir, "build": build, "plans": [],
+        "write_lock": threading.Lock()})
+    srv = ThreadingHTTPServer((host, port), handler)
+    return srv
+
+
+def main(argv):
+    t0 = time.time()
+    ap = argparse.ArgumentParser(description="DoraDeck schedule editor")
+    ap.add_argument("--port", type=int, default=DEFAULT_PORT)
+    ap.add_argument("--fixture", help="saved HA state JSON (offline, sending always refused)")
+    ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--no-pause", action="store_true", help="launcher flag; ignored here")
+    args = ap.parse_args(argv[1:])
+    settings = ds.load_settings()
+    try:
+        srv = make_server("127.0.0.1", args.port, settings, args.fixture)
+    except OSError as e:
+        print(f"[fail] cannot bind 127.0.0.1:{args.port} ({type(e).__name__}); is it in use? Pass --port N.")
+        return 1
+    url = f"http://localhost:{args.port}/"
+    mode = f"fixture {args.fixture}" if args.fixture else "live Home Assistant"
+    print(f"[start] {datetime.now():%Y-%m-%d %H:%M:%S} DoraDeck editor {web.BUILD['sha']} ({web.BUILD['date']})")
+    print(f"[ready] {url}  mode: {mode}  sending: "
+          f"{'ON' if dw.ContainerTransport.ENABLED else 'OFF'}  startup {time.time() - t0:.2f}s  (Ctrl+C to stop)")
+    if not args.no_browser:
+        import webbrowser
+        webbrowser.open(url)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.server_close()
+        print(f"[end] {datetime.now():%Y-%m-%d %H:%M:%S} stopped after {time.time() - t0:.1f}s")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
