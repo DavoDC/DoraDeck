@@ -10,12 +10,16 @@
 
 ## What it is
 
-A Python CLI that reads and decodes a Dreame L40 Plus robot vacuum's on-robot schedules through Home Assistant. Web app: see README.
+A Python CLI plus two local web pages for a Dreame L40 Plus robot vacuum's on-robot schedules, through Home Assistant: a read-only viewer (port 8477) and a schedule editor (port 8478, sending disabled in code).
 
 ## Key paths
 
-- `src/dreame_sched.py`: the CLI (parse, read, check).
-- `tests/test_dreame_sched.py`: offline tests with synthetic fixtures.
+- `src/dreame_sched.py`: the CLI (parse, read, check, build dry run).
+- `src/doradeck_web.py`: read-only viewer. `src/doradeck_edit.py`: editor server, launcher verbs and tray host.
+- `src/edit_core.py`: draft, review and rebuild of schedule strings. `src/dreame_write.py`: gated writer, disabled.
+- `src/launcher.py`, `src/tray.py`, `src/app_icon.py`: windowless launch, tray icon, shared icon.
+- `scripts/DoraDeck.bat` (launcher), `scripts/ui_check.py` (browser check against the offline fixture).
+- `tests/`: offline tests with synthetic fixtures.
 - `config/config.example.json`: tracked template. `config/config.json` is the real, gitignored settings file.
 - `docs/`: public notes on the schedule format, the integration and the robot.
 - `pytest.ini`: sets `pythonpath = src`.
@@ -23,6 +27,7 @@ A Python CLI that reads and decodes a Dreame L40 Plus robot vacuum's on-robot sc
 ## Commands
 
 - Tests: `python -m pytest -q`
+- Editor: `python src/doradeck_edit.py --launch|--stop|--check`; browser check: `python scripts/ui_check.py`
 - CLI: `python src/dreame_sched.py parse|read|check`
 
 ## Safety rules
@@ -35,4 +40,4 @@ A Python CLI that reads and decodes a Dreame L40 Plus robot vacuum's on-robot sc
 
 ## Open unknowns
 
-The meaning of byte 2 (0x11) in room options, and how several rooms are packed into one options list. See `docs/ScheduleFormat.md`.
+The meaning of byte 2 (0x11) in room options, the robot's delete action (unverified), and the write route into Home Assistant (no schedule write service exists). See `docs/ScheduleFormat.md` and `docs/HomeAssistantIntegration.md`.
