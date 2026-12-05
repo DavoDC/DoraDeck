@@ -40,6 +40,7 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .stbl th,.stbl td{text-align:left;padding:6px 14px 6px 0;border-bottom:1px solid var(--rule)}
 .stbl th{color:var(--mute);font-weight:600}
 .mapview{position:relative;display:inline-block;max-width:100%;overflow:hidden;line-height:0;touch-action:none;user-select:none}
+.mapview img{-webkit-user-drag:none;user-drag:none}
 .mapview.zoomed{cursor:grab}
 .mapview.panning{cursor:grabbing}
 .mapview .room:disabled{pointer-events:none}
@@ -54,7 +55,7 @@ body[data-tab=map]{overflow:hidden}
 .mapwrap .room[aria-pressed=true]{border-color:var(--signal);background:rgba(242,194,48,.22)}
 .mapnote{color:var(--mute);margin:8px 0}
 .mapcols{display:flex;gap:20px;align-items:flex-start;flex-wrap:nowrap}
-.mapleft{flex:1 1 0;min-width:0;max-width:100%}
+.mapleft{flex:0 1 auto;min-width:0;max-width:100%}
 @media (max-width:760px){.mapcols{flex-wrap:wrap}.mapleft{flex-basis:100%}}
 .mapleft .mapnote{width:0;min-width:100%}
 .room:disabled{cursor:not-allowed}
@@ -693,7 +694,7 @@ function renderMap(m) {
     return;
   }
   var offline = !!(S.data && S.data.offline);  // a saved map is for looking at, so nothing on it can be picked
-  var wrap = h('div', {class: 'mapwrap'}, h('img', {src: '/api/map.png?t=' + Date.now(), alt: 'Robot map', width: String(m.w), height: String(m.h)}));
+  var wrap = h('div', {class: 'mapwrap'}, h('img', {src: '/api/map.png?t=' + Date.now(), alt: 'Robot map', draggable: 'false', width: String(m.w), height: String(m.h)}));
   var note = h('p', {class: 'mapnote', role: 'status'});
   var img = wrap.firstChild, drawn = false;
   img.addEventListener('load', function () { drawn = true; wrap.classList.add('ready'); say(); });  // hidden until fully loaded, so a half-drawn PNG never shows blurry
@@ -744,6 +745,7 @@ function renderMap(m) {
     if (ev.button !== 0 || ev.target.closest('.mapctl')) return;
     drag = {x: ev.clientX, y: ev.clientY, tx: T.x, ty: T.y};
   });
+  view.addEventListener('dragstart', function (ev) { ev.preventDefault(); });  // the browser's own image drag would steal the pan
   view.addEventListener('pointermove', function (ev) {
     if (!drag) return;
     var dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;

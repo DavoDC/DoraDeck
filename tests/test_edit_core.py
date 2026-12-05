@@ -419,7 +419,8 @@ def test_setup_panel_stays_right_of_a_large_map():
     from pathlib import Path
     html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
     assert ".mapcols{display:flex;gap:20px;align-items:flex-start;flex-wrap:nowrap}" in html
-    assert ".mapleft{flex:1 1 0;min-width:0" in html
+    assert ".mapleft{flex:0 1 auto;min-width:0" in html  # the setup panel hugs the map
+    assert "dragstart" in html and "draggable: 'false'" in html  # native image drag would break panning
     assert "@media (max-width:760px){.mapcols{flex-wrap:wrap}" in html
 
 
