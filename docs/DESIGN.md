@@ -1,0 +1,65 @@
+# DoraDeck design
+
+DoraDeck is a desktop web editor for one robot vacuum's on-robot schedule. One person uses it at a desk, usually to change a task and send it. It borrows the Dreame mobile app's mental model (map, rooms, mode, suction, cycles) but is built for a wide screen, a mouse and the keyboard, and it is dark only.
+
+## Subject and job
+
+Primary job: change Dora's schedule with few clicks and no surprises. Everything that writes to the robot goes through a review step that shows the exact string, and only the person clicking Send writes. The design therefore favours legibility and calm over decoration.
+
+## Colour (dark only)
+
+| Token | Hex | Use |
+|---|---|---|
+| paper | #12171B | page background |
+| card | #1B2126 | header, drawer, modal surfaces |
+| raise | #232B31 | controls, rows, hover |
+| ink | #E7EBED | text |
+| mute | #93A0AA | secondary text, disabled labels |
+| signal | #F2C230 | the one accent: selected tab, selected option, primary action |
+| add / edit / del | #4FB37A / #E0A23A / #E5655A | draft state only: new, changed, deleted |
+
+The Dreame app uses a warm sand accent on light grey. Here that becomes one amber signal on slate, so selected state is the only bright thing on screen. Draft colours never double as decoration.
+
+## Type
+
+Bahnschrift (falls back to Segoe UI, then system-ui), one family, weights 400 and 700. Sentence case everywhere, no all-caps labels. Base 15px, line height 1.4, headings 20px. Task strings in review use the system monospace.
+
+## Layout
+
+```
+[icon DoraDeck] [Map | Schedule | Settings]            (o) Robot  Battery  Tasks 8 of 10  Live
+------------------------------------------------------------------------------------------
+Map       map with clickable rooms | mode, suction, cycles panel on the right (app's "New setup")
+Schedule  Monday-first week grid, task cards, draft bar "N changes, Review and send"
+Settings  per-room suction and cycles defaults, history, device status
+```
+
+- Top bar is always visible: liveness dot (pulses when online, grey when offline), battery, state, tasks counter (amber at 9, red above 10).
+- The mobile bottom sheet becomes a right-hand panel on wide screens and a modal below 900px.
+- Left aligned throughout. Lines under 80 characters.
+
+## Mode, suction and cycles (parity with the app)
+
+The task panel shows the app's three mode choices as icon buttons: Vacuum, Mop, Vac and Mop. Vacuum is selected and the other two are greyed out and unclickable (`aria-disabled`, not focusable as actions, with a tooltip "Dora is vacuum only here"). They stay visible on purpose: they tell the person at a glance that nothing here can ever send a mop or water setting.
+
+Suction is four icon buttons (Quiet, Standard, Intense, Max). Cycles is three (x1, x2, x3). Each room in a task carries its own pair, like the app's per-room setup. Today these are compact selects in the drawer; the target is the icon rows above.
+
+## Motion
+
+One purposeful motion: the liveness pulse (2s, off under reduced motion). Everything else is a direct response to a click (modal open, selection change) and under 150ms.
+
+## Quality floor
+
+Visible 3px focus ring on every control, full keyboard use, contrast at least 4.5:1 for text, reduced motion respected, errors in plain words with detail in the log (never jargon in the UI).
+
+## The memorable thing
+
+The robot's own map as the home screen, with rooms you click to set up, and an amber signal that only ever means "this is selected". Nothing else competes with it.
+
+## Build order
+
+1. Mode row with the two disabled modes (done with this doc).
+2. Map pane read-only, then the right-hand setup panel on it.
+3. Icon rows for suction and cycles.
+4. Settings pane, history, device status.
+5. Map buttons (Start, Dock, Zone): confirm dialog, vacuum only, David clicks.

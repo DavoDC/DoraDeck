@@ -83,6 +83,10 @@ input[type=time],input[type=text]{border:2px solid var(--mute);background:var(--
 .toggles{display:flex;gap:6px;flex-wrap:wrap}
 .tgl{border:2px solid var(--rule);background:var(--raise);padding:6px 10px;min-width:48px}
 .tgl[aria-pressed=true]{background:var(--signal);color:var(--on-signal);border-color:var(--signal)}
+.modes{display:flex;gap:8px;margin-bottom:4px}
+.mode{border:1px solid var(--rule);border-radius:10px;padding:8px 14px;background:var(--raise);font-weight:700}
+.mode.on{border-color:var(--signal);color:var(--signal)}
+.mode[aria-disabled=true]{opacity:.4;cursor:not-allowed;pointer-events:none;color:var(--mute)}
 .power{display:flex;align-items:center;gap:12px}
 .power .tgl{min-width:96px;font-weight:700}
 .power .tgl[aria-pressed=false]{color:var(--mute)}
@@ -350,6 +354,12 @@ function renderDrawer() {
     pwHint.textContent = e.enabled ? 'The robot runs this task.' : 'Kept on the robot but skipped.'; }});
   var pwHint = h('span', {class: 'meta', text: e.enabled ? 'The robot runs this task.' : 'Kept on the robot but skipped.'});
   dr.appendChild(h('div', {class: 'field'}, h('div', {class: 'lbl', text: 'Task is'}), h('div', {class: 'power'}, pw, pwHint)));
+  var modes = h('div', {class: 'modes', role: 'group', 'aria-label': 'Cleaning mode'});
+  [['Vacuum', true], ['Mop', false], ['Vac and Mop', false]].forEach(function (m) {
+    modes.appendChild(h('span', m[1] ? {class: 'mode on', 'aria-current': 'true', text: m[0]}
+      : {class: 'mode', 'aria-disabled': 'true', title: 'Dora is vacuum only here', text: m[0]}));
+  });
+  dr.appendChild(h('div', {class: 'field'}, h('div', {class: 'lbl', text: 'Mode'}), modes, h('span', {class: 'meta', text: 'Dora is vacuum only here.'})));
   var tg = h('div', {class: 'toggles'});
   ((S.data && S.data.display_days) || []).forEach(function (day) {
     var b = h('button', {class: 'tgl', type: 'button', text: day, 'aria-pressed': e.days.indexOf(day) >= 0 ? 'true' : 'false', click: function () {

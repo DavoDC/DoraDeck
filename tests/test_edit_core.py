@@ -189,3 +189,13 @@ def test_drawer_has_per_room_suction_and_cycles_controls_sent_with_the_draft():
                    "e.settings[id]", "'x' + n"):
         assert marker in html, marker
     assert "water" not in html.split("function renderDrawer")[1].split("function saveDraft")[0].lower()  # vacuum only
+
+
+def test_drawer_shows_vacuum_selected_and_mop_modes_greyed_out_and_unclickable():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    drawer = html.split("function renderDrawer")[1].split("function saveDraft")[0]
+    for marker in ("['Vacuum', true]", "['Mop', false]", "['Vac and Mop', false]", "'aria-disabled'", "Dora is vacuum only here"):
+        assert marker in drawer, marker
+    assert ".mode[aria-disabled=true]" in html
+    assert (Path(__file__).parent.parent / "docs" / "DESIGN.md").exists()
