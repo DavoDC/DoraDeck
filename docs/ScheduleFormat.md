@@ -43,10 +43,14 @@ Each room option integer is read as a 32-bit value with bytes counted from the l
 | 2 | Vacuum Max x3 | 1124274946 | 43 03 13 02 |
 | 10 | Vacuum Standard x2 | 1124143626 | 43 01 12 0a |
 | 7 | Vacuum Quiet x1 | 1124077831 | 43 00 11 07 |
+| 3 | Vacuum Max x2 | 1124274691 | 43 03 12 03 |
+| 12 | Vacuum Intense x1 | 1124208908 | 43 02 11 0c |
 
 Rooms in a multi-room task showed byte 3 as a count in an earlier reading (1124208898 and 1124208907 both have byte 3 = 2), but that is the same byte as suction: those two rooms were set to Intense, so the old "room count" reading was wrong and the integers still rebuild exactly. Source check: Tasshack (commit fec086c) only splits the options on commas and never decodes them, so this decode rests on the live data alone.
 
 Several rooms are packed as one integer per room, in cleaning order, each with its own settings. A live two-room task (rooms 2 and 11 give 1124208898 and 1124208907) rebuilds exactly with the same Intense x1 settings on both. Rebuilding those two strings and a live single-room string from room ids reproduces them exactly (see the tests). Three or more rooms are not yet confirmed on a live task.
+
+Confirmed 2026-12-05 from app tasks read back (TV Room Max x2, Master Bathroom Intense x1): every suction 0 to 3 and cycles 1 to 3 now has a live sample, so the decode is enough to write from. Room ids seen: 2 Kitchen, 3 TV Room, 4 Wash house, 7 Office, 10 Dining Table, 11 Entrance, 12 Master Bathroom.
 
 ## Reading the schedule over the Home Assistant REST API
 
