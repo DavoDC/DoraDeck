@@ -23,9 +23,9 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--signal)}
 .pane{margin:24px 20px;max-width:720px}
 .pane.mappane{max-width:none}
-.mapwrap{position:relative;display:inline-block;max-width:100%;border:1px solid var(--rule);background:var(--card)}
+.mapwrap{position:relative;display:inline-block;max-width:100%;border:1px solid var(--rule);background:#D5DCE0}
 .mapwrap img{display:block;max-width:100%;height:auto}
-.mapwrap .room{position:absolute;background:transparent;border:2px solid transparent;color:var(--ink);font-size:13px;font-weight:700;padding:0;display:flex;align-items:center;justify-content:center;text-shadow:0 1px 2px #000}
+.mapwrap .room{position:absolute;background:transparent;border:2px solid transparent;color:transparent;font-size:13px;padding:0;cursor:pointer}
 .mapwrap .room:hover{border-color:var(--mute)}
 .mapwrap .room[aria-pressed=true]{border-color:var(--signal);background:rgba(242,194,48,.22)}
 .mapnote{color:var(--mute);margin:8px 0}
@@ -616,7 +616,10 @@ function renderMap(m) {
   }
   var wrap = h('div', {class: 'mapwrap'}, h('img', {src: '/api/map.png?t=' + Date.now(), alt: 'Robot map', width: String(m.w), height: String(m.h)}));
   var note = h('p', {class: 'mapnote', role: 'status'});
+  var img = wrap.firstChild, drawn = false;
+  img.addEventListener('load', function () { drawn = true; say(); });
   function say() {
+    if (!drawn) { note.textContent = 'Drawing the map. The robot can take a few seconds.'; return; }
     note.textContent = S.mapSel.length ? 'Selected: ' + S.mapSel.map(roomName).join(', ') + '. Starting a clean from here comes later.' : 'Click rooms on the map to select them.';
   }
   m.rooms.forEach(function (r) {

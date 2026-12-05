@@ -77,6 +77,21 @@ def ha_map(settings):
         return attrs, r.read()
 
 
+def cached(source, ttl=30):
+    """Reuse the last good map for `ttl` seconds: Home Assistant takes seconds to draw it. Failures are not cached."""
+    box = {"at": 0.0, "val": None}
+    lock = threading.Lock()
+
+    def get():
+        with lock:
+            if box["val"] is not None and time.monotonic() - box["at"] < ttl:
+                return box["val"]
+            box["val"] = source()
+            box["at"] = time.monotonic()
+            return box["val"]
+    return get
+
+
 def png_size(png):
     if png[:8] != b"\x89PNG\r\n\x1a\n" or len(png) < 24:
         return 0, 0
@@ -337,7 +352,7 @@ def make_server(host, port, settings, fixture, transport=None, snapshot_dir=None
     build = dict(web.BUILD, boot_id=uuid.uuid4().hex[:12], started_at=datetime.now().isoformat(timespec="seconds"))
     handler = type("BoundEditHandler", (EditHandler,), {
         "settings": settings, "fixture": fixture, "snapshot_dir": snapshot_dir,
-        "map_source": staticmethod(map_source or (no_map if fixture else (lambda: ha_map(settings)))),
+        "map_source": staticmethod(map_source or (no_map if fixture else cached(lambda: ha_map(settings)))),
         "loader": staticmethod(loader) if loader else None,  # a bare function would bind as a method
         "transport": transport if transport is not None else dw.ContainerTransport(),
         "csrf": secrets.token_urlsafe(24), "log_dir": log_dir, "build": build, "plans": [],

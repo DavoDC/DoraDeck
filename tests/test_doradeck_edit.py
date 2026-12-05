@@ -319,3 +319,19 @@ def test_api_map_says_unavailable_in_plain_words_when_the_source_fails(tmp_path)
     finally:
         s.shutdown()
         s.server_close()
+
+
+def test_map_source_is_cached_so_the_slow_render_is_not_repeated(tmp_path):
+    calls = []
+
+    def src():
+        calls.append(1)
+        return CAMERA, PNG
+    s = start_with_map(tmp_path, ed.cached(src, ttl=60))
+    try:
+        call(s, "GET", "/api/map")
+        call(s, "GET", "/api/map")
+        assert len(calls) == 1
+    finally:
+        s.shutdown()
+        s.server_close()
