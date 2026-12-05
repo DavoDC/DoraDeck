@@ -244,3 +244,32 @@ def test_plan_edit_attaches_planned_settings_to_each_add(monkeypatch):
     e = ec.plan_edit(attrs)
     rid = next(r["id"] for r in ec.rooms_list(attrs) if r["name"] == ec.ds.BASE_ROOMS[0])
     assert e["adds"][0]["settings"][str(rid)] == [2, 1] or e["adds"][0]["settings"][rid] == [2, 1]
+
+
+CAM = {"calibration_points": [{"vacuum": {"x": 0, "y": 0}, "map": {"x": 454, "y": 898}},
+                              {"vacuum": {"x": 1000, "y": 0}, "map": {"x": 454, "y": 978}},
+                              {"vacuum": {"x": 0, "y": 1000}, "map": {"x": 534, "y": 898}}],
+       "rooms": {"1": {"room_id": 1, "name": "FALSE", "visibility": "Hidden", "x0": -5200, "y0": 9450, "x1": -300, "y1": 12000},
+                 "2": {"room_id": 2, "name": "Kitchen", "x0": -700, "y0": 3650, "x1": 2700, "y1": 6500}}}
+
+
+def test_map_layout_turns_robot_coordinates_into_pixel_boxes_and_skips_hidden_rooms():
+    lay = ec.map_layout(CAM)
+    assert [r["id"] for r in lay["rooms"]] == [2]
+    k = lay["rooms"][0]
+    assert (k["name"], k["x"], k["y"], k["w"], k["h"]) == ("Kitchen", 746, 842, 228, 272)
+
+
+def test_map_layout_is_empty_without_calibration():
+    assert ec.map_layout({"rooms": CAM["rooms"]}) == {"rooms": []}
+    assert ec.map_layout(None) == {"rooms": []}
+
+
+def test_map_pane_draws_the_robot_map_with_clickable_rooms_and_no_robot_actions():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    assert "function renderMap(" in html and "/api/map" in html and "/api/map.png" in html
+    pane = html.split("function renderMap(")[1].split("\nfunction ")[0]
+    assert "aria-pressed" in pane and "S.mapSel" in pane
+    assert "/api/apply" not in pane and "POST" not in pane
+    assert "id=\"pane-map\"" in html and "Not built yet, and read-only first" not in html

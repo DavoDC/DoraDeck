@@ -22,6 +22,13 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .tab{background:transparent;border:0;border-bottom:4px solid transparent;padding:8px 14px;font-weight:700;color:var(--mute)}
 .tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--signal)}
 .pane{margin:24px 20px;max-width:720px}
+.pane.mappane{max-width:none}
+.mapwrap{position:relative;display:inline-block;max-width:100%;border:1px solid var(--rule);background:var(--card)}
+.mapwrap img{display:block;max-width:100%;height:auto}
+.mapwrap .room{position:absolute;background:transparent;border:2px solid transparent;color:var(--ink);font-size:13px;font-weight:700;padding:0;display:flex;align-items:center;justify-content:center;text-shadow:0 1px 2px #000}
+.mapwrap .room:hover{border-color:var(--mute)}
+.mapwrap .room[aria-pressed=true]{border-color:var(--signal);background:rgba(242,194,48,.22)}
+.mapnote{color:var(--mute);margin:8px 0}
 .pane h2{margin:0 0 8px}
 .pane ul{color:var(--mute);padding-left:20px}
 body[data-tab=map] #week,body[data-tab=map] #banners,body[data-tab=map] #bar,body[data-tab=settings] #week,body[data-tab=settings] #banners,body[data-tab=settings] #bar{display:none}
@@ -124,7 +131,7 @@ footer{padding:10px 20px;color:var(--mute);font-size:13px}
 <header id="top"><img src="/icon.png" alt=""><h1>DoraDeck</h1></header>
 <div id="banners"></div>
 <main id="week" class="week" aria-label="Weekly schedule, Monday first"><div class="loading" role="status">Reading the robot schedule...</div></main>
-<section id="pane-map" class="pane" aria-label="Map"><h2>Map</h2><p>The app's main screen: the map with clickable rooms, then Start, Dock and Zone. Not built yet, and read-only first.</p><ul><li>Rooms with names and colours, click to select</li><li>Robot position and battery</li><li>Clean and Dock only after David approves live robot actions</li></ul></section>
+<section id="pane-map" class="pane mappane" aria-label="Map"><h2>Map</h2><div id="mapbox"><div class="loading" role="status">Loading the robot map...</div></div></section>
 <section id="pane-settings" class="pane" aria-label="Settings"><h2>Settings</h2><p>Per-room Suction and Cycles, vacuum only. Not built yet. Only you change these, by clicking Send here, never Claude.</p></section>
 <footer id="foot"></footer>
 <div id="bar" class="bar"></div>
@@ -600,7 +607,37 @@ function refresh() {
   });
 }
 
-window.addEventListener('hashchange', renderTop);
+S.mapSel = [];
+function renderMap(m) {
+  var box = clear($('mapbox'));
+  if (!m || !m.available) {
+    box.appendChild(h('p', {class: 'mapnote', role: 'status', text: (m && m.message) || 'The robot map is not available right now.'}));
+    return;
+  }
+  var wrap = h('div', {class: 'mapwrap'}, h('img', {src: '/api/map.png?t=' + Date.now(), alt: 'Robot map', width: String(m.w), height: String(m.h)}));
+  var note = h('p', {class: 'mapnote', role: 'status'});
+  function say() {
+    note.textContent = S.mapSel.length ? 'Selected: ' + S.mapSel.map(roomName).join(', ') + '. Starting a clean from here comes later.' : 'Click rooms on the map to select them.';
+  }
+  m.rooms.forEach(function (r) {
+    var b = h('button', {class: 'room', type: 'button', title: r.name, 'aria-pressed': String(S.mapSel.indexOf(r.id) >= 0), text: r.name,
+      style: 'left:' + (r.x / m.w * 100) + '%;top:' + (r.y / m.h * 100) + '%;width:' + (r.w / m.w * 100) + '%;height:' + (r.h / m.h * 100) + '%',
+      click: function () {
+        var i = S.mapSel.indexOf(r.id);
+        if (i >= 0) S.mapSel.splice(i, 1); else S.mapSel.push(r.id);
+        b.setAttribute('aria-pressed', String(i < 0)); say();
+      }});
+    wrap.appendChild(b);
+  });
+  box.appendChild(wrap); box.appendChild(note); say();
+}
+function loadMap() {
+  fetch('/api/map').then(function (r) { return r.json(); }).then(renderMap).catch(function () {
+    renderMap({available: false, message: 'Cannot reach the editor to load the map.'});
+  });
+}
+window.addEventListener('hashchange', function () { renderTop(); if (curTab() === 'map') loadMap(); });
+if (curTab() === 'map') loadMap();
 refresh().then(function () {
   var secs = (S.data && S.data.poll_interval) || 30;
   setInterval(function () { if (!S.editing && !S.modal) refresh(); }, secs * 1000);

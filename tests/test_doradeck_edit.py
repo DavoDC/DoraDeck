@@ -274,3 +274,48 @@ def test_bad_origin_is_refused_on_post(srv):
     status, _, _ = call(srv, "POST", "/api/preview", {"adds": [], "edits": [], "deletes": []},
                         {"X-CSRF": tok, "Origin": "http://evil.example"})
     assert status == 403
+
+
+PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + (900).to_bytes(4, "big") + (700).to_bytes(4, "big") + b"rest"
+CAMERA = {"calibration_points": [{"vacuum": {"x": 0, "y": 0}, "map": {"x": 454, "y": 898}},
+                                 {"vacuum": {"x": 1000, "y": 0}, "map": {"x": 454, "y": 978}},
+                                 {"vacuum": {"x": 0, "y": 1000}, "map": {"x": 534, "y": 898}}],
+          "rooms": {"2": {"room_id": 2, "name": "Kitchen", "x0": -700, "y0": 3650, "x1": 2700, "y1": 6500}}}
+
+
+def start_with_map(tmp_path, source):
+    srv = ed.make_server("127.0.0.1", 0, SETTINGS, None, transport=FakeTransport(False), snapshot_dir=tmp_path,
+                         loader=lambda: json.loads(FIXTURE.read_text("utf-8")), log_dir=tmp_path, map_source=source)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def test_api_map_gives_room_boxes_and_image_size_and_png_is_served(tmp_path):
+    s = start_with_map(tmp_path, lambda: (CAMERA, PNG))
+    try:
+        status, _, body = call(s, "GET", "/api/map")
+        m = json.loads(body)
+        assert status == 200 and m["available"] and (m["w"], m["h"]) == (900, 700)
+        assert m["rooms"][0]["name"] == "Kitchen"
+        port = s.server_address[1]
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/api/map.png", headers={"Host": f"localhost:{port}"})
+        with urllib.request.urlopen(req, timeout=5) as r:
+            assert r.status == 200 and r.headers["Content-Type"] == "image/png" and r.read() == PNG
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_api_map_says_unavailable_in_plain_words_when_the_source_fails(tmp_path):
+    def boom():
+        raise OSError("connection refused")
+    s = start_with_map(tmp_path, boom)
+    try:
+        status, _, body = call(s, "GET", "/api/map")
+        m = json.loads(body)
+        assert status == 200 and m["available"] is False and "map" in m["message"].lower()
+        assert "connection refused" not in m["message"]
+        assert call(s, "GET", "/api/map.png")[0] == 404
+    finally:
+        s.shutdown()
+        s.server_close()

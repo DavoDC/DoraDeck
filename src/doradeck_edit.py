@@ -22,6 +22,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.request
 import uuid
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -66,7 +67,28 @@ def write_block(handler):
     return None
 
 
+def ha_map(settings):
+    """Read-only: the map camera's attributes and PNG from Home Assistant (two GETs, nothing is sent to the robot)."""
+    cam = "camera." + settings["entity"].split(".", 1)[1] + "_map"
+    attrs = ds.ha_get("/api/states/" + cam, settings).get("attributes", {})
+    req = urllib.request.Request(settings["url"] + "/api/camera_proxy/" + cam,
+                                 headers={"Authorization": "Bearer " + settings["token"]})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        return attrs, r.read()
+
+
+def png_size(png):
+    if png[:8] != b"\x89PNG\r\n\x1a\n" or len(png) < 24:
+        return 0, 0
+    return int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")
+
+
+def no_map():
+    raise OSError("saved data has no map")
+
+
 class EditHandler(BaseHTTPRequestHandler):
+    map_source = None
     settings = None
     fixture = None
     transport = None
@@ -128,6 +150,23 @@ class EditHandler(BaseHTTPRequestHandler):
         p["build"] = self.build
         return p
 
+    def _map(self, path):
+        try:
+            cam, png = self.map_source()
+        except Exception as e:  # plain words for the page, the detail goes to the log
+            sys.stderr.write(f"{datetime.now():%H:%M:%S} map unavailable: {type(e).__name__}: {e}\n")
+            if path == "/api/map.png":
+                self._send(404, "text/plain; charset=utf-8", "no map\n")
+            else:
+                self._json(200, {"available": False, "rooms": [],
+                                 "message": "The robot map is not available right now. Check the robot is online."})
+            return
+        if path == "/api/map.png":
+            self._send(200, "image/png", png)
+            return
+        w, h = png_size(png)
+        self._json(200, dict(ec.map_layout(cam), available=True, w=w, h=h))
+
     def do_GET(self):
         if not self._host_ok():
             self._send(403, "text/plain; charset=utf-8", "forbidden host\n")
@@ -143,6 +182,8 @@ class EditHandler(BaseHTTPRequestHandler):
             self._send(200, "image/png", app_icon.png_bytes("app"))
         elif path == "/api/build":
             self._json(200, self.build)
+        elif path in ("/api/map", "/api/map.png"):
+            self._map(path)
         elif path in ("/api/state", "/api/plan"):
             try:
                 state = self._state()
@@ -288,13 +329,15 @@ class QuietServer(ThreadingHTTPServer):
         super().handle_error(request, client_address)
 
 
-def make_server(host, port, settings, fixture, transport=None, snapshot_dir=None, loader=None, log_dir=None):
+def make_server(host, port, settings, fixture, transport=None, snapshot_dir=None, loader=None, log_dir=None,
+                map_source=None):
     """Loopback server. Port 0 asks the OS for a free port (tests)."""
     if host != "127.0.0.1":
         raise ValueError("doradeck_edit binds 127.0.0.1 only")
     build = dict(web.BUILD, boot_id=uuid.uuid4().hex[:12], started_at=datetime.now().isoformat(timespec="seconds"))
     handler = type("BoundEditHandler", (EditHandler,), {
         "settings": settings, "fixture": fixture, "snapshot_dir": snapshot_dir,
+        "map_source": staticmethod(map_source or (no_map if fixture else (lambda: ha_map(settings)))),
         "loader": staticmethod(loader) if loader else None,  # a bare function would bind as a method
         "transport": transport if transport is not None else dw.ContainerTransport(),
         "csrf": secrets.token_urlsafe(24), "log_dir": log_dir, "build": build, "plans": [],

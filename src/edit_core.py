@@ -110,6 +110,37 @@ def preview(attrs, adds, deletes, edits=()):
             "deletes": dels}
 
 
+def map_layout(cam):
+    """Room boxes in map-image pixels from the map camera's attributes (read-only, no robot call).
+
+    The camera gives each room a box in robot units and three calibration points that tie robot units
+    to image pixels, so a linear map covers any rotation. Hidden rooms are left out."""
+    try:
+        pts = (cam or {}).get("calibration_points") or []
+        o, px, py = (pts[i] for i in range(3))
+        ox, oy = o["map"]["x"], o["map"]["y"]
+        ax, ay = px["map"]["x"] - ox, px["map"]["y"] - oy
+        bx, by = py["map"]["x"] - ox, py["map"]["y"] - oy
+        sx, sy = px["vacuum"]["x"] or 1000, py["vacuum"]["y"] or 1000
+    except (KeyError, TypeError, IndexError, StopIteration, ValueError):
+        return {"rooms": []}
+
+    def to_px(vx, vy):
+        return ox + vx / sx * ax + vy / sy * bx, oy + vx / sx * ay + vy / sy * by
+
+    out = []
+    for r in ((cam or {}).get("rooms") or {}).values():
+        if r.get("visibility") == "Hidden":
+            continue
+        try:
+            (x1, y1), (x2, y2) = to_px(r["x0"], r["y0"]), to_px(r["x1"], r["y1"])
+            out.append({"id": int(r["room_id"]), "name": r["name"], "x": round(min(x1, x2)), "y": round(min(y1, y2)),
+                        "w": round(abs(x2 - x1)), "h": round(abs(y2 - y1))})
+        except (KeyError, TypeError, ValueError):
+            continue
+    return {"rooms": out}
+
+
 def plan_edit(attrs):
     """The weekly plan as a draft: 7 adds plus deleting every task now on the robot."""
     by_name = {r["name"]: r["id"] for r in rooms_list(attrs)}
