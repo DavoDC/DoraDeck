@@ -31,7 +31,8 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .mapwrap img{display:block;width:auto;height:auto;max-width:100%;max-height:calc(100vh - 230px);opacity:0}
 .mapwrap.ready img{opacity:1}
 .mapscroll{overflow:auto;max-width:100%;max-height:calc(100vh - 190px)}
-.mapwrap.own .room .tag{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(18,24,30,.82);color:#f3f6f8;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;white-space:nowrap;pointer-events:none}
+.mapwrap .room .tag{display:none}
+.mapwrap.own .room .tag{display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(18,24,30,.82);color:#f3f6f8;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;white-space:nowrap;pointer-events:none}
 .mapwrap.own .room[aria-pressed=true] .tag{background:var(--signal);color:var(--on-signal)}
 .mapwrap.big{max-width:none}
 .mapwrap.big img{max-width:none;max-height:none;width:1336px}
