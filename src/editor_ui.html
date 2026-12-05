@@ -640,8 +640,8 @@ function loadMap() {
   });
 }
 window.addEventListener('hashchange', function () { renderTop(); if (curTab() === 'map') loadMap(); });
-if (curTab() === 'map') loadMap();
 refresh().then(function () {
+  if (curTab() === 'map') loadMap();
   var secs = (S.data && S.data.poll_interval) || 30;
   setInterval(function () { if (!S.editing && !S.modal) refresh(); }, secs * 1000);
 });

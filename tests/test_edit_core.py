@@ -273,3 +273,12 @@ def test_map_pane_draws_the_robot_map_with_clickable_rooms_and_no_robot_actions(
     assert "aria-pressed" in pane and "S.mapSel" in pane
     assert "/api/apply" not in pane and "POST" not in pane
     assert "id=\"pane-map\"" in html and "Not built yet, and read-only first" not in html
+
+
+def test_first_map_load_waits_for_the_first_state_read():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    boot = html.split("window.addEventListener('hashchange'")[1]
+    assert "\nif (curTab() === 'map') loadMap();\nrefresh()" not in boot
+    first = boot.split("refresh().then(function () {")[1]
+    assert "curTab() === 'map'" in first.split("});")[0]  # room names exist before the note uses them
