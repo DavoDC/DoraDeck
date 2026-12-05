@@ -200,7 +200,7 @@ def test_container_script_logs_in_before_connect_in_every_mode():
     # Found live 2026-12-05: connect() before a login returns None, leaves the regional host unset and
     # every request 404s ("Cloud unreachable"). Each mode must go through connect_ready, never bare connect.
     src = (Path(__file__).parent.parent / "scripts" / "ha_container_write.py").read_text(encoding="utf-8")
-    assert src.count("        connect_ready(proto)") == 3  # the def line has no leading indent
+    assert src.count("        connect_ready(proto)") == 4  # the def line has no leading indent
     assert "proto.connect()" in src and src.count("proto.connect()") == 1  # only inside connect_ready
     assert "cloud.login()" in src and "return 0 if result else 1" in src
 
@@ -220,3 +220,24 @@ def test_a_failed_send_shows_plain_words_and_keeps_the_technical_text_for_the_lo
         assert jargon not in shown
     assert "RuntimeError" in ex.value.detail and "Cloud unreachable" in ex.value.detail
     assert list(tmp_path.glob("snapshot-*.txt")), "the snapshot is still taken first"
+
+
+def test_the_docker_exec_keeps_stdin_open_so_the_value_reaches_the_script(monkeypatch):
+    # Found live 2026-12-05: without -i the script read an empty value and refused ("empty value refused").
+    seen = {}
+
+    def fake_run(cmd, **kw):
+        seen["cmd"], seen["input"] = cmd, kw.get("input")
+
+        class Done:
+            returncode, stdout, stderr = 0, "", ""
+        return Done()
+    monkeypatch.setattr(w.subprocess, "run", fake_run)
+    monkeypatch.setattr(w.ContainerTransport, "ENABLED", True)
+    w.ContainerTransport().send("13-1-16:00-0001000-1-1-0-0-1124143364")
+    assert "-i" in seen["cmd"] and seen["input"] == "13-1-16:00-0001000-1-1-0-0-1124143364"
+
+
+def test_a_local_helper_failure_does_not_blame_dora():
+    shown = w.friendly(RuntimeError("robot script exit 1: empty value refused"))
+    assert "Dora did not accept" not in shown and "helper" in shown

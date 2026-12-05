@@ -62,6 +62,17 @@ def main(argv):
         res = proto.get_properties([{"did": did, "siid": 8, "piid": 2}])
         print(json.dumps(res))
         return 0
+    if mode == "check":  # dry run: stdin, login, connect and a live read; builds the write call but never sends it
+        value = sys.stdin.read().strip()
+        if not value:
+            raise SystemExit("empty value refused")
+        proto = make_protocol(data)
+        connect_ready(proto)
+        did = str(proto.cloud.device_id) if getattr(proto, "dreame_cloud", False) else "8.2"
+        live = proto.get_properties([{"did": did, "siid": 8, "piid": 2}])
+        print("check ok: received", len(value), "chars,", value.count(";") + 1, "tasks; live read code:",
+              live[0].get("code") if live else None, "; would call set_property(8, 2, <value>) and NOT sent")
+        return 0
     if mode == "write":
         value = sys.stdin.read().strip()
         if not value:
@@ -83,7 +94,7 @@ def main(argv):
         result = proto.action(8, 1, [{"piid": 7, "value": task_id}]) if hasattr(proto, "action") else None
         print("delete returned:", result)
         return 0
-    raise SystemExit("mode must be probe, write or delete")
+    raise SystemExit("mode must be probe, read, check, write or delete")
 
 
 if __name__ == "__main__":

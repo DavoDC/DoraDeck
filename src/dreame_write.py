@@ -33,8 +33,10 @@ def friendly(e):
         why = "DoraDeck could not reach Dora through the Dreame cloud. Check that Dora is online in the Dreame app."
     elif "docker" in s or "filenotfound" in s or "timeoutexpired" in s:
         why = "DoraDeck could not run its helper inside Home Assistant. Check that Docker and Home Assistant are running."
-    elif "set_property" in s or "exit 1" in s:
+    elif "set_property" in s:
         why = "Dora did not accept the change."
+    elif "empty value" in s:
+        why = "DoraDeck's helper did not receive the schedule to send."
     else:
         why = "Something went wrong while sending."
     return why + " As far as DoraDeck can tell nothing was written, and a copy of the schedule is saved. Review changes and try again, or see the log for details."
@@ -152,7 +154,7 @@ class ContainerTransport:
             raise WriteRefused("transport is disabled: probe it and get the owner's OK first")
         subprocess.run(["docker", "cp", str(self.SCRIPT), f"{self.CONTAINER}:/tmp/ha_container_write.py"],
                        check=True, timeout=30, creationflags=NO_WINDOW)
-        cmd = ["docker", "exec", self.CONTAINER, "python", "-I", "/tmp/ha_container_write.py", mode]
+        cmd = ["docker", "exec", "-i", self.CONTAINER, "python", "-I", "/tmp/ha_container_write.py", mode]  # -i: without it stdin is dropped
         done = subprocess.run(cmd, input=value, text=True, capture_output=True, timeout=60,
                               creationflags=NO_WINDOW)
         if done.returncode != 0:  # surface the script's own words, not just "exit status 1"

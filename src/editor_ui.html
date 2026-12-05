@@ -55,6 +55,9 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .btn.primary{background:var(--signal);border-color:var(--signal);color:var(--on-signal)}
 .btn.danger{background:var(--del);border-color:var(--del);color:#1A0504}
 .btn:disabled{opacity:.45;cursor:not-allowed}
+.spin{width:26px;height:26px;margin:14px 0;border:3px solid var(--rule);border-top-color:var(--signal);border-radius:50%;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
 .btn.quiet{background:transparent;color:inherit}
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.62);z-index:8}
 .modal{position:fixed;background:var(--card);z-index:9;border:2px solid var(--mute);overflow:auto}
@@ -409,6 +412,13 @@ function renderModal() {
   if (!m) return;
   ov.appendChild(h('div', {class: 'scrim', click: m.sending ? null : closeOverlay}));
   var box = h('div', {class: 'modal', role: 'dialog', 'aria-label': 'Review changes'});
+  if (m.sending) {
+    box.appendChild(h('h3', {text: 'Sending to Dora'}));
+    box.appendChild(h('div', {class: 'spin', role: 'status', 'aria-label': 'Sending'}));
+    box.appendChild(h('p', {text: 'Writing the schedule and reading it back. This can take up to a minute. Keep this page open.'}));
+    ov.appendChild(box);
+    return;
+  }
   if (m.loading) { box.appendChild(h('h3', {text: 'Checking your changes'})); ov.appendChild(box); return; }
   if (m.result) {
     var res = m.result;
@@ -458,6 +468,7 @@ function renderModal() {
 
 function doSend(m) {
   m.sending = true;
+  renderModal();
   var body = Object.assign({}, m.payload, {confirm: true, plan_id: m.pv.plan_id});
   api('/api/apply', body).then(function (r) {
     m.sending = false;
