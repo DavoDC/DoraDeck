@@ -263,9 +263,19 @@ function renderTop() {
   top.appendChild(h('img', {src: '/icon.png', alt: ''}));
   top.appendChild(h('h1', {text: 'DoraDeck'}));
   var tabs = h('nav', {class: 'tabs', role: 'tablist', 'aria-label': 'Views'});
-  TABS.forEach(function (x) {
-    tabs.appendChild(h('button', {class: 'tab', role: 'tab', 'aria-selected': String(curTab() === x[0]), text: x[1],
-      click: function () { location.hash = x[0]; }}));
+  TABS.forEach(function (x, i) {
+    var pending = x[0] === 'schedule' && curTab() !== 'schedule' && draftCount() > 0;
+    tabs.appendChild(h('button', {class: 'tab', role: 'tab', 'aria-selected': String(curTab() === x[0]),
+      tabindex: curTab() === x[0] ? '0' : '-1', title: pending ? 'Changes pending, not sent yet' : '',
+      text: x[1] + (pending ? ' •' : ''),
+      click: function () { location.hash = x[0]; },
+      keydown: function (ev) {
+        var step = ev.key === 'ArrowRight' ? 1 : ev.key === 'ArrowLeft' ? -1 : 0;
+        if (!step) return;
+        ev.preventDefault();
+        location.hash = TABS[(i + step + TABS.length) % TABS.length][0];
+        S.refocus = true;
+      }}));
   });
   top.appendChild(tabs);
   var chips = h('div', {class: 'chips'});
@@ -673,7 +683,14 @@ function loadMap() {
     renderMap({available: false, message: 'Cannot reach the editor to load the map.'});
   });
 }
-window.addEventListener('hashchange', function () { renderTop(); if (curTab() === 'map') loadMap(); });
+try {  // remember the last tab; storage can be blocked, then the page simply opens on Schedule
+  if (!location.hash && TABS.some(function (x) { return x[0] === localStorage.getItem('doradeck.tab'); })) location.hash = localStorage.getItem('doradeck.tab');
+} catch (e) { /* storage blocked */ }
+window.addEventListener('hashchange', function () {
+  try { localStorage.setItem('doradeck.tab', curTab()); } catch (e) { /* storage blocked */ }
+  renderTop(); if (curTab() === 'map') loadMap();
+  if (S.refocus) { S.refocus = false; var sel = document.querySelector('.tab[aria-selected=true]'); if (sel) sel.focus(); }  // keep the keyboard on the tab bar
+});
 refresh().then(function () {
   if (curTab() === 'map') loadMap();
   var secs = (S.data && S.data.poll_interval) || 30;

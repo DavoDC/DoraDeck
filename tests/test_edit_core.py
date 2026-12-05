@@ -301,3 +301,12 @@ def test_room_name_falls_back_to_the_map_names_when_the_robot_is_offline():
     fn = html.split("function roomName(")[1].split("\nfunction ")[0]
     assert "S.mapNames" in fn
     assert "S.mapNames" in html.split("function renderMap(")[1].split("\nfunction ")[0]
+
+
+def test_tabs_remember_last_tab_use_arrow_keys_and_flag_pending_changes():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    assert "localStorage" in html and "doradeck.tab" in html
+    top = html.split("function renderTop()")[1].split("\nfunction ")[0]
+    assert "ArrowRight" in top and "ArrowLeft" in top and "tabindex" in top
+    assert "draftCount()" in top and "pending" in top
