@@ -197,3 +197,10 @@ def test_schedule_payload_has_robot_name():
     from doradeck_web import build_payload
     import inspect
     assert '"name"' in inspect.getsource(build_payload)
+
+
+def test_robot_name_collapses_repeated_ha_friendly_name():
+    from doradeck_web import robot_name
+    assert robot_name({"friendly_name": "Dora L40+  Dora L40+"}) == "Dora L40+"
+    assert robot_name({"friendly_name": "Dora"}) == "Dora"
+    assert robot_name({}) == "Dora"

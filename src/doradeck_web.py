@@ -103,6 +103,15 @@ def _schedule_key(attrs):
     return None
 
 
+def robot_name(attrs):
+    """HA friendly_name repeats the device name ("Dora L40+  Dora L40+"); show it once."""
+    words = str(attrs.get("friendly_name") or "").split()
+    half = len(words) // 2
+    if half and len(words) % 2 == 0 and words[:half] == words[half:]:
+        words = words[:half]
+    return " ".join(words) or "Dora"
+
+
 def build_payload(state, entity, source):
     attrs = state.get("attributes", {}) or {}
     sched_key = _schedule_key(attrs)
@@ -133,7 +142,7 @@ def build_payload(state, entity, source):
         "schedule_attribute": sched_key,
         "robot": {
             "state": state.get("state"),
-            "name": attrs.get("friendly_name") or "Dora",
+            "name": robot_name(attrs),
             "battery": attrs.get("battery", attrs.get("battery_level")),
             "selected_map": attrs.get("selected_map"),
         },
