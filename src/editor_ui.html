@@ -7,9 +7,10 @@
 <title>DoraDeck editor</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <style nonce="{{NONCE}}">
-:root{--paper:#EEF0EC;--card:#F9FAF7;--ink:#20262B;--mute:#5E6872;--rule:#C9CFC8;--signal:#F2C230;
---add:#2F7D4F;--edit:#B7791F;--del:#B3392F;--font:Bahnschrift,"Segoe UI",system-ui,sans-serif}
+:root{color-scheme:dark;--paper:#12171B;--card:#1B2126;--raise:#232B31;--ink:#E7EBED;--mute:#93A0AA;--rule:#34404A;--signal:#F2C230;
+--on-signal:#1A1500;--add:#4FB37A;--edit:#E0A23A;--del:#E5655A;--font:Bahnschrift,"Segoe UI",system-ui,sans-serif}
 *{box-sizing:border-box}
+html{background:#12171B}
 body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.4 var(--font);padding-bottom:84px}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -20,17 +21,17 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
 .pill{border:1px solid var(--rule);border-radius:999px;padding:3px 12px;background:var(--paper);font-size:14px}
 .pill b{font-weight:700}
-.banner{margin:12px 20px 0;padding:10px 14px;border-left:6px solid var(--del);background:#F6E3E0}
-.banner.info{border-color:var(--signal);background:#FBF1CC}
+.banner{margin:12px 20px 0;padding:10px 14px;border-left:6px solid var(--del);background:#3A2223}
+.banner.info{border-color:var(--signal);background:#3A3216}
 .banner b{display:block}
 .week{display:grid;grid-template-columns:repeat(7,minmax(168px,1fr));gap:0;margin:16px 20px;border:1px solid var(--ink);background:var(--card);overflow-x:auto}
 .day{border-right:1px solid var(--rule);min-height:300px;display:flex;flex-direction:column}
 .day:last-child{border-right:0}
-.day h2{margin:0;padding:8px 10px;font-size:15px;border-bottom:1px solid var(--ink);display:flex;justify-content:space-between;background:var(--paper)}
-.day.today h2{background:var(--signal)}
+.day h2{margin:0;padding:8px 10px;font-size:15px;border-bottom:1px solid var(--rule);display:flex;justify-content:space-between;background:var(--paper)}
+.day.today h2{background:var(--signal);color:var(--on-signal)}
 .day .list{padding:8px;display:flex;flex-direction:column;gap:8px;flex:1}
-.task{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--rule);border-left:6px solid var(--ink);padding:8px 10px}
-.task:hover{border-color:var(--ink);border-left-color:var(--ink)}
+.task{display:block;width:100%;text-align:left;background:var(--raise);border:1px solid var(--rule);border-left:6px solid var(--mute);padding:8px 10px}
+.task:hover{border-color:var(--mute)}
 .task.new{border-left-color:var(--add)}
 .task.edited{border-left-color:var(--edit)}
 .task.deleted{border-left-color:var(--del);opacity:.65}
@@ -40,56 +41,59 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .tag{font-size:12px;font-weight:700;margin-left:8px;color:var(--mute)}
 .new .tag{color:var(--add)}.edited .tag{color:var(--edit)}.deleted .tag{color:var(--del)}
 .rooms{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
-.chip{font-size:13px;border-left:4px solid var(--c,#888);background:var(--paper);padding:1px 7px}
-.chip.global{--c:var(--edit);background:#FBF1CC}
+.chip{font-size:13px;border-left:4px solid var(--c,#888);background:var(--card);padding:1px 7px}
+.chip.global{--c:var(--edit);background:#3A3216}
 .meta{font-size:12px;color:var(--mute);margin-top:4px}
 .add{margin:0 8px 8px;border:1px dashed var(--mute);background:transparent;padding:6px;color:var(--mute)}
 .add:hover{border-color:var(--ink);color:var(--ink)}
 .empty{color:var(--mute);font-size:13px;padding:4px 2px}
-.bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;align-items:center;padding:12px 20px;background:var(--ink);color:var(--paper);z-index:5}
+.bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;align-items:center;padding:12px 20px;background:#0B0E10;border-top:1px solid var(--rule);color:var(--ink);z-index:5}
 .bar .count{font-weight:700;margin-right:auto}
 .bar .note{color:var(--signal);font-size:14px}
-.btn{border:2px solid var(--ink);background:var(--card);padding:7px 16px;font-weight:700}
-.bar .btn{border-color:var(--paper)}
-.btn.primary{background:var(--signal);border-color:var(--signal);color:var(--ink)}
-.btn.danger{background:var(--del);border-color:var(--del);color:#fff}
+.btn{border:2px solid var(--mute);background:var(--raise);padding:7px 16px;font-weight:700}
+.bar .btn{border-color:var(--mute)}
+.btn.primary{background:var(--signal);border-color:var(--signal);color:var(--on-signal)}
+.btn.danger{background:var(--del);border-color:var(--del);color:#1A0504}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .btn.quiet{background:transparent;color:inherit}
-.scrim{position:fixed;inset:0;background:rgba(32,38,43,.5);z-index:8}
-.drawer,.modal{position:fixed;background:var(--card);z-index:9;border:2px solid var(--ink);overflow:auto}
-.drawer{top:0;right:0;bottom:0;width:min(420px,100vw);padding:18px}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.62);z-index:8}
+.modal{position:fixed;background:var(--card);z-index:9;border:2px solid var(--mute);overflow:auto}
 .modal{top:6vh;left:50%;transform:translateX(-50%);width:min(680px,96vw);max-height:88vh;padding:20px}
-.drawer h3,.modal h3{margin:0 0 12px;font-size:19px}
+.modal h3{margin:0 0 12px;font-size:19px}
 .field{margin:14px 0}
 .field>label,.field>.lbl{display:block;font-weight:700;margin-bottom:6px}
-input[type=time],input[type=text]{border:2px solid var(--ink);background:#fff;padding:6px 10px;font-size:18px}
+input[type=time],input[type=text]{border:2px solid var(--mute);background:var(--raise);padding:6px 10px;font-size:18px}
 .toggles{display:flex;gap:6px;flex-wrap:wrap}
-.tgl{border:2px solid var(--rule);background:#fff;padding:6px 10px;min-width:48px}
-.tgl[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.tgl{border:2px solid var(--rule);background:var(--raise);padding:6px 10px;min-width:48px}
+.tgl[aria-pressed=true]{background:var(--signal);color:var(--on-signal);border-color:var(--signal)}
+.power{display:flex;align-items:center;gap:12px}
+.power .tgl{min-width:96px;font-weight:700}
+.power .tgl[aria-pressed=false]{color:var(--mute)}
 .order{list-style:none;margin:8px 0 0;padding:0;counter-reset:o}
 .order li{display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid var(--rule)}
 .order li::before{counter-increment:o;content:counter(o);font-weight:700;width:22px;color:var(--mute)}
 .order .nm{flex:1}
-.mini{border:1px solid var(--rule);background:#fff;padding:2px 8px}
+.mini{border:1px solid var(--rule);background:var(--raise);padding:2px 8px}
 .err{color:var(--del);margin:6px 0}
 .ul{margin:6px 0 12px;padding-left:20px}
 .ul.warn li{color:var(--edit)}
 .ul.bad li{color:var(--del)}
-.row{padding:8px 10px;margin:6px 0;border-left:6px solid var(--ink);background:#fff}
+.row{padding:8px 10px;margin:6px 0;border-left:6px solid var(--mute);background:var(--raise)}
 .row.new{border-color:var(--add)}.row.edited{border-color:var(--edit)}.row.deleted{border-color:var(--del)}
 .row b{margin-right:8px}
-.actions{display:flex;gap:10px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+.actions{display:flex;gap:10px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap;position:sticky;bottom:-20px;background:var(--card);padding:12px 0 0;border-top:1px solid var(--rule)}
+.loading{grid-column:1/-1;padding:48px 20px;color:var(--mute);text-align:center}
 details{margin-top:10px;color:var(--mute);font-size:13px}
 details code{display:block;word-break:break-all;margin:4px 0}
 footer{padding:10px 20px;color:var(--mute);font-size:13px}
 @media (max-width:700px){.week{grid-template-columns:repeat(7,200px)}.header{flex-wrap:wrap}}
-@media (prefers-reduced-motion:no-preference){.drawer{animation:slide .14s ease-out}@keyframes slide{from{transform:translateX(24px);opacity:.4}}}
+@media (prefers-reduced-motion:no-preference){.modal{animation:pop .12s ease-out}@keyframes pop{from{opacity:.3;transform:translateX(-50%) translateY(8px)}}}
 </style>
 </head>
 <body>
-<header id="top"></header>
+<header id="top"><img src="/icon.png" alt=""><h1>DoraDeck editor</h1></header>
 <div id="banners"></div>
-<main id="week" class="week" aria-label="Weekly schedule, Monday first"></main>
+<main id="week" class="week" aria-label="Weekly schedule, Monday first"><div class="loading" role="status">Reading the robot schedule...</div></main>
 <footer id="foot"></footer>
 <div id="bar" class="bar"></div>
 <div id="overlay"></div>
@@ -169,8 +173,8 @@ function draftCount() {
 }
 function draftPayload() {
   return {
-    adds: S.draft.adds.map(function (a) { return {days: a.days, time: a.time, rooms: a.rooms}; }),
-    edits: Object.keys(S.draft.edits).map(function (k) { var e = S.draft.edits[k]; return {id: e.id, days: e.days, time: e.time, rooms: e.rooms}; }),
+    adds: S.draft.adds.map(function (a) { return {days: a.days, time: a.time, rooms: a.rooms, enabled: a.enabled !== false}; }),
+    edits: Object.keys(S.draft.edits).map(function (k) { var e = S.draft.edits[k]; return {id: e.id, days: e.days, time: e.time, rooms: e.rooms, enabled: e.enabled !== false}; }),
     deletes: S.draft.deletes.slice()
   };
 }
@@ -182,11 +186,11 @@ function views() {
     out.push({key: 't' + t.id, id: t.id, kind: 'existing', status: del ? 'deleted' : (ed ? 'edited' : ''),
       days: ed ? ed.days : t.days, time: ed ? ed.time : t.time,
       rooms: ed ? ed.rooms : t.rooms.map(function (r) { return r.id; }),
-      global: !ed && t.global, enabled: t.enabled, orig: t});
+      global: !ed && t.global, enabled: ed ? ed.enabled !== false : t.enabled, orig: t});
   });
   S.draft.adds.forEach(function (a) {
     out.push({key: 'n' + a.key, kind: 'add', status: 'new', days: a.days, time: a.time, rooms: a.rooms,
-      global: false, enabled: true, add: a});
+      global: false, enabled: a.enabled !== false, add: a});
   });
   return out;
 }
@@ -269,9 +273,9 @@ function openDrawer(v, day) {
   if (v && v.status === 'deleted') {
     S.editing = {mode: 'undelete', v: v};
   } else if (v) {
-    S.editing = {mode: v.kind, v: v, days: v.days.slice(), time: v.time, rooms: v.rooms.slice(), error: ''};
+    S.editing = {mode: v.kind, v: v, days: v.days.slice(), time: v.time, rooms: v.rooms.slice(), enabled: v.enabled !== false, error: ''};
   } else {
-    S.editing = {mode: 'new', v: null, days: [day], time: '13:00', rooms: [], error: ''};
+    S.editing = {mode: 'new', v: null, days: [day], time: '13:00', rooms: [], enabled: true, error: ''};
   }
   renderDrawer();
 }
@@ -281,7 +285,7 @@ function renderDrawer() {
   var e = S.editing;
   if (!e) return;
   ov.appendChild(h('div', {class: 'scrim', click: closeOverlay}));
-  var dr = h('aside', {class: 'drawer', role: 'dialog', 'aria-label': 'Edit task'});
+  var dr = h('div', {class: 'modal', role: 'dialog', 'aria-label': 'Edit task'});
   if (e.mode === 'undelete') {
     dr.appendChild(h('h3', {text: 'Task ' + e.v.id + ' will be deleted'}));
     dr.appendChild(h('p', {text: 'It is marked for deletion in your draft. Nothing is sent until you review and send.'}));
@@ -297,6 +301,11 @@ function renderDrawer() {
   if (e.v && e.v.global) dr.appendChild(h('div', {class: 'banner info', style: 'margin:0 0 8px'}, h('b', {text: 'Global cleaning'}), 'This task cleans every room. Pick rooms to replace it with a room list.'));
   var time = h('input', {type: 'time', id: 'f-time', value: e.time, required: true, input: function () { e.time = time.value; }});
   dr.appendChild(h('div', {class: 'field'}, h('label', {for: 'f-time', text: 'Start time'}), time));
+  var pw = h('button', {class: 'tgl', type: 'button', id: 'f-on', 'aria-pressed': e.enabled ? 'true' : 'false', text: e.enabled ? 'On' : 'Off', click: function () {
+    e.enabled = !e.enabled; pw.setAttribute('aria-pressed', e.enabled ? 'true' : 'false'); pw.textContent = e.enabled ? 'On' : 'Off';
+    pwHint.textContent = e.enabled ? 'The robot runs this task.' : 'Kept on the robot but skipped.'; }});
+  var pwHint = h('span', {class: 'meta', text: e.enabled ? 'The robot runs this task.' : 'Kept on the robot but skipped.'});
+  dr.appendChild(h('div', {class: 'field'}, h('div', {class: 'lbl', text: 'Task is'}), h('div', {class: 'power'}, pw, pwHint)));
   var tg = h('div', {class: 'toggles'});
   ((S.data && S.data.display_days) || []).forEach(function (day) {
     var b = h('button', {class: 'tgl', type: 'button', text: day, 'aria-pressed': e.days.indexOf(day) >= 0 ? 'true' : 'false', click: function () {
@@ -346,13 +355,13 @@ function renderDrawer() {
 
 function saveDraft(e) {
   var days = (S.data.display_days || []).filter(function (d) { return e.days.indexOf(d) >= 0; });
-  var body = {days: days, time: e.time, rooms: e.rooms.slice()};
+  var body = {days: days, time: e.time, rooms: e.rooms.slice(), enabled: e.enabled !== false};
   if (e.mode === 'new') { body.key = ++S.seq; S.draft.adds.push(body); return; }
-  if (e.mode === 'add') { e.v.add.days = body.days; e.v.add.time = body.time; e.v.add.rooms = body.rooms; return; }
+  if (e.mode === 'add') { e.v.add.days = body.days; e.v.add.time = body.time; e.v.add.rooms = body.rooms; e.v.add.enabled = body.enabled; return; }
   var o = e.v.orig;
-  var same = o.time === body.time && !o.global && JSON.stringify(o.rooms.map(function (r) { return r.id; })) === JSON.stringify(body.rooms) &&
+  var same = o.time === body.time && (o.enabled !== false) === body.enabled && !o.global && JSON.stringify(o.rooms.map(function (r) { return r.id; })) === JSON.stringify(body.rooms) &&
     JSON.stringify((S.data.display_days || []).filter(function (d) { return o.days.indexOf(d) >= 0; })) === JSON.stringify(body.days);
-  if (same) delete S.draft.edits[o.id]; else S.draft.edits[o.id] = {id: o.id, days: body.days, time: body.time, rooms: body.rooms};
+  if (same) delete S.draft.edits[o.id]; else S.draft.edits[o.id] = {id: o.id, days: body.days, time: body.time, rooms: body.rooms, enabled: body.enabled};
 }
 
 function loadPlan() {
@@ -379,11 +388,18 @@ function review() {
   });
 }
 
+function offText(t) { return t.enabled === false ? ' (switched off)' : ''; }
+function deletedRooms(t) {
+  var o = ((S.data && S.data.tasks) || []).filter(function (x) { return x.id === t.id; })[0];
+  if (!o) return t.global ? 'Global cleaning' : '';
+  return o.global ? 'Global cleaning' : o.rooms.map(function (r) { return r.name || roomName(r.id); }).join(', ');
+}
+
 function reviewRows(pv) {
   var rows = [];
-  (pv.new_tasks || []).forEach(function (t) { rows.push(h('div', {class: 'row new'}, h('b', {text: 'New'}), dayText(t.days) + ' ' + t.time + ': ' + t.room_names.join(', '))); });
-  (pv.edits || []).forEach(function (t) { rows.push(h('div', {class: 'row edited'}, h('b', {text: 'Change task ' + t.id}), dayText(t.days) + ' ' + t.time + ': ' + t.room_names.join(', '))); });
-  (pv.deletes || []).forEach(function (t) { rows.push(h('div', {class: 'row deleted'}, h('b', {text: 'Delete task ' + t.id}), dayText(t.days) + ' ' + t.time + (t.global ? ': Global cleaning' : ''))); });
+  (pv.new_tasks || []).forEach(function (t) { rows.push(h('div', {class: 'row new'}, h('b', {text: 'New'}), dayText(t.days) + ' ' + t.time + ': ' + t.room_names.join(', ') + offText(t))); });
+  (pv.edits || []).forEach(function (t) { rows.push(h('div', {class: 'row edited'}, h('b', {text: 'Change task ' + t.id}), dayText(t.days) + ' ' + t.time + ': ' + t.room_names.join(', ') + offText(t))); });
+  (pv.deletes || []).forEach(function (t) { rows.push(h('div', {class: 'row deleted'}, h('b', {text: 'Delete task ' + t.id}), dayText(t.days) + ' ' + t.time + ': ' + deletedRooms(t))); });
   return rows;
 }
 

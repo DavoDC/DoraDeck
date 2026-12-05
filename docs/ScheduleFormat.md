@@ -15,7 +15,7 @@ Tasks are joined by a semicolon. Each task has eight dash-separated fields:
 | Field | Meaning (observed) |
 |---|---|
 | id | Task number. |
-| state | 1 or 2 means enabled. 3 means invalid. |
+| state | 1 or 2 means enabled. 3 means invalid. A disabled task is most likely 0 (inferred from the Tasshack decoder, UNVERIFIED on a real robot: confirm with the first supervised write). |
 | time | Start time as HH:MM. |
 | repeats | Seven characters, one per weekday. Observed: Sunday first, 1 means the task runs that day. For example 0111110 is Monday to Friday. |
 | once | 0 for a repeating task. |

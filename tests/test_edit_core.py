@@ -1,3 +1,4 @@
+import copy
 import pytest
 
 import edit_core as ec
@@ -94,3 +95,27 @@ def test_plan_edit_adds_week_and_deletes_every_existing_task():
 def test_plan_edit_reports_missing_rooms():
     e = ec.plan_edit(ATTRS)
     assert e["adds"] == [] and e["missing"]
+
+
+def _off_attrs():
+    a = copy.deepcopy(ATTRS)
+    a["schedule"][0]["enabled"] = False
+    return a
+
+
+def test_editing_an_off_task_keeps_it_off():
+    r = ec.preview(_off_attrs(), [], [], edits=[{"id": 5, "days": ["Mon"], "time": "13:00", "rooms": [2]}])
+    assert r["ok"] and r["edits"][0]["string"].split("-")[1] == "0" and r["edits"][0]["enabled"] is False
+
+
+def test_an_edit_can_switch_a_task_on_or_off():
+    on = ec.preview(_off_attrs(), [], [], edits=[{"id": 5, "days": ["Mon"], "time": "13:00", "rooms": [2], "enabled": True}])
+    assert on["edits"][0]["string"].split("-")[1] == "1"
+    off = ec.preview(ATTRS, [], [], edits=[{"id": 5, "days": ["Mon"], "time": "13:00", "rooms": [2], "enabled": False}])
+    assert off["edits"][0]["string"].split("-")[1] == "0"
+
+
+def test_a_new_task_can_start_off_and_defaults_on():
+    r = ec.preview(ATTRS, [{"days": ["Mon"], "time": "13:00", "rooms": [2], "enabled": False},
+                           {"days": ["Tue"], "time": "13:00", "rooms": [2]}], [])
+    assert [t["string"].split("-")[1] for t in r["new_tasks"]] == ["0", "1"]

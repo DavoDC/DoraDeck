@@ -9,7 +9,7 @@ Commands (no command ever writes to the robot):
 
 Format source: Tasshack/dreame-vacuum device.py _schedule_changed (MIT):
   tasks joined by ';', each  id-state-time-repeats-once-map_id-suction-water-options
-  state 1/2 enabled, 3 invalid; repeats = 7 digits; options = comma list or 0.
+  state 1/2 enabled, 3 invalid, anything else (0 inferred) off; repeats = 7 digits; options = comma list or 0.
 Decoded (see docs/ScheduleFormat.md): repeats is Sunday first; options is one integer per room.
 
 HA access: config/config.json (keys ha_url, ha_token, entity_id) relative to the repo root.
@@ -202,7 +202,7 @@ def build_task(task_id, time_str, days, room_ids, map_id, suction=0, water=0, en
         raise ValueError(f"days must come from {DAY_NAMES}, got {list(days)!r}")
     mask = "".join("1" if n in days else "0" for n in DAY_NAMES)
     opts = ",".join(build_options(room_ids))
-    return f"{task_id}-{1 if enabled else 2}-{time_str}-{mask}-1-{map_id}-{suction}-{water}-{opts}"
+    return f"{task_id}-{1 if enabled else 0}-{time_str}-{mask}-1-{map_id}-{suction}-{water}-{opts}"
 
 
 def plan_week(room_ids_by_name, map_id, first_id=20, time_str=PLAN_TIME):

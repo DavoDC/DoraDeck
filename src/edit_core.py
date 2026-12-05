@@ -42,11 +42,14 @@ def _build(attrs, names, tid, a, label, keep=None):
             raise ValueError(f"unknown room id {unknown[0]}")
         extra = {} if keep is None else {"suction": keep["suction"], "water": keep["water"],
                                          "enabled": keep["enabled"]}
+        if "enabled" in a:
+            extra["enabled"] = bool(a["enabled"])
         s = ds.build_task(tid, a.get("time", ""), a.get("days") or [], rooms, _map_id(attrs), **extra)
     except (ValueError, TypeError) as e:
         return None, f"{label} {tid}: {e}"
     return {"id": tid, "string": s, "days": list(a["days"]), "time": a["time"],
-            "room_names": [names[r] for r in rooms]}, None
+            "room_names": [names[r] for r in rooms],
+            "enabled": extra.get("enabled", True)}, None
 
 
 def preview(attrs, adds, deletes, edits=()):

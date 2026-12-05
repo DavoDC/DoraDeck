@@ -199,3 +199,11 @@ def test_load_plan_rejects_unknown_day_and_bad_shape(tmp_path):
 def test_default_plan_falls_back_to_the_example_when_no_real_plan(tmp_path):
     base, _ = d.load_plan(tmp_path / "missing.json", fallback=d.EXAMPLE_PLAN)
     assert base == ["Kitchen", "Hall"]
+
+
+def test_a_disabled_task_is_state_zero_not_two():
+    # The robot's own decoder treats state 1 and 2 as ENABLED, so a disabled task must not be written as 2.
+    s = d.build_task(7, "13:00", ["Mon"], [2], map_id=1, enabled=False)
+    assert s.split("-")[1] == "0"
+    assert d.parse_schedule(s)[0]["enabled"] is False
+    assert d.parse_schedule(d.build_task(7, "13:00", ["Mon"], [2], map_id=1))[0]["enabled"] is True
