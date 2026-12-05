@@ -1,0 +1,59 @@
+# Home Assistant and the Tasshack Dreame integration
+
+This note covers running a Dreame robot vacuum through Home Assistant with the community integration at https://github.com/Tasshack/dreame-vacuum. It records what was checked, what is unverified, and the security notes from reading the source.
+
+## What works
+
+- The integration installs through HACS or the Home Assistant Marketplace. The Marketplace listing says the install is at the user's own risk and is not reviewed by the Home Assistant project.
+- Cloud login uses the Dreamehome account. The integration also offers Xiaomi Home, MOVAhome and fully local connection.
+- A robot reported as model `dreame.vacuum.r5345b` appeared as one device with many entities (several hundred in one check). The integration is the source for these counts, which can change between versions.
+- The robot's saved map was imported with its room names, so rooms can be selected by name.
+- With no mop pad fitted, the robot's mop pad sensor reads "Not installed" and rooms show the Sweeping mode.
+- Some entities are disabled by default, including the start-mapping button and the map camera entities.
+
+## Cloud region
+
+The integration asks for a server region. The list checked on 2026-12-02 had no Australia entry. Login depends on the region matching the account. A wrong region fails the login and changes nothing else, so try the nearby options in turn and note the one that works.
+
+## Map card and licence
+
+- The Dreame Vacuum Card is a paid card. Its page says it is in limited preview until a per-device licence key is activated. The price is shown only at checkout.
+- The key field sits on the integration's Options page. Leaving it empty does not stop the integration from working.
+- The card's interface includes "Scheduled Cleanup" and "Scheduled room cleaning" strings. Whether the card's schedule editor works for the L40 Plus was not verified.
+- Correction: an earlier note called this card MIT licensed. That was wrong. The integration itself is MIT licensed.
+
+## Free dashboard alternatives
+
+These exist on GitHub or in the HACS default list. None was verified to edit on-robot schedules.
+
+- https://github.com/PiotrMachowski/lovelace-xiaomi-vacuum-map-card (map, room select, presets, works with Home Assistant vacuum entities)
+- https://github.com/denysdovhan/vacuum-card (simple vacuum card)
+- https://github.com/noambergauz/dreame-vacuum-map-card (Dreame map)
+
+## Source security notes
+
+- A source scan of the three free cards above found no network calls and no `eval` in their code, as of 2026-12-05. This is a scan, not an audit.
+- The Dreame Vacuum Card is served by the integration as `frontend.js`. Its code is closed, so it cannot be scanned the same way.
+- The integration logs in with the vendor account. Passwords and tokens belong in a password manager or a gitignored settings file, never in a repo.
+- Dreame cloud use is a grey area of the vendor's terms. Read the current terms before linking an account to any third-party tool.
+- A GitHub issue (https://github.com/Tasshack/dreame-vacuum/issues/1522) reported login failures after an update on a different model. Expect login breakage after updates and check the logs after each upgrade.
+- No source was found showing that the vendor bans third-party integrations. This is a not-found result, not a guarantee.
+
+## Cloud or local
+
+Local mode is the only route that talks to the robot on the LAN without the vendor cloud. Its requirements are a 32-character token pulled from the cloud and a device that can be added to Xiaomi Home. The integration's documentation calls local mode strictly not recommended and it has no map support. Cloud is the practical route for this model.
+
+## Running Home Assistant in Docker on Windows
+
+- Docker Desktop does not support host networking for this setup. Use bridge mode and publish the port, for example `ports: ["8123:8123"]`.
+- Bind the published port to loopback (127.0.0.1) if the host is not meant to serve other machines.
+- Home Assistant versions from 2026.11 include HACS as a built-in feature. Check the version before installing HACS by hand.
+- Remote access: use Tailscale Serve on a tailnet-only port. Never use Tailscale Funnel, because it publishes the service to the public internet. Do not set up router port forwarding.
+- Keep Home Assistant's own login enabled.
+- Discovery features may need host networking, so local LAN discovery can fail in bridge mode. A cloud integration does not need LAN discovery.
+
+## Open items
+
+- Start, pause and dock from the Home Assistant dashboard were not recorded as verified in this note.
+- Second-account sharing (a separate vendor account that only holds shared access to the robot) was not found in the integration's docs.
+- The region list and the L40 Plus model string should be re-checked after any integration update.

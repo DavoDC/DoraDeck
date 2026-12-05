@@ -1,0 +1,46 @@
+# Dreame L40 Plus: verified facts
+
+These facts come from the manufacturer's user manual for the L40 Plus (robot model RLL42SD, base station model RCLD1). The manual text itself is copyrighted, so this note restates the facts in our own words and does not copy it. Get the manual from the manufacturer's site.
+
+## Wi-Fi
+
+- The robot supports 2.4 GHz Wi-Fi only. The manual says it does not support a 5 GHz connection.
+- The radio runs in the 2400 to 2483.5 MHz band with output under 20 dBm.
+- Pairing uses the Dreamehome app. The app reads a QR code on the robot, then asks for the Wi-Fi details.
+- The Wi-Fi indicator blinks slowly while waiting to be connected, blinks quickly while connecting, and stays solid when connected.
+- To disconnect the robot from Wi-Fi, hold the Reset button for 3 seconds. Pairing can then be repeated in the app.
+- The cloud account is needed for app pairing and remote control.
+
+## Wired connections
+
+- Neither the robot nor the base station has an Ethernet port or a USB data port. The specifications list only Wi-Fi networking.
+- The base station is rated 220 to 240 V input, 20 V 1 A output, and 700 W while emptying.
+- The base station should be placed in an open spot with a good Wi-Fi signal. Keep 1.5 m clear in front and 0.5 m clear on each side.
+
+## Buttons without the app
+
+- Spot Cleaning button: press to start a spot clean.
+- Power / Clean button: hold 3 seconds to turn on or off; press to start cleaning once on.
+- Dock button: press to send the robot back to the base; hold 3 seconds to toggle Child Lock.
+- Pressing any button pauses a running clean or a return to the base.
+- The buttons work with no Wi-Fi. Cleaning with no Wi-Fi was tested by a user in 2026-12, but the manual itself does not describe this case.
+
+## Other manual facts
+
+- Paused for more than 10 minutes, the robot enters sleep mode.
+- Do Not Disturb mode blocks resuming a clean and blocks auto-empty. It is off by default. Scheduled cleans still run during the Do Not Disturb window.
+- The compatible optional brush is the TriCut brush, model RMB10.
+- Only the base station's own supply unit (RCLD1) may be used with auto-empty. Third-party supply units are not allowed.
+
+## Warranty terms (summary)
+
+- Warranty period: 2 years from the sale date, or from delivery if that is later, unless local law says otherwise.
+- Not covered: problems from use that does not follow the manual, tampering or modification by anyone not authorised by the manufacturer, accidental damage, normal wear, and claims without a valid purchase document.
+- The model and serial numbers on the purchase document must match the product.
+- Keep the purchase document. Opening the robot, rooting its firmware or fitting non-approved hardware can void the warranty.
+
+## Not in the manual
+
+- Behaviour when offline in every case (only the button cases above are covered).
+- Sharing the robot with a second account.
+- Region options for the app.
