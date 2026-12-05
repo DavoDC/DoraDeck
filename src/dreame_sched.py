@@ -131,7 +131,7 @@ def decode_options(options, rooms):
     """Decode a task's options list. None means Global cleaning (all rooms).
 
     Each room option is an integer: low byte = room id, byte 2 = flags (0x11 constant, shown raw),
-    byte 3 = number of rooms in the task, top byte 0x43. Names come from the HA `rooms` attribute
+    byte 3 = suction (0 Quiet, 1 Standard, 2 Intense, 3 Max), top byte 0x43; cycles are the low nibble of byte 2. Names come from the HA `rooms` attribute
     shaped {"MapName": [{"id": 2, "name": "Kitchen"}, ...]}.
     """
     if options is None:
@@ -148,13 +148,14 @@ def decode_options(options, rooms):
         room_id = value & 0xFF
         flags = hex((value >> 8) & 0xFF)
         count = (value >> 16) & 0xFF
-        room_list.append({"id": room_id, "name": names.get(room_id, f"Room {room_id}")})
+        room_list.append({"id": room_id, "name": names.get(room_id, f"Room {room_id}"),
+                          "suction": (value >> 16) & 0xFF, "cycles": (value >> 8) & 0x0F})
     return {"global": False, "rooms": room_list, "room_count": count, "flags": flags}
 
 
 # --- dry-run builder: produces strings only, nothing here talks to the robot ---
 
-ROOM_FLAG = 0x11   # byte 2, constant in every observed room option (meaning unknown)
+ROOM_FLAG = 0x10   # byte 2 high nibble, 1 in every vacuum task (mode, mop never written); low nibble = cycles
 ROOM_TOP = 0x43    # byte 4, constant in every observed room option
 
 CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
@@ -180,8 +181,14 @@ def load_plan(path=PLAN_FILE, fallback=None):
 BASE_ROOMS, WEEK_EXTRAS = load_plan(fallback=EXAMPLE_PLAN)  # day -> extra rooms on top of the daily base
 
 
-def build_options(room_ids):
-    """One integer per room in cleaning order; byte 3 holds the total room count (seen on a live task)."""
+def room_settings(options):
+    """{room id: (suction, cycles)} read from existing room option integers (None gives {})."""
+    return {int(o) & 0xFF: ((int(o) >> 16) & 0xFF, (int(o) >> 8) & 0x0F) for o in options or []}
+
+
+def build_options(room_ids, suction=1, cycles=1, per_room=None):
+    """One integer per room in cleaning order. Byte 3 is suction (0..3), byte 2 low nibble is cycles (1..3).
+    per_room maps a room id to its own (suction, cycles); other rooms get the defaults (Standard x1)."""
     ids = list(room_ids)
     if not ids:
         raise ValueError("at least one room id is needed")
@@ -189,11 +196,14 @@ def build_options(room_ids):
     for rid in ids:
         if not isinstance(rid, int) or not 0 < rid < 256:
             raise ValueError(f"room id must be 1..255, got {rid!r}")
-        out.append(str(rid | (ROOM_FLAG << 8) | (len(ids) << 16) | (ROOM_TOP << 24)))
+        su, cy = (per_room or {}).get(rid, (suction, cycles))
+        if su not in range(4) or cy not in range(1, 4):
+            raise ValueError(f"suction must be 0..3 and cycles 1..3, got {su!r}, {cy!r}")
+        out.append(str(rid | ((ROOM_FLAG | cy) << 8) | (su << 16) | (ROOM_TOP << 24)))
     return out
 
 
-def build_task(task_id, time_str, days, room_ids, map_id, suction=0, water=0, enabled=True):
+def build_task(task_id, time_str, days, room_ids, map_id, suction=0, water=0, enabled=True, per_room=None):
     """Return one schedule task string in the integration's 9 field layout. Vacuum only: water must stay 0."""
     if water != 0:
         raise ValueError("vacuum only: a mop or water setting is never built")
@@ -203,7 +213,7 @@ def build_task(task_id, time_str, days, room_ids, map_id, suction=0, water=0, en
     if bad or not days:
         raise ValueError(f"days must come from {DAY_NAMES}, got {list(days)!r}")
     mask = "".join("1" if n in days else "0" for n in DAY_NAMES)
-    opts = ",".join(build_options(room_ids))
+    opts = ",".join(build_options(room_ids, per_room=per_room))
     return f"{task_id}-{1 if enabled else 0}-{time_str}-{mask}-1-{map_id}-{suction}-{water}-{opts}"
 
 

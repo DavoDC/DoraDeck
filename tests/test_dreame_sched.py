@@ -119,7 +119,7 @@ def test_decode_options_sunday_single_room_fixture():
 
 def test_decode_options_unknown_room_id_keeps_number():
     o = d.decode_options(["1124208899"], {"MapName": []})
-    assert o["rooms"] == [{"id": 3, "name": "Room 3"}]
+    assert o["rooms"] == [{"id": 3, "name": "Room 3", "suction": 2, "cycles": 1}]
 
 
 def test_global_fixture_task_is_global():
@@ -131,7 +131,7 @@ def test_global_fixture_task_is_global():
 # --- dry-run builder (never sends anything) ---
 
 def test_build_options_matches_live_daily_task():
-    assert d.build_options([2, 11]) == ["1124208898", "1124208907"]
+    assert d.build_options([2, 11], suction=2) == ["1124208898", "1124208907"]
 
 
 def test_build_options_single_room_matches_live_sunday():
@@ -207,3 +207,23 @@ def test_a_disabled_task_is_state_zero_not_two():
     assert s.split("-")[1] == "0"
     assert d.parse_schedule(s)[0]["enabled"] is False
     assert d.parse_schedule(d.build_task(7, "13:00", ["Mon"], [2], map_id=1))[0]["enabled"] is True
+
+
+def test_decoded_live_settings_2026_12_05():
+    # byte 3 = suction, byte 2 low nibble = cycles (David's one-change app tasks)
+    assert d.room_settings(["1124077828"]) == {4: (0, 1)}   # Quiet x1
+    assert d.room_settings(["1124143364"]) == {4: (1, 1)}   # Standard x1
+    assert d.room_settings(["1124209410"]) == {2: (2, 3)}   # Intense x3
+    assert d.room_settings(["1124274946"]) == {2: (3, 3)}   # Max x3
+    assert d.build_options([4], suction=0) == ["1124077828"]
+    assert d.build_options([2], suction=3, cycles=3) == ["1124274946"]
+
+
+def test_a_third_room_no_longer_changes_suction():
+    # the old reading put the room count in byte 3, which silently set Max on a 3 room task
+    assert d.room_settings(d.build_options([1, 2, 3])) == {1: (1, 1), 2: (1, 1), 3: (1, 1)}
+
+
+def test_per_room_settings_survive_a_rebuild():
+    opts = d.build_options([2, 11], per_room={2: (3, 2), 11: (0, 1)})
+    assert d.room_settings(opts) == {2: (3, 2), 11: (0, 1)}

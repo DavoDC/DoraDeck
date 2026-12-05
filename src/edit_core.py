@@ -41,7 +41,8 @@ def _build(attrs, names, tid, a, label, keep=None):
         if unknown:
             raise ValueError(f"unknown room id {unknown[0]}")
         extra = {} if keep is None else {"suction": keep["suction"], "water": keep["water"],
-                                         "enabled": keep["enabled"]}
+                                         "enabled": keep["enabled"],
+                                         "per_room": ds.room_settings(keep.get("options"))}
         if "enabled" in a:
             extra["enabled"] = bool(a["enabled"])
         s = ds.build_task(tid, a.get("time", ""), a.get("days") or [], rooms, _map_id(attrs), **extra)
