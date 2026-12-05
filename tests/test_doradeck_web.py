@@ -31,11 +31,14 @@ def get(srv, path, host=None):
     port = srv.server_address[1]
     req = urllib.request.Request(f"http://127.0.0.1:{port}{path}",
                                  headers={"Host": host or f"localhost:{port}"})
+    def body_of(resp):
+        raw = resp.read()
+        return raw if resp.headers.get_content_maintype() == "image" else raw.decode("utf-8")
     try:
         with urllib.request.urlopen(req, timeout=5) as r:
-            return r.status, dict(r.headers), r.read().decode("utf-8")
+            return r.status, dict(r.headers), body_of(r)
     except urllib.error.HTTPError as e:
-        return e.code, dict(e.headers), e.read().decode("utf-8")
+        return e.code, dict(e.headers), body_of(e)
 
 
 def test_index_shows_week_grid_rooms_and_global_warning(server):
@@ -85,6 +88,14 @@ def test_security_headers_on_every_response(server):
     assert headers["X-Content-Type-Options"] == "nosniff"
     assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]
     assert "script-src" in headers["Content-Security-Policy"]
+
+
+def test_favicon_served_and_page_links_it_without_opening_scripts(server):
+    status, headers, _ = get(server, "/favicon.ico")
+    assert status == 200 and headers["Content-Type"] == "image/x-icon"
+    assert "img-src 'self'" in headers["Content-Security-Policy"]
+    assert "script-src 'none'" in headers["Content-Security-Policy"]
+    assert 'rel="icon"' in get(server, "/")[2]
 
 
 def test_foreign_host_header_is_refused(server):

@@ -26,6 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import app_icon  # noqa: E402
 import dreame_sched as ds  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -37,7 +38,7 @@ DISPLAY_DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")  # week starts 
 
 def today_name():
     return datetime.now().strftime("%a")
-CSP = ("default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; "
+CSP = ("default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; "
        "form-action 'none'; script-src 'none'; frame-ancestors 'none'")
 
 
@@ -162,6 +163,7 @@ def render_page(payload):
     head = ('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             '<meta http-equiv="refresh" content="30">'
+            '<link rel="icon" href="/favicon.ico" sizes="any">'
             '<title>DoraDeck</title><style>' + CSS + '</style></head><body>')
     top = ('<header><h1>DoraDeck</h1><a class="btn" href="/">Refresh</a>'
            '<span class="muted">auto-refresh every 30 s &middot; read only</span></header>')
@@ -244,7 +246,7 @@ class DoraHandler(BaseHTTPRequestHandler):
                          f"{args[1] if len(args) > 1 else ''}\n")
 
     def _send(self, status, ctype, body):
-        data = body.encode("utf-8")
+        data = body if isinstance(body, bytes) else body.encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
@@ -279,6 +281,8 @@ class DoraHandler(BaseHTTPRequestHandler):
             state, err = self._state()
             payload = error_payload(err, self._entity()) if err else self._payload(state)
             self._send(200, "text/html; charset=utf-8", render_page(payload))
+        elif path == "/favicon.ico":
+            self._send(200, "image/x-icon", app_icon.ico_bytes())
         elif path == "/api/schedule":
             state, err = self._state()
             if err:

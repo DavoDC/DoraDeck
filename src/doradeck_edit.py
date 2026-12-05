@@ -32,6 +32,7 @@ import doradeck_web as web  # noqa: E402
 import dreame_sched as ds  # noqa: E402
 import dreame_write as dw  # noqa: E402
 import edit_core as ec  # noqa: E402
+import tray  # noqa: E402
 
 DEFAULT_PORT = 8478
 UI_FILE = Path(__file__).resolve().parent / "editor_ui.html"
@@ -283,6 +284,7 @@ def main(argv):
     ap.add_argument("--fixture", help="saved HA state JSON (offline, sending always refused)")
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--no-pause", action="store_true", help="launcher flag; ignored here")
+    ap.add_argument("--no-tray", action="store_true", help="no tray icon (also DORADECK_NO_TRAY=1)")
     args = ap.parse_args(argv[1:])
     settings = ds.load_settings()
     try:
@@ -298,6 +300,8 @@ def main(argv):
     if not args.no_browser:
         import webbrowser
         webbrowser.open(url)
+    if not args.no_tray and tray.requested():
+        tray.start(args.port, on_quit=lambda: threading.Thread(target=srv.shutdown, daemon=True).start())
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
