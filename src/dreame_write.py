@@ -7,7 +7,7 @@ Gates, every one must pass before anything is sent:
   3. The current schedule is saved to config/snapshots/ first (the undo record).
   4. The transport must be enabled (ContainerTransport.ENABLED, flipped only after the probe step).
 After the send the schedule is read back and compared; a mismatch is reported, never hidden.
-doradeck_web never imports this module (a test enforces that).
+doradeck_web (the data layer) never imports this module (a test enforces that).
 """
 import subprocess
 import sys

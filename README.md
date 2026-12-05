@@ -4,19 +4,18 @@
 
 DoraDeck reads your Dreame L40 Plus robot vacuum's on-robot cleaning schedules from the command line, through Home Assistant. Dora is the author's nickname for the robot.
 
-It decodes the raw schedule string the robot stores, prints every task as a readable table, and checks the tasks against a plan of run times. Two local web pages show the week, Monday first: a read-only viewer and a schedule editor.
+It decodes the raw schedule string the robot stores, prints every task as a readable table, and checks the tasks against a plan of run times. One local web page shows the week, Monday first, and edits the schedule.
 
 ## Status
 
 - Command line: parse a raw schedule string, read the vacuum entity from Home Assistant, and check the schedule against a plan.
-- Viewer (port 8477): a read-only week grid. It has no write handler at all.
 - Editor (port 8478): add, edit and delete tasks in a draft, review exactly what would change, then send. Sending is switched on only for the supervised test on a real robot, and refuses fixture data.
 - A tray icon (needs `pystray` and Pillow) shows the robot state as a dot on the app icon. Open and Quit are in its menu, and two quick left clicks open the page.
 - The first write to a real robot is a supervised test; read the result back before relying on it.
 
 ## Setup
 
-You need Python, a Dreame L40 Plus connected to Home Assistant through the Tasshack Dreame Vacuum integration, and a Home Assistant long-lived access token.
+You need Python, a Dreame L40 Plus connected to Home Assistant through the [Tasshack Dreame Vacuum integration](https://github.com/Tasshack/dreame-vacuum), and a Home Assistant long-lived access token.
 
 1. Copy `config/config.example.json` to `config/config.json`.
 2. In Home Assistant, open your profile, go to Security, and create a long-lived access token.
@@ -46,10 +45,9 @@ python src/doradeck_edit.py --check       print the URL, pid, boot id and build,
 python src/doradeck_edit.py --stop        stop the editor
 python src/doradeck_edit.py --preflight   check the config and the port
 python src/doradeck_edit.py --fixture tests/fixtures/ha_state_sample.json   offline demo, nothing can be sent
-python src/doradeck_web.py                the read-only viewer on port 8477
 ```
 
-Both servers bind to the loopback address only. Set `DORADECK_NO_TRAY=1` or pass `--no-tray` to skip the tray icon. `python scripts/ui_check.py` loads the editor in a real browser against the offline fixture and fails on any console error (needs `playwright` and Chrome).
+The editor binds to the loopback address only. Set `DORADECK_NO_TRAY=1` or pass `--no-tray` to skip the tray icon. `python scripts/ui_check.py` loads the editor in a real browser against the offline fixture and fails on any console error (needs `playwright` and Chrome).
 
 Run the tests with `python -m pytest -q`.
 

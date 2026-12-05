@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""doradeck_edit: the schedule EDITOR for the Dreame L40 Plus. A separate server from the read-only viewer.
+"""doradeck_edit: the schedule EDITOR for the Dreame L40 Plus.
 
 The owner edits in the browser (a draft), reviews the exact change, and clicks Send. Claude never needs to.
 Routes (loopback only, Host header checked):

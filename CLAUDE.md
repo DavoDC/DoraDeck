@@ -10,12 +10,12 @@
 
 ## What it is
 
-A Python CLI plus two local web pages for a Dreame L40 Plus robot vacuum's on-robot schedules, through Home Assistant: a read-only viewer (port 8477) and a schedule editor (port 8478, sending disabled in code).
+A Python CLI plus ONE local web page (port 8478) for a Dreame L40 Plus robot vacuum's on-robot schedules, through Home Assistant. One webapp, one port: never add a second server or viewer.
 
 ## Key paths
 
 - `src/dreame_sched.py`: the CLI (parse, read, check, build dry run).
-- `src/doradeck_web.py`: read-only viewer. `src/doradeck_edit.py`: editor server, launcher verbs and tray host.
+- `src/doradeck_web.py`: data layer (reads HA, builds the payload; no server). `src/doradeck_edit.py`: the one web server, launcher verbs and tray host.
 - `src/edit_core.py`: draft, review and rebuild of schedule strings. `src/dreame_write.py`: gated writer, disabled.
 - `src/launcher.py`, `src/tray.py`, `src/app_icon.py`: windowless launch, tray icon, shared icon.
 - `scripts/DoraDeck.bat` (launcher), `scripts/ui_check.py` (browser check against the offline fixture).

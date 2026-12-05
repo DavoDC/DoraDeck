@@ -14,7 +14,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 import doradeck_edit  # noqa: E402
-import doradeck_web  # noqa: E402
 
 WIDTHS = {"desktop": 1280, "phone": 390}
 
@@ -60,10 +59,7 @@ def main(argv):
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     settings = {"url": "http://127.0.0.1:1", "token": "x", "entity": "vacuum.dora_l40"}
-    if args.page == "edit":
-        srv = doradeck_edit.make_server("127.0.0.1", 0, settings, args.fixture, log_dir=str(out / "logs"))
-    else:
-        srv = doradeck_web.make_server("127.0.0.1", 0, settings, args.fixture)
+    srv = doradeck_edit.make_server("127.0.0.1", 0, settings, args.fixture, log_dir=str(out / "logs"))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://localhost:{srv.server_address[1]}/"
     problems = []

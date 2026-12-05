@@ -443,3 +443,13 @@ def test_settings_pane_is_not_width_capped():
     from pathlib import Path
     html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
     assert "#pane-settings{max-width:none}" in html
+
+
+def test_header_map_and_plan_rules():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    assert "'Live'" not in html  # only the offline state is shown
+    assert "if (curTab() === 'schedule') chips.appendChild" in html  # Tasks pill is a Schedule-page thing
+    assert ".mapscroll{overflow:hidden;" in html  # a fitted map never scrolls
+    assert "big ? 'auto' : 'hidden'" in html
+    assert "text: 'Load weekly plan', disabled:" in html

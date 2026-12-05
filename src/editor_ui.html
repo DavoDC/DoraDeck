@@ -31,7 +31,7 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .mapwrap{position:relative;display:inline-block;max-width:100%;border:1px solid var(--rule);background:#D5DCE0}
 .mapwrap img{display:block;width:auto;height:auto;max-width:100%;max-height:calc(100vh - 230px);opacity:0}
 .mapwrap.ready img{opacity:1}
-.mapscroll{overflow:auto;max-width:100%;max-height:calc(100vh - 190px)}
+.mapscroll{overflow:hidden;max-width:100%;max-height:calc(100vh - 190px)}
 .mapwrap .room .tag{display:none}
 .mapwrap.own .room .tag{display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(18,24,30,.82);color:#f3f6f8;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;white-space:nowrap;pointer-events:none}
 .mapwrap.own .room[aria-pressed=true] .tag{background:var(--signal);color:var(--on-signal)}
@@ -316,9 +316,9 @@ function renderTop() {
     if (d.robot && d.robot.name) chips.appendChild(h('span', {class: 'pill'}, h('b', {text: d.robot.name})));
     if (d.robot && d.robot.battery != null) chips.appendChild(h('span', {class: 'pill', title: d.stale ? 'Battery as of the last saved state' : ''}, d.stale ? 'Battery (last known) ' : 'Battery ', h('b', {text: d.robot.battery + '%'})));
     var cap = d.max_tasks || 10, n = taskCount();
-    chips.appendChild(h('span', {class: 'pill' + (n > cap ? ' full' : n >= cap - 1 ? ' warn' : ''), title: 'The robot holds at most ' + cap + ' tasks'},
+    if (curTab() === 'schedule') chips.appendChild(h('span', {class: 'pill' + (n > cap ? ' full' : n >= cap - 1 ? ' warn' : ''), title: 'The robot holds at most ' + cap + ' tasks'},
       'Tasks ', h('b', {text: n + ' of ' + cap})));
-    chips.appendChild(h('span', {class: 'pill', text: d.source === 'fixture' ? 'Saved data' : 'Live'}));
+    if (d.source === 'fixture') chips.appendChild(h('span', {class: 'pill', text: 'Saved data'}));
   }
   top.appendChild(chips);
 }
@@ -392,7 +392,7 @@ function renderBar() {
   var n = draftCount();
   bar.appendChild(h('span', {class: 'count', text: n ? n + (n === 1 ? ' change' : ' changes') + ' in draft' : 'No changes in draft'}));
   if (S.note) bar.appendChild(h('span', {class: 'note', role: 'status', text: S.note}));
-  bar.appendChild(h('button', {class: 'btn quiet', type: 'button', text: 'Load weekly plan', click: loadPlan}));
+  bar.appendChild(h('button', {class: 'btn quiet', type: 'button', text: 'Load weekly plan', disabled: !!(S.data && S.data.offline), title: S.data && S.data.offline ? 'Robot offline: its schedule is unknown, so a plan cannot be loaded' : '', click: loadPlan}));
   if (n) {
     bar.appendChild(h('button', {class: 'btn quiet', type: 'button', text: 'Discard draft', click: function () {
       S.draft = {adds: [], edits: {}, deletes: []}; renderWeek(); renderBar(); }}));
@@ -711,7 +711,7 @@ function renderMap(m) {
   });
   if (!m.stale_at) wrap.classList.add('own');  // a saved map still has the old baked-in labels
   var zoom = h('button', {class: 'mapzoom', type: 'button', id: 'mapzoom', text: '⤢', title: 'Large map', 'aria-label': 'Large map', 'aria-pressed': 'false', click: function () {
-    var big = wrap.classList.toggle('big');
+    var big = wrap.classList.toggle('big'); wrap.parentNode.style.overflow = big ? 'auto' : 'hidden';
     var tip = big ? 'Fit to window' : 'Large map'; zoom.textContent = big ? '⤡' : '⤢'; zoom.title = tip; zoom.setAttribute('aria-label', tip); zoom.setAttribute('aria-pressed', String(big)); }});
   var left = h('div', {class: 'mapleft'}, h('div', {class: 'mapbox'}, h('div', {class: 'mapscroll'}, wrap), zoom), note);
   box.appendChild(h('div', {class: 'mapcols'}, left, h('aside', {id: 'setup', class: 'setup', 'aria-label': 'Cleaning setup'})));
