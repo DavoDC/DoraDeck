@@ -210,6 +210,15 @@ def test_suction_and_cycles_are_icon_button_rows_not_selects():
     assert ".seg button[aria-checked=true]" in html
 
 
+def test_week_stretches_multi_day_tasks_across_their_days_and_cards_show_settings():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    week = html.split("function renderWeek")[1].split("function renderBar")[0]
+    assert "function runs(" in html and "grid-column" in week and "span" in week
+    assert "function settingsText(" in html and "Vacuum" in html
+    assert "grid-auto-flow:dense" in html
+
+
 def test_plan_settings_file_gives_each_planned_room_its_suction_and_cycles(tmp_path):
     p = tmp_path / "plan.json"
     p.write_text('{"base_rooms": ["Kitchen"], "week_extras": {}, "settings": {"Kitchen": [2, 1]}}', encoding="utf-8")

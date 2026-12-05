@@ -38,12 +38,16 @@ body[data-tab=schedule] .pane,body[data-tab=map] #pane-settings,body[data-tab=se
 .banner{margin:12px 20px 0;padding:10px 14px;border-left:6px solid var(--del);background:#3A2223}
 .banner.info{border-color:var(--signal);background:#3A3216}
 .banner b{display:block}
-.week{display:grid;grid-template-columns:repeat(7,minmax(168px,1fr));gap:0;margin:16px 20px;border:1px solid var(--ink);background:var(--card);overflow-x:auto}
-.day{border-right:1px solid var(--rule);min-height:300px;display:flex;flex-direction:column}
-.day:last-child{border-right:0}
-.day h2{margin:0;padding:8px 10px;font-size:15px;border-bottom:1px solid var(--rule);display:flex;justify-content:space-between;background:var(--paper)}
-.day.today h2{background:var(--signal);color:var(--on-signal)}
-.day .list{padding:8px;display:flex;flex-direction:column;gap:8px;flex:1}
+.week{margin:16px 20px;border:1px solid var(--ink);background:var(--card);overflow-x:auto}
+.wgrid{display:grid;grid-template-columns:repeat(7,minmax(168px,1fr));grid-auto-flow:dense;align-items:start;gap:0;min-height:200px;background-image:linear-gradient(to right,var(--rule) 1px,transparent 1px);background-size:calc(100% / 7) 100%}
+.wgrid .task{margin:6px}
+.dayh{margin:0;padding:8px 10px;font-size:15px;border-bottom:1px solid var(--rule);display:flex;justify-content:space-between;background:var(--paper);grid-row:1}
+.dayh.today{background:var(--signal);color:var(--on-signal)}
+.wempty{grid-column:1 / -1;color:var(--mute);font-size:14px;padding:16px 12px}
+.waddrow{display:grid;grid-template-columns:repeat(7,minmax(168px,1fr));border-top:1px solid var(--rule)}
+.waddrow .add{margin:8px}
+.task .sub{font-size:13px;color:var(--mute);margin-top:4px}
+.task.span .rooms{margin-top:4px}
 .task{display:block;width:100%;text-align:left;background:var(--raise);border:1px solid var(--rule);border-left:6px solid var(--mute);padding:8px 10px}
 .task:hover{border-color:var(--mute)}
 .task.new{border-left-color:var(--add)}
@@ -112,7 +116,7 @@ input[type=time],input[type=text]{border:2px solid var(--mute);background:var(--
 details{margin-top:10px;color:var(--mute);font-size:13px}
 details code{display:block;word-break:break-all;margin:4px 0}
 footer{padding:10px 20px;color:var(--mute);font-size:13px}
-@media (max-width:700px){.week{grid-template-columns:repeat(7,200px)}.header{flex-wrap:wrap}}
+@media (max-width:700px){.wgrid,.waddrow{grid-template-columns:repeat(7,200px)}.header{flex-wrap:wrap}}
 @media (prefers-reduced-motion:no-preference){.modal{animation:pop .12s ease-out}@keyframes pop{from{opacity:.3;transform:translateX(-50%) translateY(8px)}}}
 </style>
 </head>
@@ -271,33 +275,58 @@ function renderBanners() {
   if (d && d.ok && d.offline) box.appendChild(h('div', {class: 'banner'}, h('b', {text: 'Robot offline'}), 'Home Assistant cannot reach the robot, so its schedule is unknown (not empty). Check the robot has Wi-Fi.'));
 }
 
-function taskCard(v) {
-  var cls = 'task' + (v.status ? ' ' + v.status : '') + (v.enabled === false ? ' off' : '');
+var SUCTION = ['Quiet', 'Standard', 'Intense', 'Max'];
+function settingsText(v) {
+  var vals = {}, s = v.settings || {};
+  Object.keys(s).forEach(function (k) { vals[s[k][0] + 'x' + s[k][1]] = s[k]; });
+  var keys = Object.keys(vals);
+  if (!keys.length) return 'Vacuum';
+  if (keys.length > 1) return 'Vacuum, settings differ by room';
+  return 'Vacuum, ' + SUCTION[vals[keys[0]][0]] + ' x' + vals[keys[0]][1];
+}
+
+/* consecutive display days a task covers, as [start index, length] runs (Sunday does not wrap to Monday) */
+function runs(days, order) {
+  var out = [], cur = null;
+  order.forEach(function (d, i) {
+    if (days.indexOf(d) < 0) { cur = null; return; }
+    if (cur) cur[1] += 1; else { cur = [i, 1]; out.push(cur); }
+  });
+  return out;
+}
+
+function taskCard(v, run) {
+  var cls = 'task' + (v.status ? ' ' + v.status : '') + (v.enabled === false ? ' off' : '') + (run && run[1] > 1 ? ' span' : '');
   var tag = {new: 'New', edited: 'Changed', deleted: 'Will be deleted'}[v.status] || (v.enabled === false ? 'Off' : '');
   var rooms = h('div', {class: 'rooms'});
   if (v.global) rooms.appendChild(h('span', {class: 'chip global', text: 'All rooms (Global cleaning)'}));
   else v.rooms.forEach(function (id) { rooms.appendChild(h('span', {class: 'chip', style: '--c:' + color(id), text: roomName(id)})); });
   var meta = v.kind === 'existing' ? h('div', {class: 'meta', text: 'task ' + v.id}) : null;
-  return h('button', {class: cls, type: 'button', click: function () { openDrawer(v); }},
+  var style = run ? 'grid-column:' + (run[0] + 1) + ' / span ' + run[1] + ';grid-row:auto' : '';
+  return h('button', {class: cls, type: 'button', style: style, click: function () { openDrawer(v); }},
     h('div', null, h('span', {class: 'time', text: v.time}), tag ? h('span', {class: 'tag', text: tag}) : null),
-    rooms, meta);
+    rooms, v.global ? null : h('div', {class: 'sub', text: settingsText(v)}), meta);
 }
 
 function renderWeek() {
   var week = clear($('week'));
   var days = (S.data && S.data.display_days) || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   var all = views();
-  days.forEach(function (day) {
-    var mine = all.filter(function (v) { return v.days.indexOf(day) >= 0; })
-      .sort(function (a, b) { return a.time < b.time ? -1 : (a.time > b.time ? 1 : 0); });
+  var grid = h('div', {class: 'wgrid'}), adds = h('div', {class: 'waddrow'});
+  days.forEach(function (day, i) {
     var today = S.data && S.data.today === day;
-    var list = h('div', {class: 'list'});
-    if (!mine.length) list.appendChild(h('div', {class: 'empty', text: S.data && S.data.offline ? 'schedule unknown' : 'no tasks'}));
-    mine.forEach(function (v) { list.appendChild(taskCard(v)); });
-    week.appendChild(h('section', {class: 'day' + (today ? ' today' : '')},
-      h('h2', null, h('span', {text: day}), today ? h('span', {text: 'today'}) : null), list,
-      h('button', {class: 'add', type: 'button', text: '+ Add task', click: function () { openDrawer(null, day); }})));
+    grid.appendChild(h('h2', {class: 'dayh' + (today ? ' today' : ''), style: 'grid-column:' + (i + 1)},
+      h('span', {text: day}), today ? h('span', {text: 'today'}) : null));
+    adds.appendChild(h('button', {class: 'add', type: 'button', text: '+ Add ' + day, click: function () { openDrawer(null, day); }}));
   });
+  /* a task covering several days is one card stretched across them, not a copy per day */
+  var segs = [];
+  all.forEach(function (v) { runs(v.days, days).forEach(function (r) { segs.push({v: v, r: r}); }); });
+  segs.sort(function (a, b) { return a.v.time < b.v.time ? -1 : (a.v.time > b.v.time ? 1 : (b.r[1] - a.r[1])); });
+  if (!segs.length) grid.appendChild(h('div', {class: 'wempty', text: S.data && S.data.offline ? 'Schedule unknown while the robot is offline.' : 'No tasks yet. Add one below a day.'}));
+  segs.forEach(function (s) { grid.appendChild(taskCard(s.v, s.r)); });
+  week.appendChild(grid);
+  week.appendChild(adds);
 }
 
 function renderBar() {
