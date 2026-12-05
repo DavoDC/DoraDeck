@@ -31,7 +31,12 @@ import dreame_sched as ds  # noqa: E402
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_PORT = 8477
 PLACEHOLDER_TOKEN = "YOUR_LONG_LIVED_TOKEN_HERE"
-ALL_DAYS = ds.DAY_NAMES
+ALL_DAYS = ds.DAY_NAMES  # mask order, Sunday first
+DISPLAY_DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")  # week starts on Monday on screen
+
+
+def today_name():
+    return datetime.now().strftime("%a")
 CSP = ("default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; "
        "form-action 'none'; script-src 'none'; frame-ancestors 'none'")
 
@@ -173,7 +178,7 @@ def render_page(payload):
               f'<div><span class="k">Source</span> {e(payload["source"])}</div></section>')
     cols = []
     by_id = {t["id"]: t for t in payload["tasks"]}
-    for day in ALL_DAYS:
+    for day in DISPLAY_DAYS:
         cards = []
         for tid in payload["week"][day]:
             t = by_id[tid]
@@ -191,7 +196,8 @@ def render_page(payload):
                 f'&middot; room count {t["room_count"]}</div></article>')
         empty = "schedule unknown" if payload.get("offline") else "no tasks"
         body = "".join(cards) or f'<div class="empty">{empty}</div>'
-        cols.append(f'<div class="day"><h3>{day}</h3>{body}</div>')
+        cls = "day today" if day == today_name() else "day"
+        cols.append(f'<div class="{cls}"><h3>{day}</h3>{body}</div>')
     banner = ('<section class="error"><h2>Robot offline</h2><p>Home Assistant cannot reach the robot, '
               'so its schedule is unknown (not empty). Check the robot has Wi-Fi.</p></section>'
               if payload.get("offline") else "")
@@ -209,6 +215,7 @@ h1{font-size:18px;margin:0}
 .k{color:#8b93a3;margin-right:6px}
 .week{display:grid;grid-template-columns:repeat(7,minmax(150px,1fr));gap:10px;padding:14px 20px}
 .day{background:#1b1f27;border:1px solid #2a303c;border-radius:8px;padding:8px;min-height:120px}
+.day.today{border-color:#3d7be0;box-shadow:0 0 0 1px #3d7be0}
 .day h3{margin:0 0 8px;color:#8ab4ff;font-size:14px}
 .card{background:#232936;border-radius:6px;padding:8px;margin-bottom:8px;border-left:3px solid #3fb950}
 .card.off{border-left-color:#6e7681;opacity:.7}

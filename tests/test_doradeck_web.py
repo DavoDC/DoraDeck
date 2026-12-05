@@ -165,3 +165,18 @@ def test_online_robot_is_not_flagged_offline():
     p = web.build_payload(state, "vacuum.dora_l40", "fixture")
     assert p["offline"] is False
     assert "robot offline" not in web.render_page(p).lower()
+
+
+def test_week_starts_on_monday_and_sunday_is_last():
+    state = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    page = web.render_page(web.build_payload(state, "vacuum.dora_l40", "fixture"))
+    order = [page.index(f"<h3>{d}") for d in ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")]
+    assert order == sorted(order)
+
+
+def test_today_column_is_marked(monkeypatch):
+    state = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    monkeypatch.setattr(web, "today_name", lambda: "Wed")
+    page = web.render_page(web.build_payload(state, "vacuum.dora_l40", "fixture"))
+    assert page.count('class="day today"') == 1
+    assert page.index('class="day today"') < page.index("<h3>Wed") < page.index('class="day today"') + 60
