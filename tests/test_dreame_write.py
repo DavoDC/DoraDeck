@@ -192,3 +192,12 @@ def test_omitting_every_task_is_refused(tmp_path):
     with pytest.raises(w.WriteRefused, match="every task"):
         w.apply_changes([], [5, 12], EXISTING, t, snapshot_dir=tmp_path)
     assert t.sent == []
+
+
+def test_container_script_logs_in_before_connect_in_every_mode():
+    # Found live 2026-12-05: connect() before a login returns None, leaves the regional host unset and
+    # every request 404s ("Cloud unreachable"). Each mode must go through connect_ready, never bare connect.
+    src = (Path(__file__).parent.parent / "scripts" / "ha_container_write.py").read_text(encoding="utf-8")
+    assert src.count("connect_ready(proto)") == 3
+    assert "proto.connect()" in src and src.count("proto.connect()") == 1  # only inside connect_ready
+    assert "cloud.login()" in src and "return 0 if result else 1" in src

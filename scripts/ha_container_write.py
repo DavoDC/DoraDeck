@@ -4,6 +4,7 @@
 Modes:
   probe   read-only: prints which Dreame config entry keys exist (names only, never values),
           and whether the integration's protocol class and its set_property method import.
+  read    read-only: prints the raw stored schedule property (siid 8 piid 2).
   write   reads the full new schedule value from stdin and sets siid 8 piid 2 once.
   delete  reads one task id from stdin and calls the delete action (siid 8 aiid 1). The schedule id piid (7)
           is a GUESS to verify against dreame/types.py before enabling.
@@ -27,10 +28,22 @@ def entry_data():
 
 def make_protocol(data):
     from dreame_vacuum.dreame.protocol import DreameVacuumProtocol
+    # Same arguments the integration's own coordinator uses: LAN host and token, cloud NOT preferred.
     return DreameVacuumProtocol(
+        ip=data.get("host"), token=data.get("token"),
         username=data.get("username"), password=data.get("password"), country=data.get("country"),
-        prefer_cloud=True, account_type=data.get("account_type", "mi"),
+        prefer_cloud=False, account_type=data.get("account_type", "mi"),
         device_id=data.get("did"), auth_key=data.get("auth_key"))
+
+
+def connect_ready(proto):
+    """Log in, then connect, as the integration does: connect() alone returns None before a login,
+    leaves the regional host unset and every request 404s. Raises if the connection is not ready."""
+    cloud = getattr(proto, "cloud", None)
+    if cloud is not None and not getattr(cloud, "logged_in", False):
+        cloud.login()
+    if not proto.connect():
+        raise SystemExit("connect failed: robot or cloud not reachable, nothing sent")
 
 
 def main(argv):
@@ -42,21 +55,26 @@ def main(argv):
         print("protocol class ok, has set_property:", hasattr(proto, "set_property"),
               "has connect:", hasattr(proto, "connect"))
         return 0
+    if mode == "read":  # read-only: prints the raw stored schedule value (no credentials)
+        proto = make_protocol(data)
+        connect_ready(proto)
+        did = str(proto.cloud.device_id) if getattr(proto, "dreame_cloud", False) else "8.2"
+        res = proto.get_properties([{"did": did, "siid": 8, "piid": 2}])
+        print(json.dumps(res))
+        return 0
     if mode == "write":
         value = sys.stdin.read().strip()
         if not value:
             raise SystemExit("empty value refused")
         proto = make_protocol(data)
-        if hasattr(proto, "connect"):
-            proto.connect()
+        connect_ready(proto)
         result = proto.set_property(8, 2, value)
         print("set_property returned:", bool(result))
-        return 0
+        return 0 if result else 1
     if mode == "delete":
         task_id = int(sys.stdin.read().strip())
         proto = make_protocol(data)
-        if hasattr(proto, "connect"):
-            proto.connect()
+        connect_ready(proto)
         # the integration deletes with action siid 8 aiid 1 and parameter piid (schedule id property)
         result = proto.action(8, 1, [{"piid": 7, "value": task_id}]) if hasattr(proto, "action") else None
         print("delete returned:", result)
