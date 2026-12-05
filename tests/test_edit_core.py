@@ -413,3 +413,11 @@ def test_large_map_button_is_a_corner_overlay():
     assert ".mapzoom{position:absolute;top:8px;right:8px" in html
     fn = html.split("function renderMap(")[1].split("\nfunction ")[0]
     assert "'mapbox'" in fn and "aria-label" in fn
+
+
+def test_setup_panel_stays_right_of_a_large_map():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    assert ".mapcols{display:flex;gap:20px;align-items:flex-start;flex-wrap:nowrap}" in html
+    assert ".mapleft{flex:1 1 0;min-width:0" in html
+    assert "@media (max-width:760px){.mapcols{flex-wrap:wrap}" in html

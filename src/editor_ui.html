@@ -46,8 +46,9 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .mapwrap .room:hover{border-color:var(--mute)}
 .mapwrap .room[aria-pressed=true]{border-color:var(--signal);background:rgba(242,194,48,.22)}
 .mapnote{color:var(--mute);margin:8px 0}
-.mapcols{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap}
-.mapleft{min-width:0;max-width:100%}
+.mapcols{display:flex;gap:20px;align-items:flex-start;flex-wrap:nowrap}
+.mapleft{flex:1 1 0;min-width:0;max-width:100%}
+@media (max-width:760px){.mapcols{flex-wrap:wrap}.mapleft{flex-basis:100%}}
 .mapleft .mapnote{width:0;min-width:100%}
 .room:disabled{cursor:not-allowed}
 .setup{flex:0 0 300px;border:1px solid var(--rule);padding:14px}
