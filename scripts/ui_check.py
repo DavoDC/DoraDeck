@@ -28,7 +28,7 @@ def edit_flow(page, out):
             fails.append("flow: " + what)
 
     page.set_viewport_size({"width": WIDTHS["desktop"], "height": 900})
-    page.get_by_role("button", name="+ Add task").first.click()
+    page.get_by_role("button", name="+ Add Mon").first.click()
     page.fill("#f-time", "13:00")
     page.get_by_role("button", name="Living Room").click()
     page.screenshot(path=str(out / "edit-drawer.png"))
