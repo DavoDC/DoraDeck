@@ -329,3 +329,14 @@ def test_ui_freezes_edits_on_saved_state_fits_map_and_hides_it_until_loaded():
     assert "max-height:calc(100vh" in html and ".mapwrap.ready img{opacity:1}" in html
     assert "classList.add('ready')" in html and "stale_at" in html
     assert "Vac & Mop" in html and "Vacuum and mop" not in html
+
+
+def test_room_picker_falls_back_to_map_names_or_explains_when_robot_has_no_rooms():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    assert "function pickerRooms(" in html
+    fn = html.split("function pickerRooms(")[1].split("\nfunction ")[0]
+    assert "S.mapNames" in fn and "S.data.rooms" in fn
+    drawer = html.split("function renderDrawer(")[1].split("\nfunction ")[0]
+    assert "pickerRooms()" in drawer and "S.data.rooms" not in drawer
+    assert "No rooms known yet" in drawer

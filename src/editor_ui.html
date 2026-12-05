@@ -210,6 +210,11 @@ function roomName(id) {
   for (var i = 0; i < rs.length; i++) if (rs[i].id === id) return rs[i].name;
   return (S.mapNames && S.mapNames[id]) || 'Room ' + id;  // the map knows names even while the robot is offline
 }
+function pickerRooms() {
+  var rs = (S.data && S.data.rooms) || [];
+  if (rs.length) return rs;
+  return Object.keys(S.mapNames || {}).map(function (k) { return {id: Number(k), name: S.mapNames[k]}; });  // offline: the map still knows the rooms
+}
 function color(id) { return PALETTE[id % PALETTE.length]; }
 function note(text) {
   S.note = text;
@@ -460,7 +465,9 @@ function renderDrawer() {
         h('button', {class: 'mini', type: 'button', text: 'Remove', 'aria-label': 'Remove ' + roomName(id), click: function () { e.rooms.splice(i, 1); drawOrder(); }})));
     });
   }
-  ((S.data && S.data.rooms) || []).forEach(function (r) {
+  var pr = pickerRooms();
+  if (!pr.length) pick.appendChild(h('p', {class: 'mapnote', text: 'No rooms known yet. Open the Map tab once, or wait until the robot is online.'}));
+  pr.forEach(function (r) {
     pick.appendChild(h('button', {class: 'tgl', type: 'button', text: r.name, 'data-id': r.id, 'aria-pressed': 'false', click: function () {
       var i = e.rooms.indexOf(r.id);
       if (i >= 0) e.rooms.splice(i, 1); else e.rooms.push(r.id);
