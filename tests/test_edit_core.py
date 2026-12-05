@@ -386,3 +386,14 @@ def test_settings_pane_lists_per_room_suction_and_cycles_read_only():
     assert "SUCTION[" in fn and "roomName(" in fn and "t.rooms" in fn
     assert "/api/apply" not in fn and "fetch(" not in fn and "POST" not in fn
     assert "renderSettings()" in html.split("function refresh(")[1].split("\nfunction ")[0] or html.count("renderSettings()") >= 2
+
+
+def test_map_panel_does_not_shift_and_selection_is_disabled_offline():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    assert ".mapleft .mapnote{width:0;min-width:100%}" in html  # a long note must not widen the column
+    assert ".setup{flex:0 0 300px" in html
+    fn = html.split("function renderMap(")[1].split("\nfunction ")[0]
+    assert "disabled: offline" in fn and "mapleft" in fn
+    panel = html.split("function renderSetup(")[1].split("\nfunction ")[0]
+    assert "disabled: offline" in panel or "disabled: S.data" in panel

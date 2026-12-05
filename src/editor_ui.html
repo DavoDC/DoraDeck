@@ -45,7 +45,10 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .mapwrap .room[aria-pressed=true]{border-color:var(--signal);background:rgba(242,194,48,.22)}
 .mapnote{color:var(--mute);margin:8px 0}
 .mapcols{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap}
-.setup{flex:1 1 260px;max-width:340px;border:1px solid var(--rule);padding:14px}
+.mapleft{min-width:0;max-width:100%}
+.mapleft .mapnote{width:0;min-width:100%}
+.room:disabled{cursor:not-allowed}
+.setup{flex:0 0 300px;border:1px solid var(--rule);padding:14px}
 .setup h3{margin:0 0 10px;font-size:15px}
 .setup .modes{display:flex;gap:8px;margin-bottom:12px}
 .setup .modes button{flex:1}
@@ -673,6 +676,7 @@ function renderMap(m) {
     box.appendChild(h('p', {class: 'mapnote', role: 'status', text: (m && m.message) || 'The robot map is not available right now.'}));
     return;
   }
+  var offline = !!(S.data && S.data.offline);  // a saved map is for looking at, so nothing on it can be picked
   var wrap = h('div', {class: 'mapwrap'}, h('img', {src: '/api/map.png?t=' + Date.now(), alt: 'Robot map', width: String(m.w), height: String(m.h)}));
   var note = h('p', {class: 'mapnote', role: 'status'});
   var img = wrap.firstChild, drawn = false;
@@ -680,13 +684,13 @@ function renderMap(m) {
   function say() {
     if (!drawn) { note.textContent = 'Drawing the map. The robot can take a few seconds.'; return; }
     var old = m.stale_at ? 'Last saved map from ' + String(m.stale_at).replace('T', ' ') + ' (robot offline). ' : '';
-    note.textContent = old + (S.mapSel.length ? 'Selected: ' + S.mapSel.map(roomName).join(', ') + '. Starting a clean from here comes later.' : 'Click rooms on the map to select them.');
+    note.textContent = old + (S.mapSel.length ? 'Selected: ' + S.mapSel.map(roomName).join(', ') + '. Starting a clean from here comes later.' : '' + (offline ? 'Robot offline: the map is view only.' : 'Click rooms on the map to select them.'));
     renderSetup();
   }
   S.mapNames = {};
   m.rooms.forEach(function (r) { S.mapNames[r.id] = r.name; });
   m.rooms.forEach(function (r) {
-    var b = h('button', {class: 'room', type: 'button', title: r.name, 'aria-pressed': String(S.mapSel.indexOf(r.id) >= 0),
+    var b = h('button', {class: 'room', type: 'button', title: r.name, 'aria-pressed': String(S.mapSel.indexOf(r.id) >= 0), disabled: offline,
       style: 'left:' + (r.x / m.w * 100) + '%;top:' + (r.y / m.h * 100) + '%;width:' + (r.w / m.w * 100) + '%;height:' + (r.h / m.h * 100) + '%',
       click: function () {
         var i = S.mapSel.indexOf(r.id);
@@ -700,7 +704,7 @@ function renderMap(m) {
   var zoom = h('button', {class: 'mapzoom', type: 'button', id: 'mapzoom', text: 'Large map', 'aria-pressed': 'false', click: function () {
     var big = wrap.classList.toggle('big');
     zoom.textContent = big ? 'Fit to window' : 'Large map'; zoom.setAttribute('aria-pressed', String(big)); }});
-  var left = h('div', {}, zoom, h('div', {class: 'mapscroll'}, wrap), note);
+  var left = h('div', {class: 'mapleft'}, zoom, h('div', {class: 'mapscroll'}, wrap), note);
   box.appendChild(h('div', {class: 'mapcols'}, left, h('aside', {id: 'setup', class: 'setup', 'aria-label': 'Cleaning setup'})));
   say();
 }
@@ -714,10 +718,11 @@ function renderSetup() {
     h('button', {type: 'button', 'aria-pressed': 'true', text: 'Vac'}),
     h('button', {type: 'button', disabled: 'disabled', title: 'Dora vacuums only', text: 'Mop'}),
     h('button', {type: 'button', disabled: 'disabled', title: 'Dora vacuums only', text: 'Vac & Mop'})));
-  var sel = h('select', {id: 'setup-suction', change: function () { S.setup.suction = Number(sel.value); }});
+  var offline = !!(S.data && S.data.offline);
+  var sel = h('select', {id: 'setup-suction', disabled: offline, change: function () { S.setup.suction = Number(sel.value); }});
   SUCTION.forEach(function (n, i) { sel.appendChild(h('option', {value: String(i), text: n})); });
   sel.value = String(S.setup.suction);
-  var cyc = h('select', {id: 'setup-cycles', change: function () { S.setup.cycles = Number(cyc.value); }});
+  var cyc = h('select', {id: 'setup-cycles', disabled: offline, change: function () { S.setup.cycles = Number(cyc.value); }});
   [1, 2, 3].forEach(function (n) { cyc.appendChild(h('option', {value: String(n), text: n + (n === 1 ? ' time' : ' times')})); });
   cyc.value = String(S.setup.cycles);
   box.appendChild(h('p', {text: S.mapSel.length ? 'Rooms: ' + S.mapSel.map(roomName).join(', ') : 'No rooms selected yet.'}));
