@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="csrf" content="{{CSRF}}">
-<title>DoraDeck editor</title>
+<title>DoraDeck</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <style nonce="{{NONCE}}">
 :root{color-scheme:dark;--paper:#12171B;--card:#1B2126;--raise:#232B31;--ink:#E7EBED;--mute:#93A0AA;--rule:#34404A;--signal:#F2C230;
@@ -91,7 +91,7 @@ footer{padding:10px 20px;color:var(--mute);font-size:13px}
 </style>
 </head>
 <body>
-<header id="top"><img src="/icon.png" alt=""><h1>DoraDeck editor</h1></header>
+<header id="top"><img src="/icon.png" alt=""><h1>DoraDeck</h1></header>
 <div id="banners"></div>
 <main id="week" class="week" aria-label="Weekly schedule, Monday first"><div class="loading" role="status">Reading the robot schedule...</div></main>
 <footer id="foot"></footer>
@@ -198,7 +198,7 @@ function views() {
 function renderTop() {
   var top = clear($('top'));
   top.appendChild(h('img', {src: '/icon.png', alt: ''}));
-  top.appendChild(h('h1', {text: 'DoraDeck editor'}));
+  top.appendChild(h('h1', {text: 'DoraDeck'}));
   var chips = h('div', {class: 'chips'});
   var d = S.data;
   if (d && d.ok) {

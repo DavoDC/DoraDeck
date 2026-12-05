@@ -124,10 +124,9 @@ def apply_changes(new_tasks, delete_ids, existing_raw, transport, snapshot_dir=S
 class ContainerTransport:
     """Runs scripts/ha_container_write.py inside the HA container (it holds the Dreame login).
 
-    ENABLED stays False until the probe mode has shown the integration's protocol class works
-    and the owner has agreed; flipping it is a reviewed code change, not a runtime switch.
+    Flipping ENABLED is a reviewed code change, not a runtime switch. The probe passed on 2026-12-05.
     """
-    ENABLED = False
+    ENABLED = True  # flipped 2026-12-05 on David's explicit OK after the read-only probe passed
     CONTAINER = "homeassistant"
     SCRIPT = ds.REPO_ROOT / "scripts" / "ha_container_write.py"
 
@@ -156,7 +155,7 @@ class ContainerTransport:
 def _raw(t):
     mask = t["repeats"]
     opts = ",".join(t["options"]) if t["options"] else "0"
-    return f'{t["id"]}-{1 if t["enabled"] else 2}-{t["time"]}-{mask}-{0 if t["once"] else 1}-{t["map_id"]}-{t["suction"]}-{t["water"]}-{opts}'
+    return f'{t["id"]}-{1 if t["enabled"] else 0}-{t["time"]}-{mask}-{0 if t["once"] else 1}-{t["map_id"]}-{t["suction"]}-{t["water"]}-{opts}'
 
 
 def main(argv):

@@ -10,7 +10,7 @@ Routes (loopback only, Host header checked):
   POST /api/apply     write the draft. Needs the CSRF header, "confirm": true, a live robot, a non-fixture
                       source and an enabled transport. The server rebuilds every string itself.
 A draft is {"adds": [{days,time,rooms}], "edits": [{id,days,time,rooms}], "deletes": [ids]}; rooms are ids in
-cleaning order. Writes are DISABLED in this build (dreame_write.ContainerTransport.ENABLED is False).
+cleaning order. Writes are ENABLED for the supervised test (dreame_write.ContainerTransport.ENABLED).
 
 Usage: python src/doradeck_edit.py [--fixture FILE] [--port 8478] [--no-browser]
 """

@@ -10,9 +10,9 @@ It decodes the raw schedule string the robot stores, prints every task as a read
 
 - Command line: parse a raw schedule string, read the vacuum entity from Home Assistant, and check the schedule against a plan.
 - Viewer (port 8477): a read-only week grid. It has no write handler at all.
-- Editor (port 8478): add, edit and delete tasks in a draft, review exactly what would change, then send. Sending is switched off in this build, so the editor currently only drafts and reviews.
+- Editor (port 8478): add, edit and delete tasks in a draft, review exactly what would change, then send. Sending is switched on only for the supervised test on a real robot, and refuses fixture data.
 - A tray icon (needs `pystray` and Pillow) shows the robot state as a dot on the app icon. Open and Quit are in its menu, and two quick left clicks open the page.
-- Nothing writes to the robot until a supervised test on a real robot passes.
+- The first write to a real robot is a supervised test; read the result back before relying on it.
 
 ## Setup
 
@@ -59,7 +59,7 @@ Start with [docs/README.md](docs/README.md). It covers the schedule string forma
 
 ## Safety
 
-Sending is disabled in code, and the editor refuses it for offline fixture data. When it is enabled, a send needs a per-launch CSRF token, a reviewed single-use plan that the server rebuilt itself, and a read-back from the robot afterwards. The token is never printed and is kept in a gitignored file.
+Sending is gated in code, and the editor refuses it for offline fixture data. A send needs a per-launch CSRF token, a reviewed single-use plan that the server rebuilt itself, and a read-back from the robot afterwards. The token is never printed and is kept in a gitignored file.
 
 ## License
 

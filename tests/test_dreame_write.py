@@ -83,9 +83,16 @@ def test_one_task_only_per_call(tmp_path):
         w.apply_task(NEW + ";" + NEW, EXISTING, t, approval_file=f, snapshot_dir=tmp_path)
 
 
-def test_default_transport_is_disabled_until_probed():
+def test_a_disabled_transport_refuses_before_running_docker(monkeypatch):
+    monkeypatch.setattr(w.ContainerTransport, "ENABLED", False)
     with pytest.raises(w.WriteRefused, match="transport"):
         w.ContainerTransport().send("x")
+
+
+def test_an_off_task_is_rewritten_as_state_zero_not_two():
+    t = w.ds.parse_schedule("11-0-14:00-0100000-1-0-0-0-0")
+    assert t[0]["enabled"] is False
+    assert w._raw(t[0]).startswith("11-0-14:00")
 
 
 def test_raw_rebuilds_live_strings_from_the_ha_attribute():
