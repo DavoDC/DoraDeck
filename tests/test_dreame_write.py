@@ -118,7 +118,7 @@ class FakeTransport2(FakeTransport):
 def test_apply_changes_adds_then_deletes_snapshots_and_verifies(tmp_path):
     expected_after = NEW + ";" + "12-1-14:00-1000000-1-1-0-0-1124143370"
     t = FakeTransport2(expected_after)
-    r = w.apply_changes([NEW], [5], EXISTING, t, snapshot_dir=tmp_path)
+    r = w.apply_changes([NEW], [5], EXISTING, t, snapshot_dir=tmp_path, delete_mode="action")
     assert t.sent == [w.merge(EXISTING, NEW)] and t.deleted == [5]
     assert r["verified"] is True
     assert len(list(tmp_path.glob("snapshot-*.txt"))) == 1
@@ -148,5 +148,40 @@ def test_apply_changes_stops_if_a_send_fails_and_says_where(tmp_path):
             raise RuntimeError("cloud said no")
     t = Boom("")
     with pytest.raises(w.WriteRefused, match="after the snapshot"):
-        w.apply_changes([NEW], [5], EXISTING, t, snapshot_dir=tmp_path)
+        w.apply_changes([NEW], [5], EXISTING, t, snapshot_dir=tmp_path, delete_mode="action")
     assert t.deleted == []
+
+
+# --- edit in place and delete by omission: one whole-list write, no delete action needed ---
+
+REPLACED = "12-1-13:00-1000000-1-1-0-0-1124143369"
+
+
+def test_replace_in_place_keeps_id_and_sends_one_write(tmp_path):
+    after = "5-1-13:00-1111111-1-1-0-0-1124208898,1124208907;" + REPLACED
+    t = FakeTransport2(after)
+    r = w.apply_changes([], [], EXISTING, t, snapshot_dir=tmp_path, replace_tasks=[REPLACED])
+    assert t.sent == [after] and t.deleted == []
+    assert r["verified"] is True
+
+
+def test_replace_refuses_an_id_not_on_the_robot(tmp_path):
+    t = FakeTransport2("")
+    with pytest.raises(w.WriteRefused, match="99"):
+        w.apply_changes([], [], EXISTING, t, snapshot_dir=tmp_path,
+                        replace_tasks=["99-1-13:00-1000000-1-1-0-0-1124143369"])
+    assert t.sent == []
+
+
+def test_delete_by_omission_is_one_write_without_the_delete_action(tmp_path):
+    t = FakeTransport2("12-1-14:00-1000000-1-1-0-0-1124143370")
+    r = w.apply_changes([], [5], EXISTING, t, snapshot_dir=tmp_path)
+    assert t.sent == ["12-1-14:00-1000000-1-1-0-0-1124143370"] and t.deleted == []
+    assert r["verified"] is True
+
+
+def test_omitting_every_task_is_refused(tmp_path):
+    t = FakeTransport2("")
+    with pytest.raises(w.WriteRefused, match="every task"):
+        w.apply_changes([], [5, 12], EXISTING, t, snapshot_dir=tmp_path)
+    assert t.sent == []

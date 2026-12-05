@@ -33,6 +33,29 @@ def test_preview_builds_strings_and_names():
     assert r["deletes"][0]["id"] == 11 and r["deletes"][0]["global"] is True
 
 
+def test_preview_edit_keeps_id_suction_and_state():
+    r = ec.preview(ATTRS, [], [], edits=[{"id": 5, "days": ["Mon", "Thu"], "time": "13:30", "rooms": [2, 9]}])
+    assert r["ok"] is True and r["new_tasks"] == []
+    e = r["edits"][0]
+    assert e["id"] == 5 and e["string"].startswith("5-1-13:30-0100100-1-1-0-0-")
+    assert e["room_names"] == ["Kitchen", "Living Room"]
+
+
+def test_preview_edit_rejects_unknown_id_and_bad_rooms():
+    assert ec.preview(ATTRS, [], [], edits=[{"id": 99, "days": ["Mon"], "time": "13:00", "rooms": [2]}])["ok"] is False
+    assert ec.preview(ATTRS, [], [], edits=[{"id": 5, "days": ["Mon"], "time": "13:00", "rooms": [99]}])["ok"] is False
+
+
+def test_preview_cannot_edit_and_delete_the_same_task():
+    r = ec.preview(ATTRS, [], [5], edits=[{"id": 5, "days": ["Mon"], "time": "13:00", "rooms": [2]}])
+    assert r["ok"] is False
+
+
+def test_preview_edit_counts_toward_day_coverage():
+    r = ec.preview(ATTRS, [], [], edits=[{"id": 5, "days": ["Mon"], "time": "13:00", "rooms": [2]}])
+    assert "Tue would have no tasks" in r["warnings"] or any("Tue" in w for w in r["warnings"])
+
+
 def test_preview_rejects_unknown_room_and_unknown_delete():
     assert ec.preview(ATTRS, [{"days": ["Mon"], "time": "13:00", "rooms": [99]}], [])["ok"] is False
     assert ec.preview(ATTRS, [], [777])["ok"] is False

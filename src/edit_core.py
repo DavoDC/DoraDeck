@@ -31,25 +31,41 @@ def _map_id(attrs):
     return attrs.get("selected_map_id", 1)
 
 
-def preview(attrs, adds, deletes):
+def _build(attrs, names, tid, a, label, keep=None):
+    """One task string from a draft entry; `keep` is the existing task whose suction, water and state stay."""
+    rooms = a.get("rooms") or []
+    try:
+        if len(set(rooms)) != len(rooms):
+            raise ValueError("a room is ticked twice")
+        unknown = [r for r in rooms if r not in names]
+        if unknown:
+            raise ValueError(f"unknown room id {unknown[0]}")
+        extra = {} if keep is None else {"suction": keep["suction"], "water": keep["water"],
+                                         "enabled": keep["enabled"]}
+        s = ds.build_task(tid, a.get("time", ""), a.get("days") or [], rooms, _map_id(attrs), **extra)
+    except (ValueError, TypeError) as e:
+        return None, f"{label} {tid}: {e}"
+    return {"id": tid, "string": s, "days": list(a["days"]), "time": a["time"],
+            "room_names": [names[r] for r in rooms]}, None
+
+
+def preview(attrs, adds, deletes, edits=()):
     names = {r["id"]: r["name"] for r in rooms_list(attrs)}
     existing = {t["id"]: t for t in _tasks(attrs)}
-    errors, warnings, new_tasks, dels = [], [], [], []
+    errors, warnings, new_tasks, dels, edited = [], [], [], [], []
     ids = next_ids(attrs, len(adds))
     for tid, a in zip(ids, adds):
-        rooms = a.get("rooms") or []
-        try:
-            if len(set(rooms)) != len(rooms):
-                raise ValueError("a room is ticked twice")
-            unknown = [r for r in rooms if r not in names]
-            if unknown:
-                raise ValueError(f"unknown room id {unknown[0]}")
-            s = ds.build_task(tid, a.get("time", ""), a.get("days") or [], rooms, _map_id(attrs))
-        except (ValueError, TypeError) as e:
-            errors.append(f"new task {tid}: {e}")
-            continue
-        new_tasks.append({"id": tid, "string": s, "days": list(a["days"]), "time": a["time"],
-                          "room_names": [names[r] for r in rooms]})
+        built, err = _build(attrs, names, tid, a, "new task")
+        (errors.append(err) if err else new_tasks.append(built))
+    for a in edits:
+        tid = a.get("id")
+        if tid not in existing:
+            errors.append(f"task {tid} is not on the robot")
+        elif tid in set(deletes):
+            errors.append(f"task {tid} is both edited and deleted")
+        else:
+            built, err = _build(attrs, names, tid, a, "edited task", keep=existing[tid])
+            (errors.append(err) if err else edited.append(built))
     for d in deletes:
         t = existing.get(d)
         if t is None:
@@ -58,17 +74,20 @@ def preview(attrs, adds, deletes):
         dels.append({"id": d, "time": t["time"], "days": ds.repeats_to_days(t["repeats"]),
                      "global": t["options"] is None})
     if errors:
-        return {"ok": False, "errors": errors, "warnings": warnings, "new_tasks": [], "deletes": []}
+        return {"ok": False, "errors": errors, "warnings": warnings, "new_tasks": [], "edits": [],
+                "deletes": []}
     covered = set()
+    gone = set(deletes) | {e["id"] for e in edited}
     for tid, t in existing.items():
-        if tid not in set(deletes):
+        if tid not in gone:
             covered.update(ds.repeats_to_days(t["repeats"]))
-    for t in new_tasks:
+    for t in new_tasks + edited:
         covered.update(t["days"])
     for day in DISPLAY_DAYS:
         if day not in covered:
             warnings.append(f"{day} would have no tasks")
-    return {"ok": True, "errors": [], "warnings": warnings, "new_tasks": new_tasks, "deletes": dels}
+    return {"ok": True, "errors": [], "warnings": warnings, "new_tasks": new_tasks, "edits": edited,
+            "deletes": dels}
 
 
 def plan_edit(attrs):

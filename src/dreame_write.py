@@ -68,34 +68,55 @@ def _norm(raw):
     return {t["id"]: _raw(t) for t in ds.parse_schedule(raw)}
 
 
-def apply_changes(new_tasks, delete_ids, existing_raw, transport, snapshot_dir=SNAPSHOT_DIR):
-    """Add tasks and delete tasks in one reviewed batch (the UI click is the approval).
+def apply_changes(new_tasks, delete_ids, existing_raw, transport, snapshot_dir=SNAPSHOT_DIR,
+                  replace_tasks=(), delete_mode="omit"):
+    """Add, edit in place (same id) and delete tasks in one reviewed batch (the UI click is the approval).
 
-    Order: validate everything, snapshot, send adds, then delete, then read back and compare.
+    The robot schedule is one whole-list value, so an edit is a replaced entry and, in "omit" mode, a
+    delete is a missing entry: one write, no delete action. "action" mode calls transport.delete per id
+    instead (its parameter id is unverified). Validate, snapshot, send, read back and compare.
     Stops at the first failure and says it happened after the snapshot (the undo record).
     """
-    if not new_tasks and not delete_ids:
+    if not new_tasks and not delete_ids and not replace_tasks:
         raise WriteRefused("nothing to change")
+    if delete_mode not in ("omit", "action"):
+        raise WriteRefused(f"unknown delete mode {delete_mode!r}")
     current = _norm(existing_raw)
     for d in delete_ids:
         if d not in current:
             raise WriteRefused(f"task {d} is not on the robot")
-    value = existing_raw
+    final = dict(current)
+    for task in replace_tasks:
+        t = _check_task(task)
+        if t["id"] not in current:
+            raise WriteRefused(f"task {t['id']} is not on the robot, so it cannot be replaced")
+        final[t["id"]] = _raw(t)
     for task in new_tasks:
-        value = merge(value, task)
+        t = _check_task(task)
+        if t["id"] in final:
+            raise WriteRefused(f"id {t['id']} is already on the robot")
+        final[t["id"]] = _raw(t)
+    if delete_mode == "omit":
+        for d in delete_ids:
+            final.pop(d, None)
+        if not final:
+            raise WriteRefused("this would omit every task; delete the last task in the app instead")
+    value = ";".join(final.values())
     snap = Path(snapshot_dir)
     snap.mkdir(parents=True, exist_ok=True)
     (snap / f"snapshot-{time.strftime('%Y%m%d-%H%M%S')}.txt").write_text(existing_raw + "\n", encoding="utf-8")
     try:
-        if new_tasks:
+        if new_tasks or replace_tasks or delete_mode == "omit":
             transport.send(value)
-        for d in delete_ids:
-            transport.delete(d)
+        if delete_mode == "action":
+            for d in delete_ids:
+                transport.delete(d)
     except Exception as e:  # report where it stopped; the snapshot is the way back
         raise WriteRefused(f"stopped after the snapshot: {type(e).__name__}: {e}") from e
-    expected = _norm(value)
-    for d in delete_ids:
-        expected.pop(d, None)
+    expected = dict(final)
+    if delete_mode == "action":
+        for d in delete_ids:
+            expected.pop(d, None)
     after = transport.read()
     return {"verified": _norm(after) == expected, "read_back": after, "expected": sorted(expected)}
 
