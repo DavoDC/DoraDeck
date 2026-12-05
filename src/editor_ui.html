@@ -307,7 +307,8 @@ function renderTop() {
   var d = S.data;
   if (d && d.ok) {
     chips.appendChild(h('span', {class: 'pill' + (d.offline ? ' down' : '')}, h('span', {class: 'live ' + (d.offline ? 'off' : 'on'), title: d.offline ? 'Home Assistant cannot reach the robot, so its schedule is unknown (not empty). Check the robot has Wi-Fi.' : 'Robot online'}), 'Robot ', h('b', {text: d.offline ? 'offline' : String((d.robot || {}).state)})));
-    if (d.robot && d.robot.battery != null) chips.appendChild(h('span', {class: 'pill'}, 'Battery ', h('b', {text: d.robot.battery + '%'})));
+    if (d.robot && d.robot.name) chips.appendChild(h('span', {class: 'pill'}, h('b', {text: d.robot.name})));
+    if (d.robot && d.robot.battery != null) chips.appendChild(h('span', {class: 'pill', title: d.stale ? 'Battery as of the last saved state' : ''}, d.stale ? 'Battery (last known) ' : 'Battery ', h('b', {text: d.robot.battery + '%'})));
     var cap = d.max_tasks || 10, n = taskCount();
     chips.appendChild(h('span', {class: 'pill' + (n > cap ? ' full' : n >= cap - 1 ? ' warn' : ''), title: 'The robot holds at most ' + cap + ' tasks'},
       'Tasks ', h('b', {text: n + ' of ' + cap})));

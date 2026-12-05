@@ -397,3 +397,11 @@ def test_map_panel_does_not_shift_and_selection_is_disabled_offline():
     assert "disabled: offline" in fn and "mapleft" in fn
     panel = html.split("function renderSetup(")[1].split("\nfunction ")[0]
     assert "disabled: offline" in panel or "disabled: S.data" in panel
+
+
+def test_header_shows_robot_name_and_last_known_battery():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    fn = html.split("function renderTop(")[1].split("\nfunction ")[0]
+    assert "d.robot.name" in fn
+    assert "last known" in fn

@@ -133,6 +133,7 @@ def build_payload(state, entity, source):
         "schedule_attribute": sched_key,
         "robot": {
             "state": state.get("state"),
+            "name": attrs.get("friendly_name") or "Dora",
             "battery": attrs.get("battery", attrs.get("battery_level")),
             "selected_map": attrs.get("selected_map"),
         },

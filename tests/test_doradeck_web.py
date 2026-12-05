@@ -191,3 +191,9 @@ def test_today_column_is_marked(monkeypatch):
     page = web.render_page(web.build_payload(state, "vacuum.dora_l40", "fixture"))
     assert page.count('class="day today"') == 1
     assert page.index('class="day today"') < page.index("<h3>Wed") < page.index('class="day today"') + 60
+
+
+def test_schedule_payload_has_robot_name():
+    from doradeck_web import build_payload
+    import inspect
+    assert '"name"' in inspect.getsource(build_payload)
