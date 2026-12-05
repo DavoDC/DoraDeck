@@ -1,4 +1,6 @@
 """The gated writer: refuses unless David approved the exact string. Transport is always faked here."""
+from pathlib import Path
+
 import pytest
 
 import dreame_write as w
