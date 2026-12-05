@@ -405,3 +405,11 @@ def test_header_shows_robot_name_and_last_known_battery():
     fn = html.split("function renderTop(")[1].split("\nfunction ")[0]
     assert "d.robot.name" in fn
     assert "last known" in fn
+
+
+def test_large_map_button_is_a_corner_overlay():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    assert ".mapzoom{position:absolute;top:8px;right:8px" in html
+    fn = html.split("function renderMap(")[1].split("\nfunction ")[0]
+    assert "'mapbox'" in fn and "aria-label" in fn
