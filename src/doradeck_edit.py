@@ -40,6 +40,7 @@ import tray  # noqa: E402
 DEFAULT_PORT = 8478
 UI_FILE = Path(__file__).resolve().parent / "editor_ui.html"
 LOG_DIR = Path(__file__).resolve().parent.parent / "data" / "logs"
+CACHE_DIR = Path(__file__).resolve().parent.parent / "data" / "cache"
 MAX_BODY = 64 * 1024
 SCHEMA = 1
 POLL_SECONDS = 30
@@ -92,6 +93,66 @@ def cached(source, ttl=30):
     return get
 
 
+def _cache_put(folder, name, data):
+    try:
+        folder = Path(folder)
+        folder.mkdir(parents=True, exist_ok=True)
+        tmp = folder / (name + ".tmp")
+        tmp.write_bytes(data)
+        tmp.replace(folder / name)  # whole file or nothing, so a crash never leaves half a cache
+    except OSError as e:
+        sys.stderr.write(f"{datetime.now():%H:%M:%S} cache write failed: {type(e).__name__}: {e}\n")
+
+
+def _cache_get(folder, name):
+    try:
+        return (Path(folder) / name).read_bytes()
+    except OSError:
+        return None
+
+
+def save_state(folder, state):
+    if folder:
+        _cache_put(folder, "state.json", json.dumps({"saved_at": datetime.now().isoformat(timespec="seconds"),
+                                                     "state": state}).encode("utf-8"))
+
+
+def saved_state(folder):
+    """(raw state, saved_at) from the last good read, or None."""
+    raw = _cache_get(folder, "state.json") if folder else None
+    try:
+        d = json.loads(raw) if raw else None
+    except ValueError:
+        return None
+    return (d["state"], d["saved_at"]) if isinstance(d, dict) and "state" in d and "saved_at" in d else None
+
+
+def remembered(source, folder):
+    """Wrap a map source: keep the last map that had room boxes, and fall back to it (dated) when the robot gives none."""
+    def get():
+        got = None
+        try:
+            got = source()
+        except Exception as e:
+            sys.stderr.write(f"{datetime.now():%H:%M:%S} live map failed: {type(e).__name__}: {e}\n")
+        if got is not None and ec.map_layout(got[0])["rooms"]:
+            _cache_put(folder, "map.json", json.dumps({"saved_at": datetime.now().isoformat(timespec="seconds"),
+                                                       "attrs": got[0]}).encode("utf-8"))
+            _cache_put(folder, "map.png", got[1])
+            return got[0], got[1]
+        meta, png = _cache_get(folder, "map.json"), _cache_get(folder, "map.png")
+        if meta and png:
+            try:
+                d = json.loads(meta)
+                return d["attrs"], png, d["saved_at"]
+            except (ValueError, KeyError):
+                pass
+        if got is None:
+            raise OSError("no live map and none saved")
+        return got
+    return get
+
+
 def png_size(png):
     if png[:8] != b"\x89PNG\r\n\x1a\n" or len(png) < 24:
         return 0, 0
@@ -109,6 +170,7 @@ class EditHandler(BaseHTTPRequestHandler):
     transport = None
     snapshot_dir = None
     loader = None
+    cache_dir = None
     csrf = ""
     log_dir = None
     build = None
@@ -150,6 +212,13 @@ class EditHandler(BaseHTTPRequestHandler):
             return self.loader()
         return web.load_raw_state(self.settings, self.fixture)
 
+    def _stale_payload(self, state, saved_at):
+        """The last good read, shown dated and read-only while the robot cannot be read."""
+        p = self._payload(state)
+        p.update(offline=True, stale=True, stale_at=saved_at, writes_enabled=False,
+                 write_block=f"Showing the last saved state from {saved_at.replace('T', ' ')}. Sending needs the robot online.")
+        return p
+
     def _payload(self, state):
         p = web.build_payload(state, self.settings["entity"], "fixture" if self.fixture else "home_assistant")
         attrs = state.get("attributes", {}) or {}
@@ -167,7 +236,9 @@ class EditHandler(BaseHTTPRequestHandler):
 
     def _map(self, path):
         try:
-            cam, png = self.map_source()
+            got = self.map_source()
+            cam, png = got[0], got[1]
+            stale_at = got[2] if len(got) > 2 else None
         except Exception as e:  # plain words for the page, the detail goes to the log
             sys.stderr.write(f"{datetime.now():%H:%M:%S} map unavailable: {type(e).__name__}: {e}\n")
             if path == "/api/map.png":
@@ -180,7 +251,10 @@ class EditHandler(BaseHTTPRequestHandler):
             self._send(200, "image/png", png)
             return
         w, h = png_size(png)
-        self._json(200, dict(ec.map_layout(cam), available=True, w=w, h=h))
+        out = dict(ec.map_layout(cam), available=True, w=w, h=h)
+        if stale_at:
+            out["stale_at"] = stale_at  # the robot gave no layout, so this is the last saved map
+        self._json(200, out)
 
     def do_GET(self):
         if not self._host_ok():
@@ -200,17 +274,28 @@ class EditHandler(BaseHTTPRequestHandler):
         elif path in ("/api/map", "/api/map.png"):
             self._map(path)
         elif path in ("/api/state", "/api/plan"):
+            saved = saved_state(self.cache_dir)
             try:
                 state = self._state()
-            except web.SourceError as e:
-                self._json(503, web.error_payload(str(e), self.settings["entity"]))
-                return
             except Exception as e:  # a loader failure must not kill the page
-                self._json(503, web.error_payload(f"cannot read the robot ({type(e).__name__})",
-                                                  self.settings["entity"]))
+                if saved and path == "/api/state":
+                    sys.stderr.write(f"{datetime.now():%H:%M:%S} live read failed, serving the saved state: {type(e).__name__}: {e}\n")
+                    self._json(200, self._stale_payload(*saved))
+                    return
+                if isinstance(e, web.SourceError):
+                    self._json(503, web.error_payload(str(e), self.settings["entity"]))
+                else:
+                    self._json(503, web.error_payload(f"cannot read the robot ({type(e).__name__})", self.settings["entity"]))
                 return
             if path == "/api/state":
-                self._json(200, self._payload(state))
+                p = self._payload(state)
+                if p["offline"] and saved:
+                    self._json(200, self._stale_payload(*saved))
+                    return
+                if not p["offline"] and not self.fixture:
+                    save_state(self.cache_dir, state)
+                p["stale"] = False
+                self._json(200, p)
             else:
                 self._json(200, ec.plan_edit(state.get("attributes", {}) or {}))
         else:
@@ -345,14 +430,16 @@ class QuietServer(ThreadingHTTPServer):
 
 
 def make_server(host, port, settings, fixture, transport=None, snapshot_dir=None, loader=None, log_dir=None,
-                map_source=None):
+                map_source=None, cache_dir=None):
     """Loopback server. Port 0 asks the OS for a free port (tests)."""
     if host != "127.0.0.1":
         raise ValueError("doradeck_edit binds 127.0.0.1 only")
     build = dict(web.BUILD, boot_id=uuid.uuid4().hex[:12], started_at=datetime.now().isoformat(timespec="seconds"))
     handler = type("BoundEditHandler", (EditHandler,), {
         "settings": settings, "fixture": fixture, "snapshot_dir": snapshot_dir,
-        "map_source": staticmethod(map_source or (no_map if fixture else cached(lambda: ha_map(settings)))),
+        "map_source": staticmethod(map_source or (no_map if fixture else cached(
+            remembered(lambda: ha_map(settings), cache_dir) if cache_dir else (lambda: ha_map(settings))))),
+        "cache_dir": cache_dir,
         "loader": staticmethod(loader) if loader else None,  # a bare function would bind as a method
         "transport": transport if transport is not None else dw.ContainerTransport(),
         "csrf": secrets.token_urlsafe(24), "log_dir": log_dir, "build": build, "plans": [],
@@ -392,7 +479,8 @@ def main(argv):
         sys.stdout = sys.stderr = open(log_file, "a", buffering=1, encoding="utf-8")
     settings = ds.load_settings()
     try:
-        srv = make_server("127.0.0.1", args.port, settings, args.fixture)
+        srv = make_server("127.0.0.1", args.port, settings, args.fixture,
+                          cache_dir=None if args.fixture else CACHE_DIR)
     except OSError as e:
         print(f"[fail] cannot bind 127.0.0.1:{args.port} ({type(e).__name__}); is it in use? Pass --port N.")
         return 1

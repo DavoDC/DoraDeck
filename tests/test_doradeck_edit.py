@@ -335,3 +335,69 @@ def test_map_source_is_cached_so_the_slow_render_is_not_repeated(tmp_path):
     finally:
         s.shutdown()
         s.server_close()
+
+
+def start_cached(tmp_path, loader, map_source=None):
+    srv = ed.make_server("127.0.0.1", 0, SETTINGS, None, transport=FakeTransport(True), snapshot_dir=tmp_path,
+                         loader=loader, log_dir=tmp_path, map_source=map_source, cache_dir=tmp_path / "cache")
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def test_offline_robot_serves_the_last_saved_state_read_only_and_dated(tmp_path):
+    live = json.loads(FIXTURE.read_text("utf-8"))
+    box = {"state": live}
+
+    def loader():
+        if box["state"] is None:
+            raise ed.web.SourceError("cannot reach Home Assistant")
+        return box["state"]
+
+    s = start_cached(tmp_path, loader)
+    try:
+        _, _, body = call(s, "GET", "/api/state")
+        first = json.loads(body)
+        assert first["stale"] is False and first["tasks"]
+        box["state"] = dict(live, state="unavailable")  # offline reading, then no reading at all
+        for gone in (box["state"], None):
+            box["state"] = gone
+            status, _, body = call(s, "GET", "/api/state")
+            p = json.loads(body)
+            assert status == 200 and p["stale"] is True and p["stale_at"] and p["offline"] is True
+            assert [t["id"] for t in p["tasks"]] == [t["id"] for t in first["tasks"]]
+            assert p["writes_enabled"] is False and "last saved" in p["write_block"].lower()
+        # a send is judged on the LIVE read, never the saved one
+        csrf = csrf_of(s)
+        status, _, body = call(s, "POST", "/api/apply", {"confirm": True, "plan_id": "x"}, headers={"X-CSRF": csrf})
+        assert status == 503 and s.RequestHandlerClass.transport.sent == []
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_no_saved_state_and_offline_is_still_an_honest_error(tmp_path):
+    def loader():
+        raise ed.web.SourceError("cannot reach Home Assistant")
+
+    s = start_cached(tmp_path, loader)
+    try:
+        status, _, body = call(s, "GET", "/api/state")
+        assert status == 503
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_map_falls_back_to_the_last_saved_map_when_the_robot_gives_no_layout(tmp_path):
+    seq = [(CAMERA, PNG), ({"rooms": {}}, PNG[:-4] + b"zzzz")]
+    s = start_cached(tmp_path, lambda: json.loads(FIXTURE.read_text("utf-8")), map_source=None)
+    s.RequestHandlerClass.map_source = staticmethod(ed.remembered(lambda: seq.pop(0), tmp_path / "cache"))
+    try:
+        _, _, body = call(s, "GET", "/api/map")
+        assert json.loads(body)["rooms"] and "stale_at" not in json.loads(body)
+        _, _, body = call(s, "GET", "/api/map")
+        m = json.loads(body)
+        assert m["rooms"][0]["name"] == "Kitchen" and m["stale_at"]
+    finally:
+        s.shutdown()
+        s.server_close()
