@@ -366,3 +366,12 @@ def test_map_has_a_fit_or_large_toggle_so_baked_in_labels_can_be_read():
     assert ".mapwrap.big img" in html and "overflow:auto" in html
     fn = html.split("function renderMap(")[1].split("\nfunction ")[0]
     assert "mapzoom" in fn and "'big'" in fn
+
+
+def test_map_draws_its_own_room_labels_only_when_the_image_has_none():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    assert ".mapwrap.own .room .tag{" in html
+    fn = html.split("function renderMap(")[1].split("\nfunction ")[0]
+    assert "classList.add('own')" in fn and "m.stale_at" in fn
+    assert "class: 'tag'" in fn

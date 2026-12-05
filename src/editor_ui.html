@@ -31,6 +31,8 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .mapwrap img{display:block;width:auto;height:auto;max-width:100%;max-height:calc(100vh - 230px);opacity:0}
 .mapwrap.ready img{opacity:1}
 .mapscroll{overflow:auto;max-width:100%;max-height:calc(100vh - 190px)}
+.mapwrap.own .room .tag{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(18,24,30,.82);color:#f3f6f8;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;white-space:nowrap;pointer-events:none}
+.mapwrap.own .room[aria-pressed=true] .tag{background:var(--signal);color:var(--on-signal)}
 .mapwrap.big{max-width:none}
 .mapwrap.big img{max-width:none;max-height:none;width:1336px}
 .mapzoom{margin-bottom:8px}
@@ -665,15 +667,17 @@ function renderMap(m) {
   S.mapNames = {};
   m.rooms.forEach(function (r) { S.mapNames[r.id] = r.name; });
   m.rooms.forEach(function (r) {
-    var b = h('button', {class: 'room', type: 'button', title: r.name, 'aria-pressed': String(S.mapSel.indexOf(r.id) >= 0), text: r.name,
+    var b = h('button', {class: 'room', type: 'button', title: r.name, 'aria-pressed': String(S.mapSel.indexOf(r.id) >= 0),
       style: 'left:' + (r.x / m.w * 100) + '%;top:' + (r.y / m.h * 100) + '%;width:' + (r.w / m.w * 100) + '%;height:' + (r.h / m.h * 100) + '%',
       click: function () {
         var i = S.mapSel.indexOf(r.id);
         if (i >= 0) S.mapSel.splice(i, 1); else S.mapSel.push(r.id);
         b.setAttribute('aria-pressed', String(i < 0)); say();
       }});
+    b.appendChild(h('span', {class: 'tag', text: r.name}));  // our own label, shown only when the image carries none
     wrap.appendChild(b);
   });
+  if (!m.stale_at) wrap.classList.add('own');  // a saved map still has the old baked-in labels
   var zoom = h('button', {class: 'mapzoom', type: 'button', id: 'mapzoom', text: 'Large map', 'aria-pressed': 'false', click: function () {
     var big = wrap.classList.toggle('big');
     zoom.textContent = big ? 'Fit to window' : 'Large map'; zoom.setAttribute('aria-pressed', String(big)); }});
