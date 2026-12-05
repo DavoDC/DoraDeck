@@ -119,3 +119,17 @@ def test_a_new_task_can_start_off_and_defaults_on():
     r = ec.preview(ATTRS, [{"days": ["Mon"], "time": "13:00", "rooms": [2], "enabled": False},
                            {"days": ["Tue"], "time": "13:00", "rooms": [2]}], [])
     assert [t["string"].split("-")[1] for t in r["new_tasks"]] == ["0", "1"]
+
+
+def test_preview_refuses_more_than_the_robot_task_cap():
+    # The Dreame app refused task 11 at 10 tasks (David screenshot 2026-12-05).
+    adds = [{"days": ["Mon"], "time": "10:00", "rooms": [2]} for _ in range(ec.MAX_TASKS)]
+    r = ec.preview(ATTRS, adds, [])
+    assert r["ok"] is False and "10" in r["errors"][0] and "delete" in r["errors"][0].lower()
+
+
+def test_preview_allows_exactly_the_cap_when_deletes_make_room():
+    n = len(ec._tasks(ATTRS))
+    adds = [{"days": ["Mon"], "time": "10:00", "rooms": [2]} for _ in range(ec.MAX_TASKS)]
+    r = ec.preview(ATTRS, adds, [t["id"] for t in ec._tasks(ATTRS)])
+    assert r["ok"] is True, (n, r["errors"])

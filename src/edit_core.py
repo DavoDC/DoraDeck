@@ -53,6 +53,9 @@ def _build(attrs, names, tid, a, label, keep=None):
             "enabled": extra.get("enabled", True)}, None
 
 
+MAX_TASKS = 10  # the Dreame app refused an 11th task (screenshot 2026-12-05); exact robot cap unconfirmed
+
+
 def preview(attrs, adds, deletes, edits=()):
     names = {r["id"]: r["name"] for r in rooms_list(attrs)}
     existing = {t["id"]: t for t in _tasks(attrs)}
@@ -77,6 +80,9 @@ def preview(attrs, adds, deletes, edits=()):
             continue
         dels.append({"id": d, "time": t["time"], "days": ds.repeats_to_days(t["repeats"]),
                      "global": t["options"] is None})
+    after = len(existing) - len(set(deletes) & set(existing)) + len(new_tasks)
+    if after > MAX_TASKS:
+        errors.append(f"The robot holds at most {MAX_TASKS} tasks and this would leave {after}. Delete {after - MAX_TASKS} first.")
     if errors:
         return {"ok": False, "errors": errors, "warnings": warnings, "new_tasks": [], "edits": [],
                 "deletes": []}
