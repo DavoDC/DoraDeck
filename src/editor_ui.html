@@ -83,6 +83,11 @@ input[type=time],input[type=text]{border:2px solid var(--mute);background:var(--
 .toggles{display:flex;gap:6px;flex-wrap:wrap}
 .tgl{border:2px solid var(--rule);background:var(--raise);padding:6px 10px;min-width:48px}
 .tgl[aria-pressed=true]{background:var(--signal);color:var(--on-signal);border-color:var(--signal)}
+.seg{display:inline-flex;border:1px solid var(--rule);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--raise);padding:4px 10px;font-weight:700;color:var(--mute);border-right:1px solid var(--rule)}
+.seg button:last-child{border-right:0}
+.seg button[aria-checked=true]{background:var(--signal);color:var(--on-signal)}
+.order li{flex-wrap:wrap}
 .modes{display:flex;gap:8px;margin-bottom:4px}
 .mode{border:1px solid var(--rule);border-radius:10px;padding:8px 14px;background:var(--raise);font-weight:700}
 .mode.on{border-color:var(--signal);color:var(--signal)}
@@ -328,6 +333,17 @@ function openDrawer(v, day) {
   renderDrawer();
 }
 
+function segRow(label, opts, value, onPick) {
+  var row = h('div', {class: 'seg', role: 'radiogroup', 'aria-label': label});
+  opts.forEach(function (o) {
+    var b = h('button', {type: 'button', role: 'radio', 'aria-checked': String(o[0] === value), text: o[1], click: function () {
+      Array.prototype.forEach.call(row.children, function (x) { x.setAttribute('aria-checked', x === b ? 'true' : 'false'); });
+      onPick(o[0]); }});
+    row.appendChild(b);
+  });
+  return row;
+}
+
 function renderDrawer() {
   var ov = clear($('overlay'));
   var e = S.editing;
@@ -376,12 +392,10 @@ function renderDrawer() {
     Array.prototype.forEach.call(pick.children, function (b) { b.setAttribute('aria-pressed', e.rooms.indexOf(Number(b.dataset.id)) >= 0 ? 'true' : 'false'); });
     e.rooms.forEach(function (id, i) {
       var cur = e.settings[id] || (e.settings[id] = [1, 1]);
-      var su = h('select', {'aria-label': 'Suction for ' + roomName(id), change: function () { e.settings[id][0] = Number(su.value); }});
-      ['Quiet', 'Standard', 'Intense', 'Max'].forEach(function (nm, k) { su.appendChild(h('option', {value: String(k), text: nm})); });
-      su.value = String(cur[0]);
-      var cy = h('select', {'aria-label': 'Cycles for ' + roomName(id), change: function () { e.settings[id][1] = Number(cy.value); }});
-      [1, 2, 3].forEach(function (n) { cy.appendChild(h('option', {value: String(n), text: 'x' + n})); });
-      cy.value = String(cur[1]);
+      var su = segRow('Suction for ' + roomName(id), ['Quiet', 'Standard', 'Intense', 'Max'].map(function (nm, k) { return [k, nm]; }),
+        cur[0], function (v) { e.settings[id][0] = v; });
+      var cy = segRow('Cycles for ' + roomName(id), [1, 2, 3].map(function (n) { return [n, 'x' + n]; }),
+        cur[1], function (v) { e.settings[id][1] = v; });
       order.appendChild(h('li', null, h('span', {class: 'nm', text: roomName(id)}), su, cy,
         h('button', {class: 'mini', type: 'button', text: 'Up', disabled: i === 0, 'aria-label': 'Move ' + roomName(id) + ' earlier', click: function () { e.rooms.splice(i - 1, 0, e.rooms.splice(i, 1)[0]); drawOrder(); }}),
         h('button', {class: 'mini', type: 'button', text: 'Down', disabled: i === e.rooms.length - 1, 'aria-label': 'Move ' + roomName(id) + ' later', click: function () { e.rooms.splice(i + 1, 0, e.rooms.splice(i, 1)[0]); drawOrder(); }}),

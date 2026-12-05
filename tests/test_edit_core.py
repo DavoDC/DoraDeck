@@ -199,3 +199,12 @@ def test_drawer_shows_vacuum_selected_and_mop_modes_greyed_out_and_unclickable()
         assert marker in drawer, marker
     assert ".mode[aria-disabled=true]" in html
     assert (Path(__file__).parent.parent / "docs" / "DESIGN.md").exists()
+
+
+def test_suction_and_cycles_are_icon_button_rows_not_selects():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    drawer = html.split("function renderDrawer")[1].split("function saveDraft")[0]
+    assert "h('select'" not in drawer
+    assert "function segRow(" in html and "role: 'radiogroup'" in html and "'aria-checked'" in html
+    assert ".seg button[aria-checked=true]" in html
