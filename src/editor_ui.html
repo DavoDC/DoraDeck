@@ -29,9 +29,9 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .pane.mappane{max-width:none}
 #pane-settings{max-width:none}
 .mapwrap{position:relative;display:inline-block;max-width:100%;border:1px solid var(--rule);background:#D5DCE0}
-.mapwrap img{display:block;width:auto;height:auto;max-width:100%;max-height:calc(100vh - 230px);opacity:0}
+.mapwrap img{display:block;width:auto;height:auto;max-width:100%;max-height:calc(100vh - 340px);opacity:0}
 .mapwrap.ready img{opacity:1}
-.mapscroll{overflow:hidden;max-width:100%;max-height:calc(100vh - 190px)}
+.mapscroll{overflow:hidden;max-width:100%;max-height:calc(100vh - 300px)}
 .mapwrap .room .tag{display:none}
 .mapwrap.own .room .tag{display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(18,24,30,.82);color:#f3f6f8;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;white-space:nowrap;pointer-events:none}
 .mapwrap.own .room[aria-pressed=true] .tag{background:var(--signal);color:var(--on-signal)}
@@ -57,7 +57,11 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .setup{flex:0 0 300px;border:1px solid var(--rule);padding:14px}
 .setup h3{margin:0 0 10px;font-size:15px}
 .setup .modes{display:flex;gap:8px;margin-bottom:12px}
-.setup .modes button{flex:1}
+.setup .modes button{flex:1 1 auto;white-space:nowrap;padding-left:10px;padding-right:10px}
+.wsum{margin:0 0 10px;color:var(--mute);font-weight:600}
+.wsum b{color:inherit}
+.wsum.warn b{color:var(--signal)}
+.wsum.full b{color:#ff6b6b}
 .setup .modes button:disabled{opacity:.4;cursor:not-allowed}
 .setup label{display:block;margin:10px 0 4px;color:var(--mute)}
 .setup select{width:100%}
@@ -315,9 +319,6 @@ function renderTop() {
     chips.appendChild(h('span', {class: 'pill' + (d.offline ? ' down' : '')}, h('span', {class: 'live ' + (d.offline ? 'off' : 'on'), title: d.offline ? 'Home Assistant cannot reach the robot, so its schedule is unknown (not empty). Check the robot has Wi-Fi.' : 'Robot online'}), 'Robot ', h('b', {text: d.offline ? 'offline' : String((d.robot || {}).state)})));
     if (d.robot && d.robot.name) chips.appendChild(h('span', {class: 'pill'}, h('b', {text: d.robot.name})));
     if (d.robot && d.robot.battery != null) chips.appendChild(h('span', {class: 'pill', title: d.stale ? 'Battery as of the last saved state' : ''}, d.stale ? 'Battery (last known) ' : 'Battery ', h('b', {text: d.robot.battery + '%'})));
-    var cap = d.max_tasks || 10, n = taskCount();
-    if (curTab() === 'schedule') chips.appendChild(h('span', {class: 'pill' + (n > cap ? ' full' : n >= cap - 1 ? ' warn' : ''), title: 'The robot holds at most ' + cap + ' tasks'},
-      'Tasks ', h('b', {text: n + ' of ' + cap})));
     if (d.source === 'fixture') chips.appendChild(h('span', {class: 'pill', text: 'Saved data'}));
   }
   top.appendChild(chips);
@@ -369,6 +370,8 @@ function renderWeek() {
   var week = clear($('week'));
   var days = (S.data && S.data.display_days) || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   var all = views();
+  var cap = (S.data && S.data.max_tasks) || 10, n = taskCount();
+  week.appendChild(h('p', {class: 'wsum' + (n > cap ? ' full' : n >= cap - 1 ? ' warn' : ''), title: 'The robot holds at most ' + cap + ' tasks'}, 'Robot holds ', h('b', {text: n + ' of ' + cap}), ' tasks'));
   var grid = h('div', {class: 'wgrid'}), adds = h('div', {class: 'waddrow'});
   days.forEach(function (day, i) {
     var today = S.data && S.data.today === day;

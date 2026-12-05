@@ -449,7 +449,8 @@ def test_header_map_and_plan_rules():
     from pathlib import Path
     html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
     assert "'Live'" not in html  # only the offline state is shown
-    assert "if (curTab() === 'schedule') chips.appendChild" in html  # Tasks pill is a Schedule-page thing
+    assert "'Tasks '" not in html and "class: 'wsum" in html  # header chips are the same on every tab; the counter lives on the Schedule page
+    assert "white-space:nowrap;padding-left:10px" in html  # Vac / Mop / Vac & Mop never wrap
     assert ".mapscroll{overflow:hidden;" in html  # a fitted map never scrolls
     assert "big ? 'auto' : 'hidden'" in html
     assert "text: 'Load weekly plan', disabled:" in html
