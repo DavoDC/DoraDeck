@@ -35,7 +35,7 @@ Each room option integer is read as a 32-bit value with bytes counted from the l
 - Byte 3: the number of rooms.
 - Byte 4 (top byte): 0x43 in the observed data.
 
-Only the single-room case is recorded so far. How several rooms are packed into one task is not confirmed, so a writer should not assume the layout for multi-room tasks until a multi-room sample has been decoded.
+Several rooms are packed as one integer per room, in cleaning order, and byte 3 of every integer holds the total number of rooms in the task. This was decoded from a live two-room task (rooms 2 and 11 give 1124208898 and 1124208907, both with count 2). Rebuilding those two strings and a live single-room string from room ids reproduces them exactly (see the tests). Three or more rooms are not yet confirmed on a live task.
 
 ## Reading the schedule over the Home Assistant REST API
 
@@ -44,5 +44,6 @@ Use the standard entity state endpoint with a long-lived access token in the Aut
 ## Open questions
 
 - The meaning of byte 2 (0x11) in room options.
-- The packing of several rooms into one options list.
+- Whether three or more rooms follow the same per-room layout.
+- How a write is accepted by the robot: the integration only exposes the schedule as a read property and a delete action, so the write route is still to be proven.
 - Whether the robot stores schedules with the same fields across firmware versions.

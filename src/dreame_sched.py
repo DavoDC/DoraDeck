@@ -5,12 +5,12 @@ Commands (no command ever writes to the robot):
   parse "<raw schedule string>"   decode the string Tasshack reads from siid 8 piid 2
   read                            fetch the vacuum entity from local Home Assistant, print any schedule attributes
   check "<raw>"                   compare decoded tasks to the plan in cleaning-schedule.md (times only)
+  build                           DRY RUN: read room ids from HA, print the 7 planned task strings, send nothing
 
 Format source: Tasshack/dreame-vacuum device.py _schedule_changed (MIT):
   tasks joined by ';', each  id-state-time-repeats-once-map_id-suction-water-options
   state 1/2 enabled, 3 invalid; repeats = 7 digits; options = comma list or 0.
-UNKNOWN (decode from a real string, then record in webapp-build-plan.md):
-  the weekday order of `repeats`, and the room encoding inside `options`.
+Decoded (see docs/ScheduleFormat.md): repeats is Sunday first; options is one integer per room.
 
 HA access: config/config.json (keys ha_url, ha_token, entity_id) relative to the repo root.
 Env vars DORA_HA_URL, DORA_HA_TOKEN, DORA_HA_ENTITY override the file.
@@ -152,6 +152,57 @@ def decode_options(options, rooms):
     return {"global": False, "rooms": room_list, "room_count": count, "flags": flags}
 
 
+# --- dry-run builder: produces strings only, nothing here talks to the robot ---
+
+ROOM_FLAG = 0x11   # byte 2, constant in every observed room option (meaning unknown)
+ROOM_TOP = 0x43    # byte 4, constant in every observed room option
+
+WEEK_EXTRAS = {  # day -> extra rooms on top of the daily base (plan in the owner's schedule doc)
+    "Mon": ["Living Room"],
+    "Tue": ["Bathroom", "TV Room", "Hallway_MB"],
+    "Wed": ["Dining Table"],
+    "Thu": ["Living Room"],
+    "Fri": ["Office", "Wash house", "Hallway", "Master Bathroom"],
+    "Sat": ["Dining Table"],
+    "Sun": ["Master Bedroom"],
+}
+BASE_ROOMS = ["Kitchen", "Entrance"]
+
+
+def build_options(room_ids):
+    """One integer per room in cleaning order; byte 3 holds the total room count (seen on a live task)."""
+    ids = list(room_ids)
+    if not ids:
+        raise ValueError("at least one room id is needed")
+    out = []
+    for rid in ids:
+        if not isinstance(rid, int) or not 0 < rid < 256:
+            raise ValueError(f"room id must be 1..255, got {rid!r}")
+        out.append(str(rid | (ROOM_FLAG << 8) | (len(ids) << 16) | (ROOM_TOP << 24)))
+    return out
+
+
+def build_task(task_id, time_str, days, room_ids, map_id, suction=0, water=0, enabled=True):
+    """Return one schedule task string in the integration's 9 field layout."""
+    if ":" not in time_str or len(time_str) != 5:
+        raise ValueError(f"time must be HH:MM, got {time_str!r}")
+    bad = [x for x in days if x not in DAY_NAMES]
+    if bad or not days:
+        raise ValueError(f"days must come from {DAY_NAMES}, got {list(days)!r}")
+    mask = "".join("1" if n in days else "0" for n in DAY_NAMES)
+    opts = ",".join(build_options(room_ids))
+    return f"{task_id}-{1 if enabled else 2}-{time_str}-{mask}-1-{map_id}-{suction}-{water}-{opts}"
+
+
+def plan_week(room_ids_by_name, map_id, first_id=20, time_str=PLAN_TIME):
+    """The seven day-tasks of the plan (base rooms plus the day's extras). Print only."""
+    out = []
+    for i, day in enumerate(DAY_NAMES):
+        names = BASE_ROOMS + WEEK_EXTRAS[day]
+        out.append(build_task(first_id + i, time_str, [day], [room_ids_by_name[n] for n in names], map_id))
+    return out
+
+
 def ha_get(path, settings):
     token = settings["token"]
     if not token or token == "YOUR_LONG_LIVED_TOKEN_HERE":
@@ -176,7 +227,28 @@ def cmd_read():
     return 0
 
 
+def cmd_build():
+    settings = load_settings()
+    attrs = ha_get("/api/states/" + settings["entity"], settings).get("attributes", {})
+    names = {}
+    for lst in (attrs.get("rooms") or {}).values():
+        for r in lst or []:
+            names[r["name"]] = int(r["id"])
+    missing = sorted({n for ex in WEEK_EXTRAS.values() for n in ex} | set(BASE_ROOMS) - set(names))
+    missing = [n for n in missing if n not in names]
+    if missing:
+        print("rooms not found on the robot map (robot offline or not renamed yet):", ", ".join(missing))
+        return 1
+    map_id = attrs.get("selected_map_id", 1)
+    print("DRY RUN, nothing is sent. Planned task strings:")
+    for line in plan_week(names, map_id):
+        print(line)
+    return 0
+
+
 def main(argv):
+    if len(argv) >= 2 and argv[1] == "build":
+        return cmd_build()
     if len(argv) < 2 or argv[1] not in ("parse", "read", "check"):
         print(__doc__)
         return 2

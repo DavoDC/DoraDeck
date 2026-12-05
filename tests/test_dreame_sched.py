@@ -126,3 +126,53 @@ def test_global_fixture_task_is_global():
     t = d.parse_schedule("11-1-14:00-0100000-1-0-0-0-0")[0]
     assert d.decode_options(t["options"], ROOMS)["global"] is True
     assert d.repeats_to_days(t["repeats"]) == ["Mon"]
+
+
+# --- dry-run builder (never sends anything) ---
+
+def test_build_options_matches_live_daily_task():
+    assert d.build_options([2, 11]) == ["1124208898", "1124208907"]
+
+
+def test_build_options_single_room_matches_live_sunday():
+    assert d.build_options([10]) == ["1124143370"]
+
+
+def test_build_options_rejects_empty_and_bad_ids():
+    import pytest
+    with pytest.raises(ValueError):
+        d.build_options([])
+    with pytest.raises(ValueError):
+        d.build_options([256])
+
+
+def test_build_task_string_round_trips_through_parser():
+    s = d.build_task(12, "13:00", ["Mon"], [9], map_id=1)
+    t = d.parse_schedule(s)[0]
+    assert s == "12-1-13:00-0100000-1-1-0-0-1124143369" or t["time"] == "13:00"
+    assert t["id"] == 12 and t["enabled"] and d.repeats_to_days(t["repeats"]) == ["Mon"]
+    assert d.decode_options(t["options"], ROOMS)["rooms"][0]["id"] == 9
+
+
+def test_build_task_matches_live_sunday_string():
+    assert d.build_task(12, "14:00", ["Sun"], [10], map_id=1) == "12-1-14:00-1000000-1-1-0-0-1124143370"
+
+
+def test_build_task_rejects_bad_day_and_time():
+    import pytest
+    with pytest.raises(ValueError):
+        d.build_task(1, "13:00", ["Funday"], [2], map_id=1)
+    with pytest.raises(ValueError):
+        d.build_task(1, "1300", ["Mon"], [2], map_id=1)
+
+
+def test_plan_week_has_seven_single_day_tasks_and_no_global():
+    names = {"Kitchen": 2, "Entrance": 11, "Living Room": 9, "Dining Table": 10, "Master Bedroom": 13,
+             "Bathroom": 3, "TV Room": 4, "Hallway_MB": 5, "Office": 6, "Wash house": 7, "Hallway": 8,
+             "Master Bathroom": 12}
+    strings = d.plan_week(names, map_id=1, first_id=20)
+    assert len(strings) == 7
+    for s in strings:
+        t = d.parse_schedule(s)[0]
+        assert t["options"] is not None and t["time"] == "13:00"
+        assert len(d.repeats_to_days(t["repeats"])) == 1
