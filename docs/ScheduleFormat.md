@@ -31,7 +31,7 @@ The value `0` in the options field means no room list, which the robot treats as
 Each room option integer is read as a 32-bit value with bytes counted from the low end, starting at 1. This reading is our interpretation of the observations, not a documented format.
 
 - Byte 1 (low byte): the map room id.
-- Byte 2: cycles in the low nibble (0x11 = x1, 0x13 = x3; x2 is inferred 0x12, not yet seen). The high nibble was 1 in every vacuum task, so it is probably the cleaning mode (mop untested, never written).
+- Byte 2: cycles in the low nibble (0x11 = x1, 0x12 = x2, 0x13 = x3, all three seen). The high nibble was 1 in every vacuum task, so it is probably the cleaning mode (mop untested, never written).
 - Byte 3: suction. 0 Quiet, 1 Standard, 2 Intense, 3 Max. Decoded 2026-12-05 from app tasks that changed one thing at a time (see the table below).
 - Byte 4 (top byte): 0x43 in the observed data.
 
@@ -41,6 +41,8 @@ Each room option integer is read as a 32-bit value with bytes counted from the l
 | 4 | Vacuum Standard x1 | 1124143364 | 43 01 11 04 |
 | 2 | Vacuum Intense x3 | 1124209410 | 43 02 13 02 |
 | 2 | Vacuum Max x3 | 1124274946 | 43 03 13 02 |
+| 10 | Vacuum Standard x2 | 1124143626 | 43 01 12 0a |
+| 7 | Vacuum Quiet x1 | 1124077831 | 43 00 11 07 |
 
 Rooms in a multi-room task showed byte 3 as a count in an earlier reading (1124208898 and 1124208907 both have byte 3 = 2), but that is the same byte as suction: those two rooms were set to Intense, so the old "room count" reading was wrong and the integers still rebuild exactly. Source check: Tasshack (commit fec086c) only splits the options on commas and never decodes them, so this decode rests on the live data alone.
 
@@ -52,7 +54,7 @@ Use the standard entity state endpoint with a long-lived access token in the Aut
 
 ## Open questions
 
-- Still unconfirmed: cycles x2 (expected byte 2 = 0x12), and the mode nibble for Mop and Vac and Mop (never written, vacuum only). Ask David for one Standard x2 app task to confirm.
+- Still unconfirmed: the mode nibble for Mop and Vac and Mop (never written, vacuum only). Cycles x2 confirmed 2026-12-05 (Friday task, Standard x2 = byte 2 0x12). The app's New setup screen is one setting set per selected room, shown over the map with Clear settings.
 - Confirmed 2026-12-05: DoraDeck's whole-list write created task 13 and a later edit moved it from 16:00 to 17:00 under the same id; the Dreame app showed both, so the write, in-place edit and read-back are proven. Deleting by omission and multi-change sends are not yet tried live.
 - Whether three or more rooms follow the same per-room layout.
 - How a write is accepted by the robot: the integration only exposes the schedule as a read property and a delete action, so the write route needed proving on a real robot. PROVEN 2026-12-05: one `set_property(8, 2, <whole list>)` through the Dreame cloud was accepted by the L40 Plus and the read-back matched. Source check (Tasshack dreame-vacuum at commit fec086c): the schedule is property siid 8, piid 2 (`types.py`), the device layer accepts it through its generic `set_property` after checking that every task has at least 9 dash fields, a non-zero id and a `:` in the time (`device.py`, marked "TODO: Convert this to service"), and the protocol sends it as a cloud `set_properties` with the account device id (`protocol.py`). DoraDeck's string and call match all of that.

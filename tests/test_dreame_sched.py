@@ -227,3 +227,9 @@ def test_a_third_room_no_longer_changes_suction():
 def test_per_room_settings_survive_a_rebuild():
     opts = d.build_options([2, 11], per_room={2: (3, 2), 11: (0, 1)})
     assert d.room_settings(opts) == {2: (3, 2), 11: (0, 1)}
+
+
+def test_cycles_x2_and_quiet_office_confirmed_2026_12_05():
+    assert d.room_settings(["1124143626"]) == {10: (1, 2)}   # Standard x2
+    assert d.room_settings(["1124077831"]) == {7: (0, 1)}    # Quiet x1
+    assert d.build_options([10], suction=1, cycles=2) == ["1124143626"]
