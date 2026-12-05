@@ -22,6 +22,8 @@ You need Python, a Dreame L40 Plus connected to Home Assistant through the Tassh
 2. In Home Assistant, open your profile, go to Security, and create a long-lived access token.
 3. Paste the token into `ha_token` in `config/config.json`, and set `ha_url` and `entity_id` for your install.
 
+Optional: copy `config/plan.example.json` to `config/plan.json` and list your own base rooms and per-day extra rooms for the weekly plan (also gitignored). Without it the synthetic example is used.
+
 `config/config.json` is gitignored, so the token stays on your machine. The environment variables `DORA_HA_URL`, `DORA_HA_TOKEN` and `DORA_HA_ENTITY` override the file.
 
 ## Usage

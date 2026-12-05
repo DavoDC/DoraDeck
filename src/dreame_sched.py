@@ -157,16 +157,27 @@ def decode_options(options, rooms):
 ROOM_FLAG = 0x11   # byte 2, constant in every observed room option (meaning unknown)
 ROOM_TOP = 0x43    # byte 4, constant in every observed room option
 
-WEEK_EXTRAS = {  # day -> extra rooms on top of the daily base (plan in the owner's schedule doc)
-    "Mon": ["Living Room"],
-    "Tue": ["Bathroom", "TV Room", "Hallway_MB"],
-    "Wed": ["Dining Table"],
-    "Thu": ["Living Room"],
-    "Fri": ["Office", "Wash house", "Hallway", "Master Bathroom"],
-    "Sat": ["Dining Table"],
-    "Sun": ["Master Bedroom"],
-}
-BASE_ROOMS = ["Kitchen", "Entrance"]
+CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
+PLAN_FILE = CONFIG_DIR / "plan.json"           # the owner's real plan, gitignored
+EXAMPLE_PLAN = CONFIG_DIR / "plan.example.json"  # synthetic, tracked
+
+
+def load_plan(path=PLAN_FILE, fallback=None):
+    """Return (base_rooms, week_extras) from a plan JSON; day keys must be real days, missing days are empty."""
+    p = Path(path)
+    if not p.exists() and fallback is not None:
+        p = Path(fallback)
+    data = json.loads(p.read_text(encoding="utf-8"))
+    base, extras = data.get("base_rooms"), data.get("week_extras", {})
+    if not isinstance(base, list) or not isinstance(extras, dict):
+        raise ValueError("plan needs base_rooms (list) and week_extras (object)")
+    bad = [k for k in extras if k not in DAY_NAMES]
+    if bad:
+        raise ValueError(f"week_extras days must come from {DAY_NAMES}, got {bad!r}")
+    return list(base), {day: list(extras.get(day, [])) for day in DAY_NAMES}
+
+
+BASE_ROOMS, WEEK_EXTRAS = load_plan(fallback=EXAMPLE_PLAN)  # day -> extra rooms on top of the daily base
 
 
 def build_options(room_ids):

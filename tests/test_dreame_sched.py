@@ -167,12 +167,35 @@ def test_build_task_rejects_bad_day_and_time():
 
 
 def test_plan_week_has_seven_single_day_tasks_and_no_global():
-    names = {"Kitchen": 2, "Entrance": 11, "Living Room": 9, "Dining Table": 10, "Master Bedroom": 13,
-             "Bathroom": 3, "TV Room": 4, "Hallway_MB": 5, "Office": 6, "Wash house": 7, "Hallway": 8,
-             "Master Bathroom": 12}
+    wanted = list(dict.fromkeys(d.BASE_ROOMS + [n for ex in d.WEEK_EXTRAS.values() for n in ex]))
+    names = {n: i + 2 for i, n in enumerate(wanted)}
     strings = d.plan_week(names, map_id=1, first_id=20)
     assert len(strings) == 7
     for s in strings:
         t = d.parse_schedule(s)[0]
         assert t["options"] is not None and t["time"] == "13:00"
         assert len(d.repeats_to_days(t["repeats"])) == 1
+
+
+def test_load_plan_reads_base_and_seven_days(tmp_path):
+    p = tmp_path / "plan.json"
+    p.write_text('{"base_rooms": ["A"], "week_extras": {"Mon": ["B"]}}', encoding="utf-8")
+    base, extras = d.load_plan(p)
+    assert base == ["A"] and extras["Mon"] == ["B"]
+    assert set(extras) == set(d.DAY_NAMES) and extras["Tue"] == []
+
+
+def test_load_plan_rejects_unknown_day_and_bad_shape(tmp_path):
+    import pytest
+    p = tmp_path / "plan.json"
+    p.write_text('{"base_rooms": ["A"], "week_extras": {"Funday": ["B"]}}', encoding="utf-8")
+    with pytest.raises(ValueError):
+        d.load_plan(p)
+    p.write_text('{"base_rooms": "A"}', encoding="utf-8")
+    with pytest.raises(ValueError):
+        d.load_plan(p)
+
+
+def test_default_plan_falls_back_to_the_example_when_no_real_plan(tmp_path):
+    base, _ = d.load_plan(tmp_path / "missing.json", fallback=d.EXAMPLE_PLAN)
+    assert base == ["Kitchen", "Hall"]

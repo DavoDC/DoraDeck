@@ -1,0 +1,12 @@
+{
+  "base_rooms": ["Kitchen", "Hall"],
+  "week_extras": {
+    "Mon": ["Lounge"],
+    "Tue": ["Bathroom", "Study"],
+    "Wed": ["Dining"],
+    "Thu": ["Lounge"],
+    "Fri": ["Study", "Laundry"],
+    "Sat": ["Dining"],
+    "Sun": ["Bedroom"]
+  }
+}

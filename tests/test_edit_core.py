@@ -84,8 +84,7 @@ def test_preview_changes_nothing_in_the_input():
 
 def test_plan_edit_adds_week_and_deletes_every_existing_task():
     attrs = dict(ATTRS)
-    names = ["Kitchen", "Entrance", "Living Room", "Dining Table", "Bathroom", "TV Room", "Hallway_MB", "Office",
-             "Wash house", "Hallway", "Master Bathroom", "Master Bedroom"]
+    names = list(dict.fromkeys(ec.ds.BASE_ROOMS + [n for ex in ec.ds.WEEK_EXTRAS.values() for n in ex]))
     attrs["rooms"] = {"M": [{"id": i + 2, "name": n} for i, n in enumerate(names)]}
     e = ec.plan_edit(attrs)
     assert len(e["adds"]) == 7 and sorted(e["deletes"]) == [5, 11]

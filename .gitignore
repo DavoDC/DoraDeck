@@ -7,3 +7,4 @@ __pycache__/
 .pytest_cache/
 config/WRITE_APPROVED
 config/snapshots/
+config/plan.json
