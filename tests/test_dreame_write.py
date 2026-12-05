@@ -102,3 +102,51 @@ def test_web_never_imports_the_writer():
     from pathlib import Path
     src = (Path(__file__).parent.parent / "src" / "doradeck_web.py").read_text(encoding="utf-8")
     assert "dreame_write" not in src
+
+
+# --- apply_changes: UI-driven adds and deletes (the click is the approval, the gates stay) ---
+
+class FakeTransport2(FakeTransport):
+    def __init__(self, after):
+        super().__init__(after)
+        self.deleted = []
+
+    def delete(self, task_id):
+        self.deleted.append(task_id)
+
+
+def test_apply_changes_adds_then_deletes_snapshots_and_verifies(tmp_path):
+    expected_after = NEW + ";" + "12-1-14:00-1000000-1-1-0-0-1124143370"
+    t = FakeTransport2(expected_after)
+    r = w.apply_changes([NEW], [5], EXISTING, t, snapshot_dir=tmp_path)
+    assert t.sent == [w.merge(EXISTING, NEW)] and t.deleted == [5]
+    assert r["verified"] is True
+    assert len(list(tmp_path.glob("snapshot-*.txt"))) == 1
+
+
+def test_apply_changes_refuses_delete_of_unknown_id_before_any_send(tmp_path):
+    t = FakeTransport2("")
+    with pytest.raises(w.WriteRefused, match="999"):
+        w.apply_changes([NEW], [999], EXISTING, t, snapshot_dir=tmp_path)
+    assert t.sent == [] and t.deleted == []
+
+
+def test_apply_changes_refuses_empty_change(tmp_path):
+    with pytest.raises(w.WriteRefused, match="nothing"):
+        w.apply_changes([], [], EXISTING, FakeTransport2(""), snapshot_dir=tmp_path)
+
+
+def test_apply_changes_mismatch_reported(tmp_path):
+    t = FakeTransport2(EXISTING)
+    r = w.apply_changes([NEW], [], EXISTING, t, snapshot_dir=tmp_path)
+    assert r["verified"] is False
+
+
+def test_apply_changes_stops_if_a_send_fails_and_says_where(tmp_path):
+    class Boom(FakeTransport2):
+        def send(self, value):
+            raise RuntimeError("cloud said no")
+    t = Boom("")
+    with pytest.raises(w.WriteRefused, match="after the snapshot"):
+        w.apply_changes([NEW], [5], EXISTING, t, snapshot_dir=tmp_path)
+    assert t.deleted == []

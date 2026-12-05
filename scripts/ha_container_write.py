@@ -5,6 +5,8 @@ Modes:
   probe   read-only: prints which Dreame config entry keys exist (names only, never values),
           and whether the integration's protocol class and its set_property method import.
   write   reads the full new schedule value from stdin and sets siid 8 piid 2 once.
+  delete  reads one task id from stdin and calls the delete action (siid 8 aiid 1). The schedule id piid (7)
+          is a GUESS to verify against dreame/types.py before enabling.
 Credentials come from HA's own stored config entry and are never printed.
 """
 import json
@@ -50,7 +52,16 @@ def main(argv):
         result = proto.set_property(8, 2, value)
         print("set_property returned:", bool(result))
         return 0
-    raise SystemExit("mode must be probe or write")
+    if mode == "delete":
+        task_id = int(sys.stdin.read().strip())
+        proto = make_protocol(data)
+        if hasattr(proto, "connect"):
+            proto.connect()
+        # the integration deletes with action siid 8 aiid 1 and parameter piid (schedule id property)
+        result = proto.action(8, 1, [{"piid": 7, "value": task_id}]) if hasattr(proto, "action") else None
+        print("delete returned:", result)
+        return 0
+    raise SystemExit("mode must be probe, write or delete")
 
 
 if __name__ == "__main__":

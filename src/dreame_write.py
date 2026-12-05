@@ -16,6 +16,7 @@ from pathlib import Path
 
 import dreame_sched as ds
 
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # no console flash when run windowless
 APPROVAL_FILE = ds.REPO_ROOT / "config" / "WRITE_APPROVED"
 SNAPSHOT_DIR = ds.REPO_ROOT / "config" / "snapshots"
 
@@ -62,6 +63,43 @@ def apply_task(task, existing_raw, transport, approval_file=APPROVAL_FILE, snaps
     return {"sent": merged, "verified": after == merged, "read_back": after}
 
 
+def _norm(raw):
+    """Order-free view of a schedule value: {id: task string}."""
+    return {t["id"]: _raw(t) for t in ds.parse_schedule(raw)}
+
+
+def apply_changes(new_tasks, delete_ids, existing_raw, transport, snapshot_dir=SNAPSHOT_DIR):
+    """Add tasks and delete tasks in one reviewed batch (the UI click is the approval).
+
+    Order: validate everything, snapshot, send adds, then delete, then read back and compare.
+    Stops at the first failure and says it happened after the snapshot (the undo record).
+    """
+    if not new_tasks and not delete_ids:
+        raise WriteRefused("nothing to change")
+    current = _norm(existing_raw)
+    for d in delete_ids:
+        if d not in current:
+            raise WriteRefused(f"task {d} is not on the robot")
+    value = existing_raw
+    for task in new_tasks:
+        value = merge(value, task)
+    snap = Path(snapshot_dir)
+    snap.mkdir(parents=True, exist_ok=True)
+    (snap / f"snapshot-{time.strftime('%Y%m%d-%H%M%S')}.txt").write_text(existing_raw + "\n", encoding="utf-8")
+    try:
+        if new_tasks:
+            transport.send(value)
+        for d in delete_ids:
+            transport.delete(d)
+    except Exception as e:  # report where it stopped; the snapshot is the way back
+        raise WriteRefused(f"stopped after the snapshot: {type(e).__name__}: {e}") from e
+    expected = _norm(value)
+    for d in delete_ids:
+        expected.pop(d, None)
+    after = transport.read()
+    return {"verified": _norm(after) == expected, "read_back": after, "expected": sorted(expected)}
+
+
 class ContainerTransport:
     """Runs scripts/ha_container_write.py inside the HA container (it holds the Dreame login).
 
@@ -76,12 +114,16 @@ class ContainerTransport:
         if not self.ENABLED:
             raise WriteRefused("transport is disabled: probe it and get the owner's OK first")
         subprocess.run(["docker", "cp", str(self.SCRIPT), f"{self.CONTAINER}:/tmp/ha_container_write.py"],
-                       check=True, timeout=30)
+                       check=True, timeout=30, creationflags=NO_WINDOW)
         cmd = ["docker", "exec", self.CONTAINER, "python", "-I", "/tmp/ha_container_write.py", mode]
-        return subprocess.run(cmd, input=value, text=True, capture_output=True, timeout=60, check=True).stdout
+        return subprocess.run(cmd, input=value, text=True, capture_output=True, timeout=60, check=True,
+                              creationflags=NO_WINDOW).stdout
 
     def send(self, value):
         self._run("write", value)
+
+    def delete(self, task_id):
+        self._run("delete", str(int(task_id)))
 
     def read(self):
         settings = ds.load_settings()
