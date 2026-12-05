@@ -473,6 +473,7 @@ function doSend(m) {
   api('/api/apply', body).then(function (r) {
     m.sending = false;
     m.result = r.json && typeof r.json.ok === 'boolean' ? r.json : {ok: false, error: 'The server answered with an error (' + r.status + ').'};
+    if (m.result.ok) { S.draft = {adds: [], edits: {}, deletes: []}; renderBar(); refresh(); }
     renderModal();
   });
 }
