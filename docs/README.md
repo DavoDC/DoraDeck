@@ -1,6 +1,6 @@
 # DoraDeck docs
 
-Public-safe notes about the Dreame L40 Plus robot vacuum and the tools that talk to it. Dora is the nickname used for the robot in the Dreamehome app. Nothing in these files is official manufacturer documentation, and each note says which facts were observed, verified from the manual, or still unknown.
+Public-safe notes about the Dreame L40 Plus robot vacuum and the tools that talk to it. Nothing in these files is official manufacturer documentation, and each note says which facts were observed, verified from the manual, or still unknown.
 
 ## Index
 

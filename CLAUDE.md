@@ -10,7 +10,7 @@
 
 ## What it is
 
-A Python CLI that reads and decodes a Dreame L40 Plus robot vacuum's on-robot schedules through Home Assistant. Dora is the nickname for the robot in the Dreamehome app. Web app: see README.
+A Python CLI that reads and decodes a Dreame L40 Plus robot vacuum's on-robot schedules through Home Assistant. Web app: see README.
 
 ## Key paths
 
