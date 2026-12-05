@@ -437,3 +437,9 @@ def test_ha_link_is_a_nowrap_button_on_its_own_line():
     assert ".halink{display:inline-block;white-space:nowrap" in html
     fn = html.split("function renderSettings(")[1].split("\nfunction ")[0]
     assert "halink" in fn
+
+
+def test_settings_pane_is_not_width_capped():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    assert "#pane-settings{max-width:none}" in html
