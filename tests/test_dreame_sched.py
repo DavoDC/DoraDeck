@@ -52,7 +52,7 @@ def test_missing_config_falls_back_to_defaults(tmp_path, monkeypatch):
     for k in ("DORA_HA_URL", "DORA_HA_TOKEN", "DORA_HA_ENTITY"):
         monkeypatch.delenv(k, raising=False)
     s = d.load_settings(tmp_path / "absent.json")
-    assert s == {"url": "http://localhost:8123", "token": None, "entity": "vacuum.dora_l40"}
+    assert s == {"url": "http://127.0.0.1:8123", "token": None, "entity": "vacuum.dora_l40"}
 
 
 # Verified 2026-12-06 against the real robot. Hex 0x43021102 = 1124208898 (room 2, count 2).
@@ -233,3 +233,12 @@ def test_cycles_x2_and_quiet_office_confirmed_2026_12_05():
     assert d.room_settings(["1124143626"]) == {10: (1, 2)}   # Standard x2
     assert d.room_settings(["1124077831"]) == {7: (0, 1)}    # Quiet x1
     assert d.build_options([10], suction=1, cycles=2) == ["1124143626"]
+
+
+def test_localhost_url_uses_ipv4_literal(tmp_path):
+    # Windows tries IPv6 for "localhost" first and waits about 2 s per call; the literal avoids it.
+    cfg = tmp_path / "c.json"
+    cfg.write_text(json.dumps({"ha_url": "http://localhost:8123/", "ha_token": "t"}), encoding="utf-8")
+    assert d.load_settings(cfg)["url"] == "http://127.0.0.1:8123"
+    cfg.write_text(json.dumps({"ha_url": "http://ha.example:8123"}), encoding="utf-8")
+    assert d.load_settings(cfg)["url"] == "http://ha.example:8123"

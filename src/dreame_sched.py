@@ -38,7 +38,7 @@ def load_settings(path=CONFIG_PATH):
         s["url"] = data.get("ha_url", s["url"])
         s["token"] = data.get("ha_token", s["token"])
         s["entity"] = data.get("entity_id", s["entity"])
-    s["url"] = os.environ.get("DORA_HA_URL", s["url"])
+    s["url"] = os.environ.get("DORA_HA_URL", s["url"]).rstrip("/").replace("//localhost", "//127.0.0.1", 1)  # "localhost" costs about 2 s per call on Windows (IPv6 tried first)
     s["token"] = os.environ.get("DORA_HA_TOKEN", s["token"])
     s["entity"] = os.environ.get("DORA_HA_ENTITY", s["entity"])
     return s
