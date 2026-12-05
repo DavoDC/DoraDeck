@@ -429,3 +429,11 @@ def test_settings_pane_links_to_ha_device_page():
     fn = html.split("function renderSettings(")[1].split("\nfunction ")[0]
     assert "ha_device_url" in fn and "noopener" in fn
     assert fn.index("ha_device_url") < fn.index("if (!rows.length)")
+
+
+def test_ha_link_is_a_nowrap_button_on_its_own_line():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    assert ".halink{display:inline-block;white-space:nowrap" in html
+    fn = html.split("function renderSettings(")[1].split("\nfunction ")[0]
+    assert "halink" in fn
