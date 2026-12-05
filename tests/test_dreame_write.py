@@ -241,3 +241,29 @@ def test_the_docker_exec_keeps_stdin_open_so_the_value_reaches_the_script(monkey
 def test_a_local_helper_failure_does_not_blame_dora():
     shown = w.friendly(RuntimeError("robot script exit 1: empty value refused"))
     assert "Dora did not accept" not in shown and "helper" in shown
+
+
+# --- vacuum only (David 2026-12-05): the editor must never build or send a mop or water setting ---
+
+MOPPY = "20-1-13:00-0100000-1-1-0-2-1124143369"
+
+
+def test_a_task_with_a_water_setting_is_refused_before_any_send(tmp_path):
+    t = FakeTransport2("")
+    with pytest.raises(w.WriteRefused, match="vacuum only"):
+        w.apply_changes([MOPPY], [], EXISTING, t, snapshot_dir=tmp_path)
+    assert t.sent == []
+
+
+def test_a_replaced_task_with_a_water_setting_is_refused(tmp_path):
+    t = FakeTransport2("")
+    with pytest.raises(w.WriteRefused, match="vacuum only"):
+        w.apply_changes([], [], EXISTING, t, snapshot_dir=tmp_path,
+                        replace_tasks=["12-1-14:00-1000000-1-1-0-3-1124143370"])
+    assert t.sent == []
+
+
+def test_build_task_never_builds_a_water_setting():
+    with pytest.raises(ValueError, match="vacuum only"):
+        w.ds.build_task(20, "13:00", ["Mon"], [4], 1, water=2)
+    assert w.ds.build_task(20, "13:00", ["Mon"], [4], 1).split("-")[7] == "0"

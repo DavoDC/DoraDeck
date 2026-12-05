@@ -47,7 +47,10 @@ def _check_task(task):
         raise WriteRefused("exactly one well-formed task string is needed (one task per call)")
     if not ds.parse_schedule(task):
         raise WriteRefused("task string does not parse as one task")
-    return ds.parse_schedule(task)[0]
+    t = ds.parse_schedule(task)[0]
+    if t["water"] != 0:
+        raise WriteRefused("Dora is vacuum only here: a mop or water setting is never sent, so nothing was written.")
+    return t
 
 
 def merge(existing_raw, new_task):

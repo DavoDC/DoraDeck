@@ -194,7 +194,9 @@ def build_options(room_ids):
 
 
 def build_task(task_id, time_str, days, room_ids, map_id, suction=0, water=0, enabled=True):
-    """Return one schedule task string in the integration's 9 field layout."""
+    """Return one schedule task string in the integration's 9 field layout. Vacuum only: water must stay 0."""
+    if water != 0:
+        raise ValueError("vacuum only: a mop or water setting is never built")
     if ":" not in time_str or len(time_str) != 5:
         raise ValueError(f"time must be HH:MM, got {time_str!r}")
     bad = [x for x in days if x not in DAY_NAMES]
