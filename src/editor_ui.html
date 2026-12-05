@@ -24,7 +24,8 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .pane{margin:24px 20px;max-width:720px}
 .pane.mappane{max-width:none}
 .mapwrap{position:relative;display:inline-block;max-width:100%;border:1px solid var(--rule);background:#D5DCE0}
-.mapwrap img{display:block;max-width:100%;height:auto}
+.mapwrap img{display:block;width:auto;height:auto;max-width:100%;max-height:calc(100vh - 230px);opacity:0}
+.mapwrap.ready img{opacity:1}
 .mapwrap .room{position:absolute;background:transparent;border:2px solid transparent;color:transparent;font-size:13px;padding:0;cursor:pointer}
 .mapwrap .room:hover{border-color:var(--mute)}
 .mapwrap .room[aria-pressed=true]{border-color:var(--signal);background:rgba(242,194,48,.22)}
@@ -298,7 +299,8 @@ function renderBanners() {
   if (S.stale) box.appendChild(h('div', {class: 'banner'}, h('b', {text: 'Lost contact with the editor'}), 'Showing the last data. Retrying.'));
   if (S.err) box.appendChild(h('div', {class: 'banner'}, h('b', {text: 'Cannot read the robot'}), S.err));
   if (d && d.ok && d.source === 'fixture') box.appendChild(h('div', {class: 'banner info'}, h('b', {text: 'FIXTURE: saved data'}), 'You can edit and review, but nothing can be sent.'));
-  if (d && d.ok && d.offline) box.appendChild(h('div', {class: 'banner'}, h('b', {text: 'Robot offline'}), 'Home Assistant cannot reach the robot, so its schedule is unknown (not empty). Check the robot has Wi-Fi.'));
+  if (d && d.ok && d.stale) box.appendChild(h('div', {class: 'banner'}, h('b', {text: 'Robot offline, showing the last saved state'}), 'Saved ' + String(d.stale_at || '').replace('T', ' ') + '. View only: nothing can be changed or sent until the robot is back.'));
+  else if (d && d.ok && d.offline) box.appendChild(h('div', {class: 'banner'}, h('b', {text: 'Robot offline'}), 'Home Assistant cannot reach the robot, so its schedule is unknown (not empty). Check the robot has Wi-Fi.'));
 }
 
 var SUCTION = ['Quiet', 'Standard', 'Intense', 'Max'];
@@ -469,12 +471,13 @@ function renderDrawer() {
   var err = h('div', {class: 'err', role: 'alert'});
   dr.appendChild(err);
   var acts = h('div', {class: 'actions'});
-  if (e.mode !== 'new') acts.appendChild(h('button', {class: 'btn danger', type: 'button', text: e.mode === 'add' ? 'Remove from draft' : 'Delete task', click: function () {
+  var frozen = !!(S.data && S.data.stale);  // last saved state: look, never change
+  if (e.mode !== 'new') acts.appendChild(h('button', {class: 'btn danger', type: 'button', disabled: frozen, text: e.mode === 'add' ? 'Remove from draft' : 'Delete task', click: function () {
     if (e.mode === 'add') S.draft.adds = S.draft.adds.filter(function (a) { return a !== e.v.add; });
     else { delete S.draft.edits[e.v.id]; if (S.draft.deletes.indexOf(e.v.id) < 0) S.draft.deletes.push(e.v.id); }
     closeOverlay(); renderWeek(); renderBar(); }}));
   acts.appendChild(h('button', {class: 'btn', type: 'button', text: 'Cancel', click: closeOverlay}));
-  acts.appendChild(h('button', {class: 'btn primary', type: 'button', text: 'Save to draft', click: function () {
+  acts.appendChild(h('button', {class: 'btn primary', type: 'button', disabled: frozen, title: frozen ? 'Showing the last saved state, view only' : '', text: 'Save to draft', click: function () {
     if (!/^\d\d:\d\d$/.test(e.time)) { err.textContent = 'Pick a start time.'; return; }
     if (!e.days.length) { err.textContent = 'Pick at least one day.'; return; }
     if (!e.rooms.length) { err.textContent = 'Pick at least one room.'; return; }
@@ -637,10 +640,11 @@ function renderMap(m) {
   var wrap = h('div', {class: 'mapwrap'}, h('img', {src: '/api/map.png?t=' + Date.now(), alt: 'Robot map', width: String(m.w), height: String(m.h)}));
   var note = h('p', {class: 'mapnote', role: 'status'});
   var img = wrap.firstChild, drawn = false;
-  img.addEventListener('load', function () { drawn = true; say(); });
+  img.addEventListener('load', function () { drawn = true; wrap.classList.add('ready'); say(); });  // hidden until fully loaded, so a half-drawn PNG never shows blurry
   function say() {
     if (!drawn) { note.textContent = 'Drawing the map. The robot can take a few seconds.'; return; }
-    note.textContent = S.mapSel.length ? 'Selected: ' + S.mapSel.map(roomName).join(', ') + '. Starting a clean from here comes later.' : 'Click rooms on the map to select them.';
+    var old = m.stale_at ? 'Last saved map from ' + String(m.stale_at).replace('T', ' ') + ' (robot offline). ' : '';
+    note.textContent = old + (S.mapSel.length ? 'Selected: ' + S.mapSel.map(roomName).join(', ') + '. Starting a clean from here comes later.' : 'Click rooms on the map to select them.');
     renderSetup();
   }
   S.mapNames = {};
@@ -666,9 +670,9 @@ function renderSetup() {
   clear(box);
   box.appendChild(h('h3', {text: 'New setup'}));
   box.appendChild(h('div', {class: 'modes'},
-    h('button', {type: 'button', 'aria-pressed': 'true', text: 'Vacuum'}),
+    h('button', {type: 'button', 'aria-pressed': 'true', text: 'Vac'}),
     h('button', {type: 'button', disabled: 'disabled', title: 'Dora vacuums only', text: 'Mop'}),
-    h('button', {type: 'button', disabled: 'disabled', title: 'Dora vacuums only', text: 'Vacuum and mop'})));
+    h('button', {type: 'button', disabled: 'disabled', title: 'Dora vacuums only', text: 'Vac & Mop'})));
   var sel = h('select', {id: 'setup-suction', change: function () { S.setup.suction = Number(sel.value); }});
   SUCTION.forEach(function (n, i) { sel.appendChild(h('option', {value: String(i), text: n})); });
   sel.value = String(S.setup.suction);

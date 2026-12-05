@@ -318,3 +318,14 @@ def test_add_buttons_are_disabled_while_the_robot_is_offline():
     week = html.split("function renderWeek(")[1].split("\nfunction ")[0]
     add = [l for l in week.splitlines() if "'+ Add '" in l][0]
     assert "disabled" in add and "offline" in add  # a write from an unknown schedule would replace the whole list
+
+
+def test_ui_freezes_edits_on_saved_state_fits_map_and_hides_it_until_loaded():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    assert "d.stale" in html.split("function renderBanners(")[1].split("\nfunction ")[0]
+    drawer = html.split("function renderDrawer(")[1].split("\nfunction ")[0]
+    assert "frozen" in drawer and "disabled: frozen" in drawer
+    assert "max-height:calc(100vh" in html and ".mapwrap.ready img{opacity:1}" in html
+    assert "classList.add('ready')" in html and "stale_at" in html
+    assert "Vac & Mop" in html and "Vacuum and mop" not in html
