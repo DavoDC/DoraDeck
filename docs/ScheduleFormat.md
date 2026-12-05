@@ -43,7 +43,8 @@ Use the standard entity state endpoint with a long-lived access token in the Aut
 
 ## Open questions
 
-- The meaning of byte 2 (0x11) in room options.
+- The meaning of byte 2 (0x11) in room options. Hypothesis, UNVERIFIED: it packs the per-room suction and cycles. Evidence so far: the Dreame app task screen has Cleaning Mode (Vacuum, Mop, Vac and Mop), Suction Power (Quiet, Standard, Intense, Max) and Cycles (x1 to x3) per room, and a task made by DoraDeck with the app showing Vacuum, Standard, x1 is room integer 1124143364 (bytes 43 01 11 04). To decode: make tasks in the app with other settings, read them back, diff the integers. Never write a guessed value.
+- Confirmed 2026-12-05: DoraDeck's whole-list write created task 13 and a later edit moved it from 16:00 to 17:00 under the same id; the Dreame app showed both, so the write, in-place edit and read-back are proven. Deleting by omission and multi-change sends are not yet tried live.
 - Whether three or more rooms follow the same per-room layout.
 - How a write is accepted by the robot: the integration only exposes the schedule as a read property and a delete action, so the write route needed proving on a real robot. PROVEN 2026-12-05: one `set_property(8, 2, <whole list>)` through the Dreame cloud was accepted by the L40 Plus and the read-back matched. Source check (Tasshack dreame-vacuum at commit fec086c): the schedule is property siid 8, piid 2 (`types.py`), the device layer accepts it through its generic `set_property` after checking that every task has at least 9 dash fields, a non-zero id and a `:` in the time (`device.py`, marked "TODO: Convert this to service"), and the protocol sends it as a cloud `set_properties` with the account device id (`protocol.py`). DoraDeck's string and call match all of that.
 - Whether the robot stores schedules with the same fields across firmware versions.
