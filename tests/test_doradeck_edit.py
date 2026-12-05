@@ -231,7 +231,7 @@ def test_apply_refused_when_robot_offline(tmp_path):
 
 def test_state_has_schema_build_and_boot_id(srv):
     d = json.loads(call(srv, "GET", "/api/state")[2])
-    assert d["schema"] == 1 and d["poll_interval"] > 0
+    assert d["schema"] == 1 and d["poll_interval"] > 0 and d["max_tasks"] == 10
     assert d["build"]["boot_id"] and d["build"]["started_at"]
     b = json.loads(call(srv, "GET", "/api/build")[2])
     assert b["boot_id"] == d["build"]["boot_id"] and b["repo"] == "DoraDeck" and "dirty" in b

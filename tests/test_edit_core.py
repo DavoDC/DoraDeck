@@ -141,3 +141,10 @@ def test_editor_has_map_schedule_and_settings_tabs():
     assert "TABS = [['map', 'Map'], ['schedule', 'Schedule'], ['settings', 'Settings']]" in html
     assert 'id="pane-map"' in html and 'id="pane-settings"' in html
     assert "click: function () { location.hash = x[0]; }" in html  # h() binds events by bare name, not onclick
+
+
+def test_header_shows_a_tasks_counter_against_the_cap_and_warns_near_it():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    assert "function taskCount()" in html and "d.max_tasks" in html
+    assert "' of ' + " in html and "' warn'" in html and ".pill.warn" in html

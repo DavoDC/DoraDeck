@@ -29,6 +29,8 @@ body[data-tab=schedule] .pane,body[data-tab=map] #pane-settings,body[data-tab=se
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
 .pill{border:1px solid var(--rule);border-radius:999px;padding:3px 12px;background:var(--paper);font-size:14px}
 .pill b{font-weight:700}
+.pill.warn{border-color:#b45309;background:#fef3c7}
+.pill.full{border-color:#b91c1c;background:#fee2e2}
 .banner{margin:12px 20px 0;padding:10px 14px;border-left:6px solid var(--del);background:#3A2223}
 .banner.info{border-color:var(--signal);background:#3A3216}
 .banner b{display:block}
@@ -210,6 +212,12 @@ function views() {
 
 var TABS = [['map', 'Map'], ['schedule', 'Schedule'], ['settings', 'Settings']];
 function curTab() { var t = (location.hash || '').slice(1); return TABS.some(function (x) { return x[0] === t; }) ? t : 'schedule'; }
+function taskCount() {
+  var ids = {}, d = S.data || {};
+  (d.tasks || []).forEach(function (t) { if (S.draft.deletes.indexOf(t.id) < 0) ids[t.id] = 1; });
+  return Object.keys(ids).length + S.draft.adds.length;
+}
+
 function renderTop() {
   var top = clear($('top'));
   document.body.setAttribute('data-tab', curTab());
@@ -226,6 +234,9 @@ function renderTop() {
   if (d && d.ok) {
     chips.appendChild(h('span', {class: 'pill'}, 'Robot ', h('b', {text: d.offline ? 'offline' : String((d.robot || {}).state)})));
     if (d.robot && d.robot.battery != null) chips.appendChild(h('span', {class: 'pill'}, 'Battery ', h('b', {text: d.robot.battery + '%'})));
+    var cap = d.max_tasks || 10, n = taskCount();
+    chips.appendChild(h('span', {class: 'pill' + (n > cap ? ' full' : n >= cap - 1 ? ' warn' : ''), title: 'The robot holds at most ' + cap + ' tasks'},
+      'Tasks ', h('b', {text: n + ' of ' + cap})));
     chips.appendChild(h('span', {class: 'pill', text: d.source === 'fixture' ? 'Saved data' : 'Live'}));
   }
   top.appendChild(chips);

@@ -124,6 +124,7 @@ class EditHandler(BaseHTTPRequestHandler):
         p["today"] = web.today_name()
         p["schema"] = SCHEMA
         p["poll_interval"] = POLL_SECONDS
+        p["max_tasks"] = ec.MAX_TASKS
         p["build"] = self.build
         return p
 
