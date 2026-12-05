@@ -37,6 +37,7 @@ These facts come from the manufacturer's user manual for the L40 Plus (robot mod
 - Warranty period: 2 years from the sale date, or from delivery if that is later, unless local law says otherwise.
 - Not covered: problems from use that does not follow the manual, tampering or modification by anyone not authorised by the manufacturer, accidental damage, normal wear, and claims without a valid purchase document.
 - The model and serial numbers on the purchase document must match the product.
+- No separate warranty registration is needed: Dreame Support states on its official forum that the warranty is activated automatically once you receive the product, and that service is based on the invoice and order information (reply dated 2026-08-21, https://forum.dreametech.com/forum.php?mod=viewthread&tid=1966). The Australian "Register Your Machine" page showed "Coming Soon" on 2026-12-05.
 - Keep the purchase document. Opening the robot, rooting its firmware or fitting non-approved hardware can void the warranty.
 
 ## Not in the manual
