@@ -29,6 +29,14 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .mapwrap .room:hover{border-color:var(--mute)}
 .mapwrap .room[aria-pressed=true]{border-color:var(--signal);background:rgba(242,194,48,.22)}
 .mapnote{color:var(--mute);margin:8px 0}
+.mapcols{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap}
+.setup{flex:1 1 260px;max-width:340px;border:1px solid var(--rule);padding:14px}
+.setup h3{margin:0 0 10px;font-size:15px}
+.setup .modes{display:flex;gap:8px;margin-bottom:12px}
+.setup .modes button{flex:1}
+.setup .modes button:disabled{opacity:.4;cursor:not-allowed}
+.setup label{display:block;margin:10px 0 4px;color:var(--mute)}
+.setup select{width:100%}
 .pane h2{margin:0 0 8px}
 .pane ul{color:var(--mute);padding-left:20px}
 body[data-tab=map] #week,body[data-tab=map] #banners,body[data-tab=map] #bar,body[data-tab=settings] #week,body[data-tab=settings] #banners,body[data-tab=settings] #bar{display:none}
@@ -198,7 +206,7 @@ window.addEventListener('unhandledrejection', function (ev) { logError(String(ev
 function roomName(id) {
   var rs = (S.data && S.data.rooms) || [];
   for (var i = 0; i < rs.length; i++) if (rs[i].id === id) return rs[i].name;
-  return 'Room ' + id;
+  return (S.mapNames && S.mapNames[id]) || 'Room ' + id;  // the map knows names even while the robot is offline
 }
 function color(id) { return PALETTE[id % PALETTE.length]; }
 function note(text) {
@@ -621,7 +629,10 @@ function renderMap(m) {
   function say() {
     if (!drawn) { note.textContent = 'Drawing the map. The robot can take a few seconds.'; return; }
     note.textContent = S.mapSel.length ? 'Selected: ' + S.mapSel.map(roomName).join(', ') + '. Starting a clean from here comes later.' : 'Click rooms on the map to select them.';
+    renderSetup();
   }
+  S.mapNames = {};
+  m.rooms.forEach(function (r) { S.mapNames[r.id] = r.name; });
   m.rooms.forEach(function (r) {
     var b = h('button', {class: 'room', type: 'button', title: r.name, 'aria-pressed': String(S.mapSel.indexOf(r.id) >= 0), text: r.name,
       style: 'left:' + (r.x / m.w * 100) + '%;top:' + (r.y / m.h * 100) + '%;width:' + (r.w / m.w * 100) + '%;height:' + (r.h / m.h * 100) + '%',
@@ -632,7 +643,30 @@ function renderMap(m) {
       }});
     wrap.appendChild(b);
   });
-  box.appendChild(wrap); box.appendChild(note); say();
+  var left = h('div', {}, wrap, note);
+  box.appendChild(h('div', {class: 'mapcols'}, left, h('aside', {id: 'setup', class: 'setup', 'aria-label': 'Cleaning setup'})));
+  say();
+}
+S.setup = {suction: 1, cycles: 1};
+function renderSetup() {
+  var box = $('setup');
+  if (!box) return;
+  clear(box);
+  box.appendChild(h('h3', {text: 'New setup'}));
+  box.appendChild(h('div', {class: 'modes'},
+    h('button', {type: 'button', 'aria-pressed': 'true', text: 'Vacuum'}),
+    h('button', {type: 'button', disabled: 'disabled', title: 'Dora vacuums only', text: 'Mop'}),
+    h('button', {type: 'button', disabled: 'disabled', title: 'Dora vacuums only', text: 'Vacuum and mop'})));
+  var sel = h('select', {id: 'setup-suction', change: function () { S.setup.suction = Number(sel.value); }});
+  SUCTION.forEach(function (n, i) { sel.appendChild(h('option', {value: String(i), text: n})); });
+  sel.value = String(S.setup.suction);
+  var cyc = h('select', {id: 'setup-cycles', change: function () { S.setup.cycles = Number(cyc.value); }});
+  [1, 2, 3].forEach(function (n) { cyc.appendChild(h('option', {value: String(n), text: n + (n === 1 ? ' time' : ' times')})); });
+  cyc.value = String(S.setup.cycles);
+  box.appendChild(h('p', {text: S.mapSel.length ? 'Rooms: ' + S.mapSel.map(roomName).join(', ') : 'No rooms selected yet.'}));
+  box.appendChild(h('label', {for: 'setup-suction', text: 'Suction'})); box.appendChild(sel);
+  box.appendChild(h('label', {for: 'setup-cycles', text: 'Cleaning passes'})); box.appendChild(cyc);
+  box.appendChild(h('p', {class: 'mapnote', text: 'Preview only. Sending a clean to the robot comes later and you will click it.'}));
 }
 function loadMap() {
   fetch('/api/map').then(function (r) { return r.json(); }).then(renderMap).catch(function () {

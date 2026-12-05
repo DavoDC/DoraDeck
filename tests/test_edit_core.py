@@ -282,3 +282,22 @@ def test_first_map_load_waits_for_the_first_state_read():
     assert "\nif (curTab() === 'map') loadMap();\nrefresh()" not in boot
     first = boot.split("refresh().then(function () {")[1]
     assert "curTab() === 'map'" in first.split("});")[0]  # room names exist before the note uses them
+
+
+def test_map_setup_panel_is_vacuum_only_and_sends_nothing():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    assert "function renderSetup(" in html
+    panel = html.split("function renderSetup(")[1].split("\nfunction ")[0]
+    assert "SUCTION" in panel and "S.setup" in panel and "S.mapSel" in panel
+    assert "Mop" in panel and "disabled" in panel  # greyed, unclickable, for reassurance
+    assert "/api/apply" not in panel and "POST" not in panel and "fetch(" not in panel
+    assert "renderSetup()" in html.split("function renderMap(")[1].split("\nfunction ")[0]
+
+
+def test_room_name_falls_back_to_the_map_names_when_the_robot_is_offline():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    fn = html.split("function roomName(")[1].split("\nfunction ")[0]
+    assert "S.mapNames" in fn
+    assert "S.mapNames" in html.split("function renderMap(")[1].split("\nfunction ")[0]
