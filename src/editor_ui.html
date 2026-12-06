@@ -297,6 +297,7 @@ function h(tag, props) {
   for (var i = 2; i < arguments.length; i++) {
     var c = arguments[i];
     if (c == null || c === false) continue;
+    if (Array.isArray(c)) { c.forEach(function (k) { if (k != null && k !== false) e.appendChild(typeof k === 'string' ? document.createTextNode(k) : k); }); continue; }
     e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
   }
   return e;
