@@ -933,3 +933,10 @@ def test_editor_script_has_no_syntax_error(tmp_path):
     f.write_text(js, encoding="utf-8")
     r = subprocess.run([node, "--check", str(f)], capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
+
+
+def test_saved_rooms_is_the_one_place_that_reads_the_room_list():
+    """Three write paths each swallowed a map-read failure silently; one helper now logs it."""
+    src = (Path(__file__).resolve().parent.parent / "src" / "doradeck_edit.py").read_text(encoding="utf-8")
+    assert src.count('self.map_source()[0] or {}).get("rooms"') == 1
+    assert "room list unavailable" in src

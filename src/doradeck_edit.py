@@ -411,6 +411,14 @@ class EditHandler(BaseHTTPRequestHandler):
 
     floor_seen = {"name": None}
 
+    def _saved_rooms(self):
+        """The active map's rooms as the camera reports them; a failed read is logged and gives no rooms."""
+        try:
+            return (self.map_source()[0] or {}).get("rooms", {})
+        except Exception as e:
+            sys.stderr.write(f"{datetime.now():%H:%M:%S} room list unavailable: {type(e).__name__}: {e}\n")
+            return {}
+
     def _floor_check(self, maps):
         """A floor switch drops the cached live map at once, so a floor's name never sits over the other floor's picture."""
         name = maps[0]["name"] if maps else None
@@ -654,11 +662,7 @@ class EditHandler(BaseHTTPRequestHandler):
             self._json(409, {"ok": False, "error": "Another write is running. Wait for it to finish."})
             return
         try:
-            try:
-                rooms = (self.map_source()[0] or {}).get("rooms", {})
-                previous = {str(k): v.get("order", 0) for k, v in rooms.items()}
-            except Exception:
-                previous = {}
+            previous = {str(k): v.get("order", 0) for k, v in self._saved_rooms().items()}
             try:
                 r = dw.clear_cleaning_order(self.settings, previous, snapshot_dir=self.snapshot_dir or dw.SNAPSHOT_DIR,
                                             post=getattr(self, "order_post", None))
@@ -715,10 +719,7 @@ class EditHandler(BaseHTTPRequestHandler):
                 self._json(409, {"ok": False, "error": "Another write is running. Wait for it to finish."})
                 return
             try:
-                try:
-                    rooms = (self.map_source()[0] or {}).get("rooms", {})
-                except Exception:
-                    rooms = {}
+                rooms = self._saved_rooms()
                 ids = [str(k) for k, v in rooms.items() if v.get("name") == name]
                 if len(ids) != 1:
                     self._json(400, {"ok": False, "error": "That room is not on the robot map."})
@@ -796,10 +797,7 @@ class EditHandler(BaseHTTPRequestHandler):
             self._json(409, {"ok": False, "error": "Another write is running. Wait for it to finish."})
             return
         try:
-            try:
-                rooms = (self.map_source()[0] or {}).get("rooms", {})
-            except Exception:
-                rooms = {}
+            rooms = self._saved_rooms()
             orders = {str(k): v.get("order", 0) for k, v in rooms.items()}
             ids = [str(k) for k, v in rooms.items() if v.get("name") == name]
             if len(ids) != 1 or (value is not None and value < 1):
