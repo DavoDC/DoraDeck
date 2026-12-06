@@ -86,17 +86,20 @@ def main(argv):
             return 1
         print("set_property returned:", json.dumps(result)[:300])
         return 0 if result else 1
-    if mode == "delete":
-        task_id = int(sys.stdin.read().strip())
+    if mode == "delete":  # one task id per stdin line, one login for all of them; stops at the first refusal
+        ids = [int(x) for x in sys.stdin.read().split()]
         proto = make_protocol(data)
         connect_ready(proto)
-        # the id MUST be a string: an int returns code 0 but deletes nothing (live 2026-12-06). The integration (device.py delete_scheduled_task) deletes with action siid 8 aiid 1 and piid 3 (SCHEDULE_ID)
-        result = proto.action(8, 1, [{"piid": 3, "value": str(task_id)}]) if hasattr(proto, "action") else None
-        print("delete returned:", json.dumps(result)[:300])
-        code = result.get("code") if isinstance(result, dict) else None
-        if code is None and isinstance(result, dict):
-            code = (result.get("result") or {}).get("code") if isinstance(result.get("result"), dict) else None
-        return 0 if code == 0 else 1
+        for task_id in ids:
+            # the id MUST be a string: an int returns code 0 but deletes nothing (live 2026-12-06).
+            result = proto.action(8, 1, [{"piid": 3, "value": str(task_id)}]) if hasattr(proto, "action") else None
+            print("delete", task_id, "returned:", json.dumps(result)[:300])
+            code = result.get("code") if isinstance(result, dict) else None
+            if code is None and isinstance(result, dict) and isinstance(result.get("result"), dict):
+                code = result["result"].get("code")
+            if code != 0:
+                return 1
+        return 0
     raise SystemExit("mode must be probe, read, check, write or delete")
 
 

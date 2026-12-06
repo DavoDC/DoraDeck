@@ -308,3 +308,26 @@ def test_set_cleaning_sequence_posts_the_ids_in_order(tmp_path):
     r = w.set_cleaning_sequence(s, [3, 1, 2], {}, snapshot_dir=tmp_path, post=lambda p, b: calls.append((p, b)))
     assert r == {"cleared": False, "order": [3, 1, 2]}
     assert calls == [(w.SEQUENCE_SERVICE, {"entity_id": "vacuum.d", "cleaning_sequence": [3, 1, 2]})]
+
+
+def test_action_mode_uses_one_batched_delete_when_the_transport_offers_it():
+    class T:
+        def __init__(self):
+            self.calls = []
+
+        def delete_many(self, ids):
+            self.calls.append(("many", list(ids)))
+
+        def delete(self, i):
+            self.calls.append(("one", i))
+
+        def send(self, value):
+            self.calls.append(("send", value))
+
+        def read(self):
+            return "9-1-13:00-1111111-1-1-0-0-1"
+
+    t = T()
+    dw.apply_changes(["9-1-13:00-1111111-1-1-0-0-1"], [5, 6], "5-1-13:00-1111111-1-1-0-0-1;6-1-13:00-1111111-1-1-0-0-1",
+                     t, snapshot_dir=__import__("tempfile").mkdtemp(), delete_mode="action")
+    assert t.calls[0] == ("many", [5, 6]) and t.calls[1][0] == "send"

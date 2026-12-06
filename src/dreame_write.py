@@ -126,8 +126,11 @@ def apply_changes(new_tasks, delete_ids, existing_raw, transport, snapshot_dir=S
     (snap / f"snapshot-{time.strftime('%Y%m%d-%H%M%S')}.txt").write_text(existing_raw + "\n", encoding="utf-8")
     try:
         if delete_mode == "action":  # live 2026-12-06: the robot ignores omitted tasks, so delete first (frees slots under the 10 cap)
-            for d in delete_ids:
-                transport.delete(d)
+            if delete_ids and hasattr(transport, "delete_many"):  # one login for all deletes (each login is several seconds)
+                transport.delete_many(delete_ids)
+            else:
+                for d in delete_ids:
+                    transport.delete(d)
         if new_tasks or replace_tasks or delete_mode == "omit":
             transport.send(value)
     except Exception as e:  # report where it stopped; the snapshot is the way back
@@ -235,6 +238,9 @@ class ContainerTransport:
 
     def delete(self, task_id):
         self._run("delete", str(int(task_id)))
+
+    def delete_many(self, task_ids):
+        self._run("delete", "\n".join(str(int(t)) for t in task_ids))
 
     def read(self):
         """Ground truth: the robot's own stored value (read-only), not the HA attribute, which lags the robot."""
