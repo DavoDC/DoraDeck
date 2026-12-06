@@ -439,3 +439,15 @@ def test_room_table_rows_carry_area_minutes_plan_settings_and_map_order():
     assert (k["m2"], k["minutes"], k["suction"], k["cycles"], k["order"]) == (8.5, 18.3, "Intense", 1, 3)
     assert rows[0]["rough"] and rows[0]["suction"] is None and rows[0]["order"] is None
     assert ec.room_table(cam)[0]["m2"] is None  # no analysis, still a table
+
+
+def test_watch_source_fires_once_when_a_source_file_changes(tmp_path):
+    import os
+    import threading
+    import doradeck_edit as de
+    (tmp_path / "a.py").write_text("x = 1")
+    hit = threading.Event()
+    threading.Thread(target=de.watch_source, args=(hit.set, 0.05, tmp_path), daemon=True).start()
+    assert not hit.wait(0.3)
+    os.utime(tmp_path / "a.py", ns=(1, 1))
+    assert hit.wait(2)

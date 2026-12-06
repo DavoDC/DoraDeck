@@ -505,3 +505,32 @@ def test_set_room_setting_saves_validates_and_backs_up(tmp_path):
     assert list((tmp_path / "bk").glob("planner-*.json"))
     with pytest.raises(planner.PlannerError):
         planner.set_room_setting("Hall", 9, 1, path=f, backup_dir=tmp_path / "bk")
+
+
+def test_set_weekly_saves_validates_and_backs_up(tmp_path):
+    import json
+    import planner
+    f = tmp_path / "planner.json"
+    f.write_text(json.dumps({"cleans_per_week": {"Hall": 1}}), encoding="utf-8")
+    out = planner.set_weekly("Hall", 2, path=f, backup_dir=tmp_path / "bk")
+    assert out["Hall"] == 2
+    assert json.loads(f.read_text(encoding="utf-8"))["cleans_per_week"]["Hall"] == 2
+    assert list((tmp_path / "bk").glob("planner-*.json"))
+    with pytest.raises(planner.PlannerError):
+        planner.set_weekly("Hall", 3, path=f, backup_dir=tmp_path / "bk")
+    assert json.loads(f.read_text(encoding="utf-8"))["cleans_per_week"]["Hall"] == 2  # a refused value writes nothing
+    assert "Hall" not in planner.set_weekly("Hall", None, path=f)
+
+
+def test_room_table_rows_carry_weekly_and_daily():
+    cam = {"rooms": {"1": {"room_id": 1, "name": "Kitchen"}, "2": {"room_id": 2, "name": "Den"}, "3": {"room_id": 3, "name": "Study"}}}
+    rows = {r["name"]: r for r in ec.room_table(cam, None, {}, {"Den": 2}, ["Kitchen"])}
+    assert rows["Kitchen"]["daily"] and rows["Kitchen"]["weekly"] == 7
+    assert rows["Den"]["weekly"] == 2 and not rows["Den"]["daily"]
+    assert rows["Study"]["weekly"] == 1
+
+
+def test_editor_page_has_per_week_column_totals_and_info_panel():
+    from pathlib import Path
+    html = (Path(ec.__file__).parent / "editor_ui.html").read_text(encoding="utf-8")
+    assert "['Per week', 'weekly']" in html and "'Totals'" in html and "roominfo" in html
