@@ -941,3 +941,50 @@ def test_saved_rooms_is_the_one_place_that_reads_the_room_list():
     assert src.count("self._saved_rooms()") >= 3  # order, suction/cycles save and mode paths all use it
     assert not re.search(r"except Exception:\s+(rooms|previous) = \{\}", src)  # no silent swallow left
     assert "room list unavailable" in src
+
+
+def start_setting(tmp_path, monkeypatch, pair):
+    import planner
+    saved = {}
+    monkeypatch.setattr(planner, "load_config", lambda *a, **k: {"room_settings": {"Kitchen": pair} if pair else {}})
+    monkeypatch.setattr(planner, "set_room_setting", lambda name, su, cy, **k: saved.update({name: (1 if su is None else su, 1 if cy is None else cy)}) or saved)
+    return start_mode(tmp_path, monkeypatch, settings_pair=pair or (None, None)), saved
+
+
+def test_room_edit_suction_sends_both_known_values_and_never_invents_the_other(tmp_path, monkeypatch):
+    s, _ = start_setting(tmp_path, monkeypatch, (2, 3))
+    posted = []
+    s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append((p, b)))
+    try:
+        tok = csrf_of(s)
+        status, _, out = call(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "suction", "value": 3}, {"X-CSRF": tok})
+        assert status == 200 and json.loads(out)["robot"] is True
+        assert posted == [(ed.dw.ROOM_SERVICE, {"entity_id": "vacuum.dora_l40", "segment_id": [2], "suction_level": [3], "repeats": [3]})]
+    finally:
+        s.shutdown()
+        s.server_close()
+    s, _ = start_setting(tmp_path, monkeypatch, None)  # nothing saved for the room: the other value is unknown
+    posted.clear()
+    s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append((p, b)))
+    try:
+        tok = csrf_of(s)
+        status, _, out = call(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "cycles", "value": 2}, {"X-CSRF": tok})
+        d = json.loads(out)
+        assert status == 200 and d["robot"] is False and "other value" in d["warning"] and posted == []
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_room_edit_suction_cycles_and_order_refuse_a_saved_floor(tmp_path, monkeypatch):
+    s, _ = start_setting(tmp_path, monkeypatch, (2, 1))
+    posted = []
+    s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append(b))
+    try:
+        tok = csrf_of(s)
+        for field in ("suction", "cycles", "order"):
+            status, _, out = call(s, "POST", "/api/room-edit?map=" + SAVED_KEY, {"room": "Kitchen", "field": field, "value": 1}, {"X-CSRF": tok})
+            assert status == 409 and posted == [], field
+    finally:
+        s.shutdown()
+        s.server_close()

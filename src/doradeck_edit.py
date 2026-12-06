@@ -701,6 +701,9 @@ class EditHandler(BaseHTTPRequestHandler):
             self._room_log(name, "-", "weekly", value, "ok", f"saved locally, now {saved.get(name, 1)} (no robot call)")
             self._json(200, {"ok": True, "room": name, "weekly": saved.get(name, 1)})
             return
+        if field in ("suction", "cycles", "order") and parse_qs(urlsplit(self.path).query).get("map", [CURRENT_KEY])[0] != CURRENT_KEY:
+            self._json(409, {"ok": False, "error": "Only the floor on the robot can be changed."})
+            return
         if field == "mode":  # one-way: DoraDeck only moves a room to Vac. Not stored locally; the robot holds the mode.
             if value != 0:
                 self._json(400, {"ok": False, "error": "DoraDeck can only set a room to Vac."})
@@ -763,27 +766,37 @@ class EditHandler(BaseHTTPRequestHandler):
             self._room_log(name, "-", field, value, "ok", f"saved locally, was {cur} now {saved.get(name)} (robot call follows if online)")
             out = {"ok": True, "room": name, "suction": saved.get(name, (None, None))[0], "cycles": saved.get(name, (None, None))[1], "robot": False}
             if value is not None and not write_block(self) and not self._payload(state)["offline"]:
-                try:  # also set it on the robot, so the Dreame app shows the same value
-                    rooms = (self.map_source()[0] or {}).get("rooms", {})
-                    ids = [k for k, v in rooms.items() if v.get("name") == name]
-                    if len(ids) == 1:
-                        have = saved.get(name) or (None, None)  # the robot service needs BOTH values every call
-                        su = value if field == "suction" else (1 if have[0] is None else have[0])
-                        cy = value if field == "cycles" else (1 if have[1] is None else have[1])
-                        t0 = time.time()
-                        res = dw.set_room_cleaning(self.settings, ids[0], su, cy, post=getattr(self, "order_post", None))
-                        self._room_log(name, ids[0], field, value, "ok", f"{res.get('body')} status {res.get('status')} in {time.time() - t0:.1f}s")
-                        out["robot"] = True
+                if None in cur:  # the robot service needs BOTH values and DoraDeck will not invent the other one
+                    out["warning"] = "Saved in DoraDeck. Set the other value too, then both go to the robot together."
+                elif not self.write_lock.acquire(blocking=False):
+                    out["warning"] = "Saved in DoraDeck, but another write is running, so the robot was not updated."
+                else:
+                    ids = []
+                    try:  # also set it on the robot, so the Dreame app shows the same value
                         reset = getattr(self.map_source, "reset", None)
                         if reset:
-                            reset()
-                except dw.WriteRefused as e:
-                    self._room_log(name, ids[0] if len(ids) == 1 else "?", field, value, "FAILED", getattr(e, "detail", "") or str(e))
-                    self._send_log(e, {"new_tasks": [], "edits": [], "deletes": []})
-                    out["warning"] = str(e)
-                except Exception as e:
-                    sys.stderr.write(f"{datetime.now():%H:%M:%S} room robot write failed: {type(e).__name__}: {e}\n")
-                    out["warning"] = "Saved in DoraDeck, but the robot could not be updated."
+                            reset()  # ids come from a fresh read, never a cache from before a floor change
+                        rooms = self._saved_rooms()
+                        ids = [k for k, v in rooms.items() if v.get("name") == name]
+                        if len(ids) == 1:
+                            su, cy = (value, cur[1]) if field == "suction" else (cur[0], value)
+                            t0 = time.time()
+                            res = dw.set_room_cleaning(self.settings, ids[0], su, cy, post=getattr(self, "order_post", None))
+                            self._room_log(name, ids[0], field, value, "ok", f"{res.get('body')} status {res.get('status')} in {time.time() - t0:.1f}s")
+                            out["robot"] = True
+                            if reset:
+                                reset()
+                        else:
+                            out["warning"] = "Saved in DoraDeck, but that room is not on the robot map."
+                    except dw.WriteRefused as e:
+                        self._room_log(name, ids[0] if len(ids) == 1 else "?", field, value, "FAILED", getattr(e, "detail", "") or str(e))
+                        self._send_log(e, {"new_tasks": [], "edits": [], "deletes": []})
+                        out["warning"] = str(e)
+                    except Exception as e:
+                        sys.stderr.write(f"{datetime.now():%H:%M:%S} room robot write failed: {type(e).__name__}: {e}" + chr(10))
+                        out["warning"] = "Saved in DoraDeck, but the robot could not be updated."
+                    finally:
+                        self.write_lock.release()
             self._json(200, out)
             return
         block = write_block(self)
@@ -797,6 +810,9 @@ class EditHandler(BaseHTTPRequestHandler):
             self._json(409, {"ok": False, "error": "Another write is running. Wait for it to finish."})
             return
         try:
+            reset = getattr(self.map_source, "reset", None)
+            if reset:
+                reset()  # ids come from a fresh read, never a cache from before a floor change
             rooms = self._saved_rooms()
             orders = {str(k): v.get("order", 0) for k, v in rooms.items()}
             ids = [str(k) for k, v in rooms.items() if v.get("name") == name]
