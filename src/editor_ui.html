@@ -610,6 +610,14 @@ function renderFoot() {  // the build stamp: sha (* = uncommitted edits) and whe
 function closeOverlay() { S.editing = null; S.modal = null; clear($('overlay')); }
 document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') closeOverlay(); });
 
+function draftLocked() {  // a draft can only be sent by the robot, so it is locked whenever the robot cannot be read or is offline
+  return !!(S.data && (S.data.stale || S.data.offline));
+}
+function draftLockWhy() {
+  if (S.data && S.data.stale) return 'Showing the last saved state, view only';
+  return draftLocked() ? 'Robot offline: its schedule is unknown, so tasks cannot be changed' : '';
+}
+
 function openDrawer(v, day) {
   if (v && v.status === 'deleted') {
     S.editing = {mode: 'undelete', v: v};
@@ -643,7 +651,7 @@ function renderDrawer() {
     dr.appendChild(h('p', {text: 'It is marked for deletion in your draft. Nothing is sent until you review and send.'}));
     dr.appendChild(h('div', {class: 'actions'},
       h('button', {class: 'btn', type: 'button', text: 'Close', click: closeOverlay}),
-      h('button', {class: 'btn primary', type: 'button', text: 'Keep this task', click: function () {
+      h('button', {class: 'btn primary', type: 'button', disabled: draftLocked(), title: draftLockWhy(), text: 'Keep this task', click: function () {
         S.draft.deletes = S.draft.deletes.filter(function (i) { return i !== e.v.id; });
         closeOverlay(); renderWeek(); renderBar(); }})));
     ov.appendChild(dr);
@@ -703,13 +711,13 @@ function renderDrawer() {
   var err = h('div', {class: 'err', role: 'alert'});
   dr.appendChild(err);
   var acts = h('div', {class: 'actions'});
-  var frozen = !!(S.data && S.data.stale);  // last saved state: look, never change
-  if (e.mode !== 'new') acts.appendChild(h('button', {class: 'btn danger', type: 'button', disabled: frozen, text: e.mode === 'add' ? 'Remove from draft' : 'Delete task', click: function () {
+  var frozen = draftLocked();  // last saved state or offline: look, never change
+  if (e.mode !== 'new') acts.appendChild(h('button', {class: 'btn danger', type: 'button', disabled: frozen, title: draftLockWhy(), text: e.mode === 'add' ? 'Remove from draft' : 'Delete task', click: function () {
     if (e.mode === 'add') S.draft.adds = S.draft.adds.filter(function (a) { return a !== e.v.add; });
     else { delete S.draft.edits[e.v.id]; if (S.draft.deletes.indexOf(e.v.id) < 0) S.draft.deletes.push(e.v.id); }
     closeOverlay(); renderWeek(); renderBar(); }}));
   acts.appendChild(h('button', {class: 'btn', type: 'button', text: 'Cancel', click: closeOverlay}));
-  acts.appendChild(h('button', {class: 'btn primary', type: 'button', disabled: frozen, title: frozen ? 'Showing the last saved state, view only' : '', text: 'Save to draft', click: function () {
+  acts.appendChild(h('button', {class: 'btn primary', type: 'button', disabled: frozen, title: draftLockWhy(), text: 'Save to draft', click: function () {
     if (!/^\d\d:\d\d$/.test(e.time)) { err.textContent = 'Pick a start time.'; return; }
     if (!e.days.length) { err.textContent = 'Pick at least one day.'; return; }
     if (!e.rooms.length) { err.textContent = 'Pick at least one room.'; return; }
@@ -876,7 +884,10 @@ function renderModal() {
   var needType = pv.ok && (pv.deletes || []).length > 0;
   var typed = h('input', {type: 'text', id: 'f-type', autocomplete: 'off', value: m.typed || ''});
   var send = h('button', {class: 'btn danger', type: 'button', text: 'Send to robot', click: function () { doSend(m); }});
-  function gate() { m.typed = typed.value; send.disabled = !(pv.ok && d.writes_enabled && (!needType || typed.value.trim().toLowerCase() === 'send')); }
+  function gate() {
+    m.typed = typed.value; send.disabled = !(pv.ok && d.writes_enabled && (!needType || typed.value.trim().toLowerCase() === 'send'));
+    send.title = d.writes_enabled ? '' : (d.write_block || 'Sending is not available.');  // say why it is locked
+  }
   if (pv.ok && !d.writes_enabled) box.appendChild(h('p', {class: 'banner info', style: 'margin:12px 0'}, d.write_block || 'Sending is not available.'));
   if (needType && d.writes_enabled) {
     box.appendChild(h('div', {class: 'field'}, h('label', {for: 'f-type', text: 'This deletes ' + pv.deletes.length + ' task(s). Type send to confirm.'}), typed));
@@ -1091,8 +1102,9 @@ function roomTable(rows) {
   var body = h('tbody');
   var tm = 0;
   function pickCell(r, field, opts, cur, onDone) {
-    var sel = h('select', {'aria-label': field + ' for ' + r.name, disabled: (field === 'order' && offline) || (field === 'weekly' && r.daily),
-      title: field === 'order' && offline ? 'Robot offline: the order cannot be changed' : ''});
+    var robotLocked = offline && field !== 'weekly';  // every field except Per week is sent to the robot, so it locks offline
+    var sel = h('select', {'aria-label': field + ' for ' + r.name, disabled: robotLocked || (field === 'weekly' && r.daily),
+      title: robotLocked ? 'Robot offline: the ' + field + ' cannot be changed' : ''});
     if (field !== 'weekly') sel.appendChild(h('option', {value: '', text: field === 'order' ? 'Not set' : 'Default'}));
     opts.forEach(function (o) { sel.appendChild(h('option', {value: String(o[0]), text: o[1]})); });
     var td = h('td', {class: 'pick'}, sel);
@@ -1104,7 +1116,7 @@ function roomTable(rows) {
       sel.disabled = true; td.className = 'pick'; status.textContent = 'Saving ' + r.name + '...'; S.saving = (S.saving || 0) + 1;
       api('/api/room-edit', {room: r.name, field: field, value: v}).then(function (res) {
         S.saving = Math.max(0, (S.saving || 1) - 1);
-        sel.disabled = (field === 'order' && offline) || (field === 'weekly' && r.daily);
+        sel.disabled = (field !== 'weekly' && offline) || (field === 'weekly' && r.daily);
         if (!res.ok) { sel.value = last; tint(sel, field); td.className = 'pick bad'; status.textContent = (res.json && res.json.error) || 'Could not save that change.'; return; }
         last = sel.value; tint(sel, field); td.className = 'pick saved';
         status.textContent = res.json.warning ? res.json.warning : field === 'weekly' ? r.name + ' saved.' : r.name + (res.json.robot ? ' saved and sent to the robot.' : ' saved in DoraDeck only (robot offline).');
@@ -1276,7 +1288,7 @@ function renderSetup() {
   var known = pv.every(function (v) { return v != null; }), same = pv.every(function (v) { return v === pv[0]; });
   var shown = picked.length && known && same ? pv[0] : null;  // the mode the picked rooms all share, else none pressed
   var canEdit = !offline && !S.readonlyMap && picked.length > 0;
-  var vacBtn = h('button', {type: 'button', 'aria-pressed': String(shown === 0), disabled: !canEdit, text: 'Vac', click: function () { sendVac(); }});
+  var vacBtn = h('button', {type: 'button', 'aria-pressed': String(shown === 0), disabled: !canEdit, text: 'Vac', title: offline ? 'Robot offline: the mode cannot be changed' : '', click: function () { sendVac(); }});
   box.appendChild(h('div', {class: 'modes'},
     vacBtn,
     h('button', {type: 'button', 'aria-pressed': String(shown === 1), disabled: true, title: NO_MOP_TITLE, text: 'Mop'}),
@@ -1307,7 +1319,7 @@ function renderSetup() {
   function field(label, id, key, opts) {
     var vals = picked.map(function (r) { return r[key]; });
     var same = vals.every(function (v) { return v === vals[0]; });
-    var sel = h('select', {id: id, disabled: offline, 'aria-label': label});
+    var sel = h('select', {id: id, disabled: offline, 'aria-label': label, title: offline ? 'Robot offline: the ' + (key === 'suction_id' ? 'suction' : 'cycles') + ' cannot be changed' : ''});
     if (!same) sel.appendChild(h('option', {value: 'mixed', text: 'Mixed'}));
     sel.appendChild(h('option', {value: '', text: 'Default'}));
     opts.forEach(function (o) { sel.appendChild(h('option', {value: String(o[0]), text: o[1]})); });
