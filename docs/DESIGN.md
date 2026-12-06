@@ -65,3 +65,7 @@ The robot's own map as the home screen, with rooms you click to set up, and an a
 3. Icon rows for suction and cycles.
 4. Settings pane, history, device status.
 5. Map buttons (Start, Dock, Zone): confirm dialog, vacuum only, David clicks.
+
+## Map labels and the Map table
+
+Room labels on the map are dark pills sized to their text, with a white outline so they read on any room colour. After drawing, a spacing step nudges overlapping pills apart and keeps each one inside the map. The Map table colours its cells by meaning and darker always means more: blue for suction, green for cycles, violet for cleans per week. The table uses the full page width with a short plain-language panel beside it that stacks under the table on narrow screens.

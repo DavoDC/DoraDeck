@@ -36,3 +36,11 @@ The map image draws a number badge per room when a custom cleaning order is set.
 ## Rooms table on the Map tab
 
 The Map tab shows a Rooms table beside the map: area (m², `~` when partly hidden on the map), minutes for one clean, the suction and cycles the weekly plan sends (a dash means the robot default), and the map's current cleaning order. It comes from `/api/map` (`table`), is read-only, and falls back to a table without areas if the planner or its config fails.
+
+## Two tasks a day
+
+Load weekly plan builds one task for the daily base rooms (run at 13:00, repeating every day) and, for each day that has other rooms, a second task at 14:00 for just those rooms. That is at most eight tasks, inside the robot's limit of ten, and the robot gets a break between the two runs. `check_plan` accepts both run times. The code is `edit_core.plan_edit` and `dreame_sched.EXTRA_TIME`.
+
+## Rooms table moved to the Map table tab
+
+The rooms table is now its own tab, Map table, and the Map tab holds the map beside the Room setup and Cleaning order panels. Every cell is editable: Suction and Cycles save to `room_settings`, Per week saves to `cleans_per_week` (1 or 2; daily base rooms show Daily and are fixed), and Order is sent to the robot at once. Columns sort, a Totals row sums area, minutes, cycles and weekly cleans, and a short panel on the right explains the colours. These plan settings reach the robot only through Load weekly plan; Home Assistant does not expose per-room settings to read back.
