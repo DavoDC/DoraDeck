@@ -45,6 +45,9 @@ These facts come from the manufacturer's user manual for the L40 Plus (robot mod
 - The robot keeps one saved map per floor. To clean another floor, move the robot there and select that floor's map in the app.
 - A floor cleaned for the first time needs its map created first: Map Management > Create > Save on the plugin homepage.
 - The self-cleaning function only works if the base station (or self-wash base) is on the same floor as the robot. Otherwise turn self-cleaning off for that floor.
+- The app has a Multi-floor Maps switch (Map Editing > Multi-Floor Map Management). Off means only the map in use is saved. On allows 2 to 4 saved maps, each with its own edit tools and a Create Map button.
+- Save conditions in the app: the first map saves only if the robot starts from the base and returns to it; further maps save only if the robot returns automatically to its original position after the clean. A jumbled map or odd route means delete that map and map again.
+- Maps can be backed up and restored from the same screen; back up before adding a floor.
 - Per the printed manual, moving the robot unexpectedly can make it re-position, and it recreates a map if re-positioning fails.
 
 ## Not in the manual
