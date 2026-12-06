@@ -425,3 +425,17 @@ def test_clear_order_is_refused_while_writes_are_disabled_and_needs_csrf_and_con
     finally:
         s.shutdown()
         s.server_close()
+
+
+def test_room_table_rows_carry_area_minutes_plan_settings_and_map_order():
+    import edit_core as ec
+    cam = {"rooms": {"1": {"name": "Kitchen", "order": 3, "visibility": "Visible"},
+                     "2": {"name": "Attic", "order": 0, "visibility": "Hidden"},
+                     "3": {"name": "Bath", "visibility": "Visible"}}}
+    an = {"areas": {"Kitchen": {"m2": 8.5, "rough": False}, "Bath": {"m2": 1.5, "rough": True}}, "room_minutes": {"Kitchen": 18.3, "Bath": 3.2}}
+    rows = ec.room_table(cam, an, {"Kitchen": (2, 1)})
+    assert [r["name"] for r in rows] == ["Bath", "Kitchen"]  # hidden room left out, sorted by name
+    k = rows[1]
+    assert (k["m2"], k["minutes"], k["suction"], k["cycles"], k["order"]) == (8.5, 18.3, "Intense", 1, 3)
+    assert rows[0]["rough"] and rows[0]["suction"] is None and rows[0]["order"] is None
+    assert ec.room_table(cam)[0]["m2"] is None  # no analysis, still a table

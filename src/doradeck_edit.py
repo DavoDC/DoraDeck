@@ -254,6 +254,12 @@ class EditHandler(BaseHTTPRequestHandler):
             return
         w, h = png_size(png)
         out = dict(ec.map_layout(cam), available=True, w=w, h=h)
+        try:  # the room table is a bonus: a planner or config problem must never hide the map
+            cfg = planner.load_config()
+            out["table"] = ec.room_table(cam, planner.analyse(cam, png, cfg), cfg["room_settings"])
+        except Exception as e:
+            sys.stderr.write(f"{datetime.now():%H:%M:%S} room table without areas: {type(e).__name__}: {e}\n")
+            out["table"] = ec.room_table(cam)
         if stale_at:
             out["stale_at"] = stale_at  # the robot gave no layout, so this is the last saved map
         self._json(200, out)

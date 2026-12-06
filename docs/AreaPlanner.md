@@ -32,3 +32,7 @@ Copy `config/planner.example.json` to `config/planner.json` (gitignored). Every 
 ## Removing the numbered order badges
 
 The map image draws a number badge per room when a custom cleaning order is set. The Map tab has a "Remove cleaning order numbers" button: it saves the current order to `config/snapshots/order-*.json`, then asks Home Assistant to set an empty cleaning sequence (the integration's documented way to turn the custom order off). Unverified on this install: the service name comes from the integration docs, and a forum post says the app's own Cleaning Sequence switch may need to be off too. Same gates as a send: writes enabled, live robot, confirm.
+
+## Rooms table on the Map tab
+
+The Map tab shows a Rooms table beside the map: area (m², `~` when partly hidden on the map), minutes for one clean, the suction and cycles the weekly plan sends (a dash means the robot default), and the map's current cleaning order. It comes from `/api/map` (`table`), is read-only, and falls back to a table without areas if the planner or its config fails.

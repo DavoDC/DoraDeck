@@ -391,7 +391,7 @@ def test_settings_pane_lists_per_room_suction_and_cycles_read_only():
 def test_map_panel_does_not_shift_and_selection_is_disabled_offline():
     from pathlib import Path
     html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
-    assert ".mapleft .mapnote{width:0;min-width:100%}" in html  # a long note must not widen the column
+    assert ".mapfoot{display:flex" in html and "mapfoot'}, note, orderBtn" in html  # the note sits full width below both columns, never inside the map column
     assert ".setup{flex:0 0 300px" in html
     fn = html.split("function renderMap(")[1].split("\nfunction ")[0]
     assert "disabled: offline" in fn and "mapleft" in fn
@@ -418,10 +418,10 @@ def test_large_map_button_is_a_corner_overlay():
 def test_setup_panel_stays_right_of_a_large_map():
     from pathlib import Path
     html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
-    assert ".mapcols{display:flex;gap:20px;align-items:flex-start;flex-wrap:nowrap}" in html
+    assert ".mapcols{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap}" in html
     assert ".mapleft{flex:0 1 auto;min-width:0" in html  # the setup panel hugs the map
     assert "dragstart" in html and "draggable: 'false'" in html  # native image drag would break panning
-    assert "@media (max-width:760px){.mapcols{flex-wrap:wrap}" in html
+    assert "@media (max-width:760px){.mapleft{flex-basis:100%}}" in html
 
 
 def test_settings_pane_links_to_ha_device_page():

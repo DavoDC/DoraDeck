@@ -161,3 +161,31 @@ def plan_edit(attrs, week=None, settings=None):
             add["settings"] = planned
         adds.append(add)
     return {"adds": adds, "deletes": sorted(t["id"] for t in _tasks(attrs)), "missing": []}
+
+
+SUCTION_NAMES = ("Quiet", "Standard", "Intense", "Max")
+
+
+def room_table(cam, analysis=None, settings=None):
+    """One row per visible room for the Map tab table: area, minutes, the plan's suction and cycles, and the map's cleaning order.
+
+    `analysis` is planner.analyse output (area and minutes), `settings` is config room_settings. Either may be missing;
+    the cells are then None and the page shows a dash. Read-only."""
+    areas = (analysis or {}).get("areas") or {}
+    mins = (analysis or {}).get("room_minutes") or {}
+    settings = settings or {}
+    rows = []
+    for r in ((cam or {}).get("rooms") or {}).values():
+        if r.get("visibility") == "Hidden":
+            continue
+        name = r.get("name")
+        su, cy = settings.get(name, (None, None))
+        try:
+            order = int(r.get("order") or 0)
+        except (TypeError, ValueError):
+            order = 0
+        rows.append({"name": name, "m2": (areas.get(name) or {}).get("m2"), "rough": bool((areas.get(name) or {}).get("rough")),
+                     "minutes": mins.get(name), "suction": SUCTION_NAMES[su] if su is not None else None,
+                     "cycles": cy, "order": order or None})
+    rows.sort(key=lambda x: str(x["name"]))
+    return rows

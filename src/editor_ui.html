@@ -54,10 +54,23 @@ body[data-tab=map]{overflow:hidden}
 .mapwrap .room:hover{border-color:var(--mute)}
 .mapwrap .room[aria-pressed=true]{border-color:var(--signal);background:rgba(242,194,48,.22)}
 .mapnote{color:var(--mute);margin:8px 0}
-.mapcols{display:flex;gap:20px;align-items:flex-start;flex-wrap:nowrap}
+.mapcols{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap}
+.mapside{flex:1 1 340px;min-width:300px;display:flex;flex-direction:column;gap:16px;max-height:calc(100vh - 230px)}
+.mapside .setup{flex:none}
+.roomtab{border:1px solid var(--rule);padding:14px;flex:1 1 auto;min-height:140px;overflow:auto}
+.roomtab h3{margin:0 0 10px;font-size:15px}
+.roomtab table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.roomtab th{position:sticky;top:-14px;background:var(--paper);text-align:right;font-weight:600;color:var(--mute);padding:4px 8px;border-bottom:1px solid var(--rule)}
+.roomtab td{text-align:right;padding:3px 8px;border-bottom:1px solid var(--rule)}
+.roomtab th:first-child,.roomtab td:first-child{text-align:left}
+.roomtab td.dash{color:var(--mute)}
+.roomtab tr.sel td:first-child{color:var(--signal);font-weight:600}
+.roomtab tfoot td{font-weight:600;border-bottom:0}
+.roomtab .fine{color:var(--mute);margin:8px 0 0}
 .mapleft{flex:0 1 auto;min-width:0;max-width:100%}
-@media (max-width:760px){.mapcols{flex-wrap:wrap}.mapleft{flex-basis:100%}}
-.mapleft .mapnote{width:0;min-width:100%}
+.mapfoot{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:4px}
+.mapfoot .mapnote{margin:8px 0;flex:1 1 auto}
+@media (max-width:760px){.mapleft{flex-basis:100%}.mapside{max-height:none}}
 .room:disabled{cursor:not-allowed}
 .setup{flex:0 0 300px;border:1px solid var(--rule);padding:14px}
 .setup h3{margin:0 0 10px;font-size:15px}
@@ -710,7 +723,7 @@ function renderMap(m) {
     if (!drawn) { note.textContent = 'Drawing the map. The robot can take a few seconds.'; return; }
     var old = m.stale_at ? 'Last saved map from ' + String(m.stale_at).replace('T', ' ') + ' (robot offline). ' : '';
     note.textContent = old + (S.mapSel.length ? 'Selected: ' + S.mapSel.map(roomName).join(', ') + '. Starting a clean from here comes later.' : '' + (offline ? 'Robot offline: the map is view only.' : 'Click rooms on the map to select them.'));
-    renderSetup();
+    renderSetup(); markRooms();
   }
   S.mapNames = {};
   m.rooms.forEach(function (r) { S.mapNames[r.id] = r.name; });
@@ -775,9 +788,34 @@ function renderMap(m) {
         note.textContent = r.ok ? 'Cleaning order turned off. The map redraws in a few seconds.' : ((r.json && r.json.error) || 'Could not change the cleaning order.');
       });
     }});
-  var left = h('div', {class: 'mapleft'}, view, note, orderBtn);
-  box.appendChild(h('div', {class: 'mapcols'}, left, h('aside', {id: 'setup', class: 'setup', 'aria-label': 'Cleaning setup'})));
+  var left = h('div', {class: 'mapleft'}, view);
+  box.appendChild(h('div', {class: 'mapcols'}, left, h('div', {class: 'mapside'}, h('aside', {id: 'setup', class: 'setup', 'aria-label': 'Cleaning setup'}), roomTable(m.table))));
+  box.appendChild(h('div', {class: 'mapfoot'}, note, orderBtn));  // full width under both columns, so a long note stays on one line
   say();
+}
+function roomTable(rows) {
+  if (!rows || !rows.length) return h('span');
+  var dash = function (v, f) { return v == null ? h('td', {class: 'dash', text: '–'}) : h('td', {text: f ? f(v) : String(v)}); };
+  var body = h('tbody');
+  var tm = 0;
+  rows.forEach(function (r) {
+    if (r.minutes != null) tm += r.minutes;
+    var tr = h('tr', {'data-room': r.name}, h('td', {text: r.name}), dash(r.m2, function (v) { return (r.rough ? '~' : '') + v.toFixed(1); }),
+      dash(r.minutes, function (v) { return String(Math.round(v)); }), dash(r.suction), dash(r.cycles), dash(r.order));
+    body.appendChild(tr);
+  });
+  var tbl = h('table', {}, h('thead', {}, h('tr', {}, h('th', {scope: 'col', text: 'Room'}), h('th', {scope: 'col', text: 'm²'}), h('th', {scope: 'col', text: 'Min'}),
+    h('th', {scope: 'col', text: 'Suction'}), h('th', {scope: 'col', text: 'Cycles'}), h('th', {scope: 'col', text: 'Order'}))), body,
+    h('tfoot', {}, h('tr', {}, h('td', {text: 'One clean of each'}), h('td'), h('td', {text: String(Math.round(tm))}), h('td'), h('td'), h('td'))));
+  return h('section', {class: 'roomtab', id: 'roomtab', 'aria-label': 'Rooms'}, h('h3', {text: 'Rooms'}), tbl,
+    h('p', {class: 'fine', text: 'Suction and cycles are what Load weekly plan sends. A dash means the robot default. ~ marks an area that is partly hidden on the map.'}));
+}
+function markRooms() {
+  var t = document.getElementById('roomtab');
+  if (!t) return;
+  Array.prototype.forEach.call(t.querySelectorAll('tbody tr'), function (tr) {
+    tr.classList.toggle('sel', S.mapSel.some(function (id) { return roomName(id) === tr.getAttribute('data-room'); }));
+  });
 }
 S.setup = {suction: 1, cycles: 1};
 function renderSetup() {
