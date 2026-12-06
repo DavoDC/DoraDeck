@@ -1,4 +1,4 @@
-"""The gated writer: refuses unless David approved the exact string. Transport is always faked here."""
+"""The gated writer: refuses unless the owner approved the exact string. Transport is always faked here."""
 from pathlib import Path
 
 import pytest
@@ -226,7 +226,7 @@ class BrokenTransport(FakeTransport2):
 
 
 def test_a_failed_send_shows_plain_words_and_keeps_the_technical_text_for_the_log(tmp_path):
-    # David 2026-12-05: error messages must never be cryptic in the UI; detail belongs in the log.
+    # Owner request 2026-12-05: error messages must never be cryptic in the UI; detail belongs in the log.
     with pytest.raises(w.WriteRefused) as ex:
         w.apply_changes([NEW], [], EXISTING, BrokenTransport(""), snapshot_dir=tmp_path)
     shown = str(ex.value)
@@ -258,7 +258,7 @@ def test_a_local_helper_failure_does_not_blame_dora():
     assert "Dora did not accept" not in shown and "helper" in shown
 
 
-# --- vacuum only (David 2026-12-05): the editor must never build or send a mop or water setting ---
+# --- vacuum only (owner request 2026-12-05): the editor must never build or send a mop or water setting ---
 
 MOPPY = "20-1-13:00-0100000-1-1-0-2-1124143369"
 

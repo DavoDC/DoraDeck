@@ -124,7 +124,7 @@ def test_a_new_task_can_start_off_and_defaults_on():
 
 
 def test_preview_refuses_more_than_the_robot_task_cap():
-    # The Dreame app refused task 11 at 10 tasks (David screenshot 2026-12-05).
+    # The Dreame app refused task 11 at 10 tasks (owner screenshot 2026-12-05).
     adds = [{"days": ["Mon"], "time": "10:00", "rooms": [2]} for _ in range(ec.MAX_TASKS)]
     r = ec.preview(ATTRS, adds, [])
     assert r["ok"] is False and "10" in r["errors"][0] and "delete" in r["errors"][0].lower()

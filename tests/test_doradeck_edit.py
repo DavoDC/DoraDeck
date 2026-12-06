@@ -563,13 +563,13 @@ def test_watch_source_fires_once_when_a_source_file_changes(tmp_path):
 MAPS_STATES = [
     {"entity_id": "vacuum.dora_l40", "state": "docked", "attributes": {"selected_map": "MapA"}},
     {"entity_id": "camera.dora_l40_map", "state": "2026-12-06T10:00:00", "attributes": {"friendly_name": "Dora L40 Map"}},
-    {"entity_id": "camera.dora_l40_saved_map_upstairs", "state": "2026-11-01T09:00:00",
-     "attributes": {"friendly_name": "Saved Map Upstairs"}},
+    {"entity_id": "camera.dora_l40_saved_map_loft", "state": "2026-11-01T09:00:00",
+     "attributes": {"friendly_name": "Saved Map Loft"}},
     {"entity_id": "camera.dora_l40_saved_map_annex", "state": "2026-10-02T09:00:00",
      "attributes": {"friendly_name": "Saved Map Annex"}},
 ]
-SAVED_KEY = "camera.dora_l40_saved_map_upstairs"
-MAPS = [{"key": "current", "name": "MapA", "active": True}, {"key": SAVED_KEY, "name": "Upstairs", "active": False}]
+SAVED_KEY = "camera.dora_l40_saved_map_loft"
+MAPS = [{"key": "current", "name": "MapA", "active": True}, {"key": SAVED_KEY, "name": "Loft", "active": False}]
 
 
 def start_maps(tmp_path, maps_source, saved_source, map_source=None, cache_dir=None):
@@ -594,7 +594,7 @@ def test_list_maps_is_the_active_floor_plus_each_saved_floor_from_one_get(monkey
     assert ed.list_maps(SETTINGS) == [
         {"key": "current", "name": "MapA", "active": True},
         {"key": "camera.dora_l40_saved_map_annex", "name": "Annex", "active": False, "map_id": None},
-        {"key": "camera.dora_l40_saved_map_upstairs", "name": "Upstairs", "active": False, "map_id": None}]
+        {"key": "camera.dora_l40_saved_map_loft", "name": "Loft", "active": False, "map_id": None}]
     assert calls == ["/api/states"]
 
 
@@ -603,7 +603,7 @@ def test_a_saved_floor_named_like_the_active_one_is_dropped(monkeypatch):
              "attributes": {"friendly_name": "Saved Map MapA"}}
     monkeypatch.setattr(ed.ds, "ha_get", lambda path, settings: MAPS_STATES + [extra])
     names = [m["name"] for m in ed.list_maps(SETTINGS)]
-    assert names == ["MapA", "Annex", "Upstairs"]
+    assert names == ["MapA", "Annex", "Loft"]
 
 
 def test_no_saved_cameras_means_only_the_current_floor(monkeypatch):
@@ -768,10 +768,10 @@ def test_floor_buttons_size_to_their_text_so_the_active_marker_is_not_clipped():
 def test_numbered_saved_map_cameras_are_listed_and_the_live_floor_copy_is_dropped():
     """Real integration ids are camera.<device>_map_<n>, with the floor name in the friendly name."""
     states = [
-        {"entity_id": "vacuum.dora_l40", "state": "docked", "attributes": {"selected_map": "DownstairsMap"}},
+        {"entity_id": "vacuum.dora_l40", "state": "docked", "attributes": {"selected_map": "GroundMap"}},
         {"entity_id": "camera.dora_l40_map", "state": "2026-12-06T20:19:15", "attributes": {"friendly_name": "Dora L40+ Current Map"}},
-        {"entity_id": "camera.dora_l40_map_1", "state": "2026-12-06T20:18:59", "attributes": {"friendly_name": "Dora L40+ Saved Map Downstairsmap", "map_name": "DownstairsMap"}},
-        {"entity_id": "camera.dora_l40_map_2", "state": "2026-12-06T16:47:48", "attributes": {"friendly_name": "Dora L40+ Saved Map Upstairsmap", "map_name": "UpstairsMap"}},
+        {"entity_id": "camera.dora_l40_map_1", "state": "2026-12-06T20:18:59", "attributes": {"friendly_name": "Dora L40+ Saved Map Groundmap", "map_name": "GroundMap"}},
+        {"entity_id": "camera.dora_l40_map_2", "state": "2026-12-06T16:47:48", "attributes": {"friendly_name": "Dora L40+ Saved Map Loftmap", "map_name": "LoftMap"}},
     ]
     got = ed.map_entries(states, "vacuum.dora_l40")
     assert [m["key"] for m in got] == ["current", "camera.dora_l40_map_2"]
@@ -782,54 +782,54 @@ def test_offline_the_last_applied_floor_is_the_active_tab_with_no_current_copy(t
     """Robot offline: the vacuum has no selected_map, so the saved state names the floor it last had applied."""
     offline_states = [
         {"entity_id": "vacuum.dora_l40", "state": "unavailable", "attributes": {}},
-        {"entity_id": "camera.dora_l40_map_1", "state": "2026-12-06T20:18:59", "attributes": {"friendly_name": "Dora L40+ Saved Map Downstairsmap", "map_name": "DownstairsMap"}},
-        {"entity_id": "camera.dora_l40_map_2", "state": "2026-12-06T16:47:48", "attributes": {"friendly_name": "Dora L40+ Saved Map Upstairsmap", "map_name": "UpstairsMap"}},
+        {"entity_id": "camera.dora_l40_map_1", "state": "2026-12-06T20:18:59", "attributes": {"friendly_name": "Dora L40+ Saved Map Groundmap", "map_name": "GroundMap"}},
+        {"entity_id": "camera.dora_l40_map_2", "state": "2026-12-06T16:47:48", "attributes": {"friendly_name": "Dora L40+ Saved Map Loftmap", "map_name": "LoftMap"}},
     ]
-    ed.save_state(tmp_path, {"state": "docked", "attributes": {"selected_map": "DownstairsMap"}})
+    ed.save_state(tmp_path, {"state": "docked", "attributes": {"selected_map": "GroundMap"}})
     s = start_maps(tmp_path, lambda: ed.map_entries(offline_states, "vacuum.dora_l40"), lambda k: (CAMERA, PNG), cache_dir=tmp_path)
     try:
         status, _, body = call(s, "GET", "/api/maps")
         assert status == 200
         assert json.loads(body) == {"maps": [
-            {"key": "current", "name": "DownstairsMap", "active": True},
-            {"key": "camera.dora_l40_map_2", "name": "UpstairsMap", "active": False, "map_id": None}]}
+            {"key": "current", "name": "GroundMap", "active": True},
+            {"key": "camera.dora_l40_map_2", "name": "LoftMap", "active": False, "map_id": None}]}
     finally:
         s.shutdown()
         s.server_close()
 
 
 def test_last_applied_floor_changes_nothing_while_the_robot_reports_its_floor():
-    maps = [{"key": "current", "name": "MapA", "active": True}, {"key": "camera.x_map_2", "name": "Upstairs", "active": False}]
+    maps = [{"key": "current", "name": "MapA", "active": True}, {"key": "camera.x_map_2", "name": "Loft", "active": False}]
     assert ed.last_applied_floor(maps, None) == maps
     assert ed.last_applied_floor(maps, ({"attributes": {"selected_map": "Other"}}, "2026-12-06T10:00:00")) == maps
 
 
-UPSTAIRS = {"id": "upstairs", "name": "Upstairs", "every_days": 14, "days": ["Sat", "Tue", "Sun"],
+LOFT = {"id": "loft", "name": "Loft", "every_days": 14, "days": ["Sat", "Tue", "Sun"],
             "pick": "lightest", "last_done": "2026-12-06", "steps": "Carry Dora up."}
 TODAY = date(2026, 12, 6)
 
 
 def test_reminders_view_cleans_a_valid_entry_and_computes_due_date():
-    got = ed.reminders_view([UPSTAIRS], TODAY)
-    assert got == [{"id": "upstairs", "name": "Upstairs", "every_days": 14, "days": ["Sat", "Tue", "Sun"],
+    got = ed.reminders_view([LOFT], TODAY)
+    assert got == [{"id": "loft", "name": "Loft", "every_days": 14, "days": ["Sat", "Tue", "Sun"],
                     "pick": "lightest", "last_done": "2026-12-06", "steps": "Carry Dora up.",
                     "due_date": "2026-12-20"}]
 
 
 def test_reminders_due_date_crosses_month_and_year():
-    entry = dict(UPSTAIRS, last_done="2026-12-25")
+    entry = dict(LOFT, last_done="2026-12-25")
     assert ed.reminders_view([entry], TODAY)[0]["due_date"] == "2027-01-08"
 
 
 def test_reminders_empty_or_bad_last_done_is_never_done_with_no_due_date():
     for value in ["", None, "2026-02-30", "6 Dec 2026", "2026-1-5", 20261206]:
-        got = ed.reminders_view([dict(UPSTAIRS, last_done=value)], TODAY)
+        got = ed.reminders_view([dict(LOFT, last_done=value)], TODAY)
         assert got[0]["last_done"] is None and got[0]["due_date"] is None, value
 
 
 def test_reminders_bad_entries_are_skipped_and_good_ones_kept():
     bad = [
-        "Upstairs",
+        "Loft",
         {"name": "", "every_days": 14, "days": ["Sat"]},
         {"name": "No cadence", "days": ["Sat"]},
         {"name": "Zero", "every_days": 0, "days": ["Sat"]},
@@ -840,27 +840,27 @@ def test_reminders_bad_entries_are_skipped_and_good_ones_kept():
         {"name": "Only junk days", "every_days": 14, "days": ["Funday", 3]},
         {"name": "Days not a list", "every_days": 14, "days": "Sat"},
     ]
-    got = ed.reminders_view(bad + [UPSTAIRS], TODAY)
-    assert [r["name"] for r in got] == ["Upstairs"]
+    got = ed.reminders_view(bad + [LOFT], TODAY)
+    assert [r["name"] for r in got] == ["Loft"]
 
 
 def test_reminders_drop_unknown_days_and_default_unknown_pick_to_first():
-    entry = dict(UPSTAIRS, days=["Sat", "Funday", "Sat", "Sun"], pick="random")
+    entry = dict(LOFT, days=["Sat", "Funday", "Sat", "Sun"], pick="random")
     got = ed.reminders_view([entry], TODAY)[0]
     assert got["days"] == ["Sat", "Sun"] and got["pick"] == "first"
 
 
 def test_reminders_truncate_long_text_and_reject_a_non_list():
-    got = ed.reminders_view([dict(UPSTAIRS, steps="x" * 500, name="  Upstairs  ")], TODAY)[0]
-    assert len(got["steps"]) == 300 and got["name"] == "Upstairs"
-    assert ed.reminders_view({"name": "Upstairs"}, TODAY) == []
+    got = ed.reminders_view([dict(LOFT, steps="x" * 500, name="  Loft  ")], TODAY)[0]
+    assert len(got["steps"]) == 300 and got["name"] == "Loft"
+    assert ed.reminders_view({"name": "Loft"}, TODAY) == []
     assert ed.reminders_view(None, TODAY) == []
 
 
-def test_page_has_no_hardcoded_upstairs_marker_or_mark_done_button():
+def test_page_has_no_hardcoded_loft_marker_or_mark_done_button():
     ui = ed.UI_FILE.read_text("utf-8")
-    assert "Mark done" not in ui and "UP_KEY" not in ui and "upstairsDone" not in ui
-    assert "writeUpstairs" not in ui and "upstairsState" not in ui and "UP_REMINDER" not in ui
+    assert "Mark done" not in ui and "UP_KEY" not in ui and "loftDone" not in ui
+    assert "writeLoft" not in ui and "loftState" not in ui and "UP_REMINDER" not in ui
 
 
 def test_load_reminders_is_empty_when_file_key_or_json_is_missing_or_broken(tmp_path, monkeypatch):
@@ -871,20 +871,20 @@ def test_load_reminders_is_empty_when_file_key_or_json_is_missing_or_broken(tmp_
     assert ed.load_reminders() == []  # broken JSON
     path.write_text(json.dumps({"ha_url": "x"}), "utf-8")
     assert ed.load_reminders() == []  # no reminders key
-    path.write_text(json.dumps({"reminders": [UPSTAIRS]}), "utf-8")
-    assert ed.load_reminders() == [UPSTAIRS]
+    path.write_text(json.dumps({"reminders": [LOFT]}), "utf-8")
+    assert ed.load_reminders() == [LOFT]
 
 
 def test_state_carries_reminders_read_fresh_and_never_the_token(tmp_path, monkeypatch):
     path = tmp_path / "config.json"
-    path.write_text(json.dumps({"ha_token": "SECRET-TOKEN-VALUE", "reminders": [UPSTAIRS]}), "utf-8")
+    path.write_text(json.dumps({"ha_token": "SECRET-TOKEN-VALUE", "reminders": [LOFT]}), "utf-8")
     monkeypatch.setattr(ed, "REMINDERS_CONFIG", path)
     s = start(tmp_path, fixture=str(FIXTURE), transport=FakeTransport(False))
     try:
         status, _, body = call(s, "GET", "/api/state")
         assert status == 200 and "SECRET-TOKEN-VALUE" not in body and SETTINGS["token"] not in body
         d = json.loads(body)
-        assert [r["id"] for r in d["reminders"]] == ["upstairs"]
+        assert [r["id"] for r in d["reminders"]] == ["loft"]
         path.write_text(json.dumps({"reminders": []}), "utf-8")  # a hot edit shows on the next request
         assert json.loads(call(s, "GET", "/api/state")[2])["reminders"] == []
     finally:

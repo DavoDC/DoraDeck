@@ -210,7 +210,7 @@ def test_a_disabled_task_is_state_zero_not_two():
 
 
 def test_decoded_live_settings_2026_12_05():
-    # byte 3 = suction, byte 2 low nibble = cycles (David's one-change app tasks)
+    # byte 3 = suction, byte 2 low nibble = cycles (the owner's one-change app tasks)
     assert d.room_settings(["1124077828"]) == {4: (0, 1)}   # Quiet x1
     assert d.room_settings(["1124143364"]) == {4: (1, 1)}   # Standard x1
     assert d.room_settings(["1124209410"]) == {2: (2, 3)}   # Intense x3
