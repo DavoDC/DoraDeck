@@ -15,3 +15,16 @@ def synthetic_plan(monkeypatch):
     monkeypatch.setattr(ds, "WEEK_EXTRAS", extras)
     import planner
     monkeypatch.setattr(planner, "PLANNER_FILE", planner.EXAMPLE_FILE)   # never the owner's real planner.json
+
+
+@pytest.fixture(autouse=True)
+def instant_refusal_on_port_1(monkeypatch):
+    """Port 1 is the tests' 'nothing listens here'; Windows takes about 2 s per refused connect, so refuse at once."""
+    import socket
+    real = socket.create_connection
+
+    def create(address, *a, **k):
+        if address[1] == 1:
+            raise ConnectionRefusedError(10061, "refused (test shortcut)")
+        return real(address, *a, **k)
+    monkeypatch.setattr(socket, "create_connection", create)
