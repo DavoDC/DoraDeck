@@ -507,7 +507,25 @@ class EditHandler(BaseHTTPRequestHandler):
                 sys.stderr.write(f"{datetime.now():%H:%M:%S} room setting not saved: {type(e).__name__}: {e}\n")
                 self._json(500, {"ok": False, "error": "The setting could not be saved. See the log for details."})
                 return
-            self._json(200, {"ok": True, "room": name, "suction": saved.get(name, (None, None))[0], "cycles": saved.get(name, (None, None))[1]})
+            out = {"ok": True, "room": name, "suction": saved.get(name, (None, None))[0], "cycles": saved.get(name, (None, None))[1], "robot": False}
+            if value is not None and not write_block(self) and not self._payload(state)["offline"]:
+                try:  # also set it on the robot, so the Dreame app shows the same value
+                    rooms = (self.map_source()[0] or {}).get("rooms", {})
+                    ids = [k for k, v in rooms.items() if v.get("name") == name]
+                    if len(ids) == 1:
+                        dw.set_room_cleaning(self.settings, ids[0], value if field == "suction" else None,
+                                             value if field == "cycles" else None, post=getattr(self, "order_post", None))
+                        out["robot"] = True
+                        reset = getattr(self.map_source, "reset", None)
+                        if reset:
+                            reset()
+                except dw.WriteRefused as e:
+                    self._send_log(e, {"new_tasks": [], "edits": [], "deletes": []})
+                    out["warning"] = str(e)
+                except Exception as e:
+                    sys.stderr.write(f"{datetime.now():%H:%M:%S} room robot write failed: {type(e).__name__}: {e}\n")
+                    out["warning"] = "Saved in DoraDeck, but the robot could not be updated."
+            self._json(200, out)
             return
         block = write_block(self)
         if block:

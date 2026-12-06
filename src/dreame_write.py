@@ -174,6 +174,37 @@ def set_cleaning_sequence(settings, ids, previous, snapshot_dir=SNAPSHOT_DIR, po
     return {"cleared": not ids, "order": [int(i) for i in ids]}
 
 
+ROOM_SERVICE = "/api/services/dreame_vacuum/vacuum_set_custom_cleaning"  # fields seen via GET /api/services on this install
+
+
+def set_room_cleaning(settings, room_id, suction=None, cycles=None, post=None):
+    """Set one room's suction (0-3) and cleaning passes (1-3) ON THE ROBOT, so the Dreame app shows the same values.
+
+    One Home Assistant service call; only the values given are sent. `post(path, body)` is injectable for tests."""
+    import json
+    import urllib.request
+    body = {"entity_id": settings["entity"], "segment_id": [int(room_id)]}
+    if suction is not None:
+        body["suction_level"] = [int(suction)]
+    if cycles is not None:
+        body["repeats"] = [int(cycles)]
+    if len(body) == 2:
+        return {"sent": False}
+
+    def real_post(path, payload):
+        req = urllib.request.Request(settings["url"] + path, data=json.dumps(payload).encode(), method="POST",
+                                     headers={"Authorization": "Bearer " + settings["token"], "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return r.status
+    try:
+        (post or real_post)(ROOM_SERVICE, body)
+    except Exception as e:
+        err = WriteRefused("Saved in DoraDeck, but the robot did not accept it. See the log for details.")
+        err.detail = f"room cleaning change failed: {type(e).__name__}: {e}"
+        raise err from e
+    return {"sent": True}
+
+
 def clear_cleaning_order(settings, previous, snapshot_dir=SNAPSHOT_DIR, post=None):
     """Turn the custom room cleaning order off (an empty list)."""
     return set_cleaning_sequence(settings, [], previous, snapshot_dir=snapshot_dir, post=post)

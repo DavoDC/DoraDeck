@@ -427,6 +427,26 @@ def test_clear_order_is_refused_while_writes_are_disabled_and_needs_csrf_and_con
         s.server_close()
 
 
+def test_set_room_cleaning_sends_only_the_given_values_and_reports_a_refusal():
+    import dreame_write as dw
+    sent = []
+    cfg = {"entity": "vacuum.dora_l40"}
+    assert dw.set_room_cleaning(cfg, 7, suction=0, post=lambda p, b: sent.append((p, b))) == {"sent": True}
+    assert sent == [(dw.ROOM_SERVICE, {"entity_id": "vacuum.dora_l40", "segment_id": [7], "suction_level": [0]})]
+    sent.clear()
+    dw.set_room_cleaning(cfg, 7, cycles=2, post=lambda p, b: sent.append(b))
+    assert sent == [{"entity_id": "vacuum.dora_l40", "segment_id": [7], "repeats": [2]}]
+    assert dw.set_room_cleaning(cfg, 7, post=lambda p, b: sent.append(b)) == {"sent": False} and len(sent) == 1
+
+    def boom(p, b):
+        raise OSError("down")
+    try:
+        dw.set_room_cleaning(cfg, 7, suction=1, post=boom)
+        assert False, "a failed call must raise"
+    except dw.WriteRefused as e:
+        assert "Saved in DoraDeck" in str(e) and "OSError" in e.detail
+
+
 def test_room_table_rows_carry_area_minutes_plan_settings_and_map_order():
     import edit_core as ec
     cam = {"rooms": {"1": {"name": "Kitchen", "order": 3, "visibility": "Visible"},

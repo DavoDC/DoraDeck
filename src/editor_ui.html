@@ -918,7 +918,8 @@ function roomTable(rows) {
         sel.disabled = (field === 'order' && offline) || (field === 'weekly' && r.daily);
         if (!res.ok) { sel.value = last; tint(sel, field); td.className = 'pick bad'; status.textContent = (res.json && res.json.error) || 'Could not save that change.'; return; }
         last = sel.value; tint(sel, field); td.className = 'pick saved';
-        status.textContent = field === 'order' ? r.name + ' order saved. The map redraws in a few seconds.' : r.name + ' saved.';
+        status.textContent = res.json.warning ? res.json.warning : field === 'weekly' ? r.name + ' saved.' : r.name + (res.json.robot ? ' saved and sent to the robot.' : ' saved in DoraDeck only (robot offline).');
+        if (res.json.warning) td.className = 'pick bad';
         onDone(res.json, v);
       });
     });
