@@ -938,5 +938,6 @@ def test_editor_script_has_no_syntax_error(tmp_path):
 def test_saved_rooms_is_the_one_place_that_reads_the_room_list():
     """Three write paths each swallowed a map-read failure silently; one helper now logs it."""
     src = (Path(__file__).resolve().parent.parent / "src" / "doradeck_edit.py").read_text(encoding="utf-8")
-    assert src.count('self.map_source()[0] or {}).get("rooms"') == 1
+    assert src.count("self._saved_rooms()") >= 3  # order, suction/cycles save and mode paths all use it
+    assert not re.search(r"except Exception:\s+(rooms|previous) = \{\}", src)  # no silent swallow left
     assert "room list unavailable" in src
