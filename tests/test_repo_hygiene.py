@@ -53,3 +53,18 @@ def test_launcher_bat_never_blocks_and_has_a_cli_path():
     for blocker in ("pause", "cmd /k", "set /p"):
         assert blocker not in text
     assert "exit /b" in text and "--check" in text and "--stop" in text
+
+
+def test_tracked_files_name_no_person_or_house_layout():
+    """BL-151: the repo stays safe for a stranger to read. Words are built in pieces so this file does not trip itself."""
+    words = ["dav" + "id", "bil" + "ly", "up" + "stairs", "down" + "stairs"]
+    pattern = re.compile("|".join(words), re.I)
+    hits = []
+    for p in tracked():
+        f = ROOT / p
+        if f.suffix not in (".py", ".md", ".json", ".html", ".bat", ".txt"):
+            continue
+        for n, line in enumerate(f.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
+            if pattern.search(line):
+                hits.append(f"{p}:{n}")
+    assert hits == []
