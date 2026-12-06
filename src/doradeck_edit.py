@@ -88,9 +88,17 @@ def cached(source, ttl=30):
         with lock:
             if box["val"] is not None and time.monotonic() - box["at"] < ttl:
                 return box["val"]
-            box["val"] = source()
+            val = source()
+            if len(val) > 2:
+                return val  # a dated saved map (robot offline) is never cached, so the live one shows the moment the robot is back
+            box["val"] = val
             box["at"] = time.monotonic()
-            return box["val"]
+            return val
+
+    def reset():
+        with lock:
+            box["val"] = None  # after a write, so the next read draws the robot's new map
+    get.reset = reset
     return get
 
 
@@ -451,6 +459,9 @@ class EditHandler(BaseHTTPRequestHandler):
                 self._send_log(e, {"new_tasks": [], "edits": [], "deletes": []})
                 self._json(409, {"ok": False, "error": str(e)})
                 return
+            reset = getattr(self.map_source, "reset", None)
+            if reset:
+                reset()  # the next map read draws the robot's new map, not the 30 second old one
             self._json(200, {"ok": True, **r})
         finally:
             self.write_lock.release()

@@ -54,10 +54,16 @@ body[data-tab=map]{overflow:hidden}
 .mapwrap .room:hover{border-color:var(--mute)}
 .mapwrap .room[aria-pressed=true]{border-color:var(--signal);background:rgba(242,194,48,.22)}
 .mapnote{color:var(--mute);margin:8px 0}
-.mapcols{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap}
-.mapside{flex:1 1 340px;min-width:300px;display:flex;flex-direction:column;gap:16px;max-height:calc(100vh - 230px)}
+.mapcols{display:grid;grid-template-columns:auto minmax(340px,1fr);gap:20px;align-items:stretch}
+.mapside{height:0;min-height:100%;min-width:0;display:flex;flex-direction:column;gap:16px}
 .mapside .setup{flex:none}
 .roomtab{border:1px solid var(--rule);padding:14px;flex:1 1 auto;min-height:140px;overflow:auto}
+.roomtab th button{all:unset;cursor:pointer;display:inline-flex;gap:4px;align-items:center;color:inherit;font-weight:inherit}
+.roomtab th button:hover,.roomtab th button:focus-visible{color:var(--signal)}
+.roomtab th button:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+.roomtab th[aria-sort=ascending] button::after{content:'\25B2';font-size:9px}
+.roomtab th[aria-sort=descending] button::after{content:'\25BC';font-size:9px}
+.roomtab tbody tr:hover td{background:rgba(255,255,255,.04)}
 .roomtab h3{margin:0 0 10px;font-size:15px}
 .roomtab table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .roomtab th{position:sticky;top:-14px;background:var(--paper);text-align:right;font-weight:600;color:var(--mute);padding:4px 8px;border-bottom:1px solid var(--rule)}
@@ -70,7 +76,7 @@ body[data-tab=map]{overflow:hidden}
 .mapleft{flex:0 1 auto;min-width:0;max-width:100%}
 .mapfoot{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:4px}
 .mapfoot .mapnote{margin:8px 0;flex:1 1 auto}
-@media (max-width:760px){.mapleft{flex-basis:100%}.mapside{max-height:none}}
+@media (max-width:900px){.mapcols{grid-template-columns:minmax(0,1fr)}.mapside{height:auto;min-height:0}}
 .room:disabled{cursor:not-allowed}
 .setup{flex:0 0 300px;border:1px solid var(--rule);padding:14px}
 .setup h3{margin:0 0 10px;font-size:15px}
@@ -674,9 +680,12 @@ function doSend(m) {
 }
 
 function refresh() {
+  var was = S.data ? [!!S.data.offline, !!S.data.stale] : null;
   return api('/api/state').then(function (r) {
     S.stale = false;
     if (r.ok && r.json.ok) {
+      // the robot came back (or went away): the map and the setup panel were drawn for the other state, so draw them again now
+      if (was && (was[0] !== !!r.json.offline || was[1] !== !!r.json.stale) && curTab() === 'map') setTimeout(loadMap, 0);
       S.data = r.json; S.err = null;
       var boot = (r.json.build || {}).boot_id;
       if (S.boot && boot && boot !== S.boot && draftCount() === 0) { location.reload(); return; }
@@ -786,6 +795,7 @@ function renderMap(m) {
       if (!window.confirm('Turn the custom room cleaning order off? The numbered badges leave the map. The old order is saved.')) return;
       api('/api/clear-order', {confirm: true}).then(function (r) {
         note.textContent = r.ok ? 'Cleaning order turned off. The map redraws in a few seconds.' : ((r.json && r.json.error) || 'Could not change the cleaning order.');
+        if (r.ok) { setTimeout(loadMap, 3000); setTimeout(loadMap, 9000); }  // the robot takes a few seconds to draw its new map
       });
     }});
   var left = h('div', {class: 'mapleft'}, view);
@@ -804,9 +814,35 @@ function roomTable(rows) {
       dash(r.minutes, function (v) { return String(Math.round(v)); }), dash(r.suction), dash(r.cycles), dash(r.order));
     body.appendChild(tr);
   });
-  var tbl = h('table', {}, h('thead', {}, h('tr', {}, h('th', {scope: 'col', text: 'Room'}), h('th', {scope: 'col', text: 'm²'}), h('th', {scope: 'col', text: 'Min'}),
-    h('th', {scope: 'col', text: 'Suction'}), h('th', {scope: 'col', text: 'Cycles'}), h('th', {scope: 'col', text: 'Order'}))), body,
+  var COLS = [['Room', 'name'], ['m²', 'm2'], ['Min', 'minutes'], ['Suction', 'suction'], ['Cycles', 'cycles'], ['Order', 'order']];
+  var heads = COLS.map(function (c) {
+    var th = h('th', {scope: 'col'});
+    th.appendChild(h('button', {type: 'button', text: c[0], title: 'Sort by ' + c[0], click: function () {
+      S.sort = {key: c[1], dir: S.sort.key === c[1] && S.sort.dir === 1 ? -1 : 1};
+      sortBody();
+    }}));
+    return th;
+  });
+  function sortBody() {
+    var k = S.sort.key, d = S.sort.dir;
+    heads.forEach(function (th, i) { if (COLS[i][1] === k) th.setAttribute('aria-sort', d === 1 ? 'ascending' : 'descending'); else th.removeAttribute('aria-sort'); });
+    var trs = Array.prototype.slice.call(body.children);
+    var val = function (tr) { return tr._row[k]; };
+    trs.sort(function (a, b) {
+      var x = val(a), y = val(b);
+      if (x == null && y == null) return 0;
+      if (x == null) return 1;  // a dash always sorts last, either way round
+      if (y == null) return -1;
+      return (typeof x === 'string' ? x.localeCompare(y, undefined, {numeric: true}) : x - y) * d;
+    }).forEach(function (tr) { body.appendChild(tr); });
+    markRooms();
+  }
+  var headRow = h('tr');
+  heads.forEach(function (th) { headRow.appendChild(th); });
+  var tbl = h('table', {}, h('thead', {}, headRow), body,
     h('tfoot', {}, h('tr', {}, h('td', {text: 'One clean of each'}), h('td'), h('td', {text: String(Math.round(tm))}), h('td'), h('td'), h('td'))));
+  Array.prototype.forEach.call(body.children, function (tr, i) { tr._row = rows[i]; });
+  setTimeout(sortBody, 0);
   return h('section', {class: 'roomtab', id: 'roomtab', 'aria-label': 'Rooms'}, h('h3', {text: 'Rooms'}), tbl,
     h('p', {class: 'fine', text: 'Suction and cycles are what Load weekly plan sends. A dash means the robot default. ~ marks an area that is partly hidden on the map.'}));
 }
@@ -818,6 +854,7 @@ function markRooms() {
   });
 }
 S.setup = {suction: 1, cycles: 1};
+S.sort = {key: 'name', dir: 1};
 function renderSetup() {
   var box = $('setup');
   if (!box) return;
@@ -855,7 +892,14 @@ window.addEventListener('hashchange', function () {
 refresh().then(function () {
   if (curTab() === 'map') loadMap();
   var secs = (S.data && S.data.poll_interval) || 30;
-  setInterval(function () { if (!S.editing && !S.modal) refresh(); }, secs * 1000);
+  // one state read per tick: quick (8s) while the robot is away so its return shows fast, the normal pace once it is online
+  (function tick() {
+    setTimeout(function () {
+      var next = function () { tick(); };
+      if (!S.editing && !S.modal && !document.hidden) refresh().then(next, next); else next();
+    }, (S.data && S.data.offline ? Math.min(8, secs) : secs) * 1000);
+  })();
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && !S.editing && !S.modal) refresh(); });  // back on the tab: read now, not at the next tick
 });
 })();
 </script>

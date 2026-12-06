@@ -418,10 +418,31 @@ def test_large_map_button_is_a_corner_overlay():
 def test_setup_panel_stays_right_of_a_large_map():
     from pathlib import Path
     html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
-    assert ".mapcols{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap}" in html
+    assert ".mapcols{display:grid;grid-template-columns:auto minmax(340px,1fr);gap:20px;align-items:stretch}" in html
+    assert ".mapside{height:0;min-height:100%" in html  # the right column matches the map's height, never taller
     assert ".mapleft{flex:0 1 auto;min-width:0" in html  # the setup panel hugs the map
     assert "dragstart" in html and "draggable: 'false'" in html  # native image drag would break panning
-    assert "@media (max-width:760px){.mapleft{flex-basis:100%}" in html
+    assert "@media (max-width:900px){.mapcols{grid-template-columns:minmax(0,1fr)}" in html
+
+
+def test_room_table_columns_are_sortable_and_the_map_reloads_when_the_robot_returns():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    fn = html.split("function roomTable(")[1].split("\nfunction ")[0]
+    assert "aria-sort" in fn and "'Sort by '" in fn and "S.sort" in fn
+    assert "was[0] !== !!r.json.offline" in html and "loadMap" in html.split("function refresh(")[1].split("\nS.mapSel")[0]
+    assert "visibilitychange" in html
+
+
+def test_map_cache_skips_saved_maps_and_resets_after_a_write():
+    import doradeck_edit as de
+    calls = []
+    seq = iter([({"a": 1}, b"png", "2026-12-05T21:00:00"), ({"a": 2}, b"png"), ({"a": 3}, b"png")])
+    get = de.cached(lambda: calls.append(1) or next(seq))
+    assert len(get()) == 3 and len(get()) == 2  # the dated saved map was not kept, so the live one came straight after
+    assert get()[0] == {"a": 2}  # live map is reused within the ttl
+    get.reset()
+    assert get()[0] == {"a": 3}  # a write drops it, so the next read is fresh
 
 
 def test_settings_pane_links_to_ha_device_page():
