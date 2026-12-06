@@ -627,3 +627,9 @@ def test_live_room_settings_reads_the_robots_own_per_room_values():
     assert ec.live_room_settings(get, "vacuum.dora_l40", 5) == (None, 2)
     assert ec.live_room_settings(get, "vacuum.dora_l40", 9) == (None, None)
     assert [ec.live_room_settings({"select.d_room_1_suction_level": n}.get, "vacuum.d", 1)[0] for n in ("quiet", "standard", "strong", "turbo")] == [0, 1, 2, 3]
+
+
+def test_sequence_after_ignores_orders_that_are_not_numbers():
+    """BL-150: a live order of 'Not set' or junk must not crash; such a room is simply left out of the order."""
+    assert ec.sequence_after({1: "Not set", 2: 1, 3: "x", "4": 2}, 5, 1) == [5, 2, 4]
+    assert ec.sequence_after({1: "", 2: None, 3: 0}, 5, None) == []
