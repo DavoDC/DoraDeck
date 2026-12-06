@@ -617,3 +617,13 @@ def test_crop_map_never_cuts_a_room_box_and_leaves_bad_input_alone():
     png = _bordered_png()
     assert ec.crop_map(png, layout) == (png, layout)  # the room fills the image, no gain
     assert ec.crop_map(b"not a png", {"rooms": []}) == (b"not a png", {"rooms": []})
+
+
+def test_live_room_settings_reads_the_robots_own_per_room_values():
+    states = {"select.dora_l40_room_2_suction_level": "strong", "select.dora_l40_room_2_cleaning_times": "3x",
+              "select.dora_l40_room_5_suction_level": "unavailable", "select.dora_l40_room_5_cleaning_times": "2x"}
+    get = states.get
+    assert ec.live_room_settings(get, "vacuum.dora_l40", 2) == (2, 3)
+    assert ec.live_room_settings(get, "vacuum.dora_l40", 5) == (None, 2)
+    assert ec.live_room_settings(get, "vacuum.dora_l40", 9) == (None, None)
+    assert [ec.live_room_settings({"select.d_room_1_suction_level": n}.get, "vacuum.d", 1)[0] for n in ("quiet", "standard", "strong", "turbo")] == [0, 1, 2, 3]

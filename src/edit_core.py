@@ -237,6 +237,20 @@ def room_table(cam, analysis=None, settings=None, weekly=None, daily=()):
     return rows
 
 
+LIVE_SUCTION = {"quiet": 0, "standard": 1, "strong": 2, "turbo": 3}  # the integration's per-room select options, in the robot's 0 to 3 order
+
+
+def live_room_settings(read_state, entity_id, room_id):
+    """The robot's own (suction 0-3, passes 1-3) for one room, read from the integration's per-room select entities.
+
+    `read_state(entity_id)` returns the state text or None. Either part is None when the entity is missing or unavailable."""
+    dev = str(entity_id).split(".", 1)[-1]
+    su = LIVE_SUCTION.get(str(read_state(f"select.{dev}_room_{int(room_id)}_suction_level") or "").lower())
+    raw = str(read_state(f"select.{dev}_room_{int(room_id)}_cleaning_times") or "")
+    cy = int(raw[0]) if len(raw) == 2 and raw[0] in "123" and raw[1] == "x" else None
+    return su, cy
+
+
 def sequence_after(orders, room_id, new_order):
     """The cleaning-order list (room ids, first to last) after giving one room a new place.
 

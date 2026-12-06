@@ -766,7 +766,9 @@ class EditHandler(BaseHTTPRequestHandler):
             self._room_log(name, "-", field, value, "ok", f"saved locally, was {cur} now {saved.get(name)} (robot call follows if online)")
             out = {"ok": True, "room": name, "suction": saved.get(name, (None, None))[0], "cycles": saved.get(name, (None, None))[1], "robot": False}
             if value is not None and not write_block(self) and not self._payload(state)["offline"]:
-                if None in cur:  # the robot service needs BOTH values and DoraDeck will not invent the other one
+                if None in cur:  # the robot service needs BOTH values: fill the unknown one from the robot itself, never invent it
+                    cur = self._live_fill(name, cur)
+                if None in cur:
                     out["warning"] = "Saved in DoraDeck. Set the other value too, then both go to the robot together."
                 elif not self.write_lock.acquire(blocking=False):
                     out["warning"] = "Saved in DoraDeck, but another write is running, so the robot was not updated."
@@ -834,6 +836,25 @@ class EditHandler(BaseHTTPRequestHandler):
             self._json(200, {"ok": True, **r})
         finally:
             self.write_lock.release()
+
+    def _live_fill(self, name, cur):
+        """Fill the None parts of (suction, cycles) from the robot's per-room entities; unchanged when it cannot be read."""
+        try:
+            rooms = self._saved_rooms()
+            ids = [k for k, v in rooms.items() if v.get("name") == name]
+            if len(ids) != 1:
+                return cur
+
+            def read_state(eid):
+                try:
+                    return ds.ha_get("/api/states/" + eid, self.settings).get("state")
+                except Exception:
+                    return None
+            su, cy = ec.live_room_settings(read_state, self.settings["entity"], ids[0])
+            return (cur[0] if cur[0] is not None else su, cur[1] if cur[1] is not None else cy)
+        except Exception as e:
+            sys.stderr.write(f"{datetime.now():%H:%M:%S} live room settings unavailable: {type(e).__name__}: {e}" + chr(10))
+            return cur
 
     def _apply_log(self, r, pv, before):
         """One detailed line per send: what was asked, what was written, what the robot holds now, and the difference."""

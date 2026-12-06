@@ -988,3 +988,20 @@ def test_room_edit_suction_cycles_and_order_refuse_a_saved_floor(tmp_path, monke
     finally:
         s.shutdown()
         s.server_close()
+
+
+def test_room_edit_fills_the_unknown_other_value_from_the_robot_itself(tmp_path, monkeypatch):
+    s, _ = start_setting(tmp_path, monkeypatch, None)
+    live = {"/api/states/select.dora_l40_room_2_suction_level": {"state": "turbo"},
+            "/api/states/select.dora_l40_room_2_cleaning_times": {"state": "2x"}}
+    monkeypatch.setattr(ed.ds, "ha_get", lambda path, settings: live[path])
+    posted = []
+    s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append(b))
+    try:
+        tok = csrf_of(s)
+        status, _, out = call(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "suction", "value": 1}, {"X-CSRF": tok})
+        assert status == 200 and json.loads(out)["robot"] is True
+        assert posted == [{"entity_id": "vacuum.dora_l40", "segment_id": [2], "suction_level": [1], "repeats": [2]}]
+    finally:
+        s.shutdown()
+        s.server_close()
