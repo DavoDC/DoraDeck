@@ -421,7 +421,7 @@ def test_setup_panel_stays_right_of_a_large_map():
     assert ".mapcols{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap}" in html
     assert ".mapleft{flex:0 1 auto;min-width:0" in html  # the setup panel hugs the map
     assert "dragstart" in html and "draggable: 'false'" in html  # native image drag would break panning
-    assert "@media (max-width:760px){.mapleft{flex-basis:100%}}" in html
+    assert "@media (max-width:760px){.mapleft{flex-basis:100%}" in html
 
 
 def test_settings_pane_links_to_ha_device_page():
