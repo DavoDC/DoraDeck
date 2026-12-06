@@ -23,7 +23,8 @@ header{display:flex;align-items:center;gap:14px;padding:12px 20px;border-bottom:
 header img{width:30px;height:30px}
 header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .tabs{display:flex;gap:4px;margin-left:12px}
-.tab{background:transparent;border:0;border-bottom:4px solid transparent;padding:8px 14px;font-weight:700;color:var(--mute)}
+.tab{background:transparent;border:0;border-bottom:4px solid transparent;padding:10px 16px;font-size:15px;font-weight:700;color:#aeb9c4;cursor:pointer}
+.tab:hover{color:var(--ink);background:rgba(255,255,255,.05)}
 .tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--signal)}
 .pane{margin:24px 20px;max-width:720px}
 .pane.mappane{max-width:none}
@@ -32,7 +33,7 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .mapwrap img{display:block;width:auto;height:auto;max-width:100%;max-height:max(240px,calc(100vh - 340px));opacity:0}
 .mapwrap.ready img{opacity:1}
 .mapwrap .room .tag{display:none}
-.mapwrap.own .room .tag{display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(18,24,30,.82);color:#f3f6f8;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;white-space:nowrap;pointer-events:none}
+.mapwrap.own .room .tag{display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(14,18,24,.94);color:#fff;border-radius:999px;padding:3px 12px;font-size:14px;box-shadow:0 0 0 2px rgba(255,255,255,.85);font-weight:700;white-space:nowrap;pointer-events:none}
 .mapwrap.own .room[aria-pressed=true] .tag{background:var(--signal);color:var(--on-signal)}
 .halink{display:inline-block;white-space:nowrap;margin:4px 0 14px;padding:8px 14px;border:1px solid var(--rule);border-radius:8px;background:var(--card);color:inherit;font-weight:600;text-decoration:none}
 .halink:hover{background:var(--accent,#f5c518);color:#111}
@@ -54,9 +55,10 @@ body[data-tab=map]{overflow:hidden}
 .mapwrap .room:hover{border-color:var(--mute)}
 .mapwrap .room[aria-pressed=true]{border-color:var(--signal);background:rgba(242,194,48,.22)}
 .mapnote{color:var(--mute);margin:8px 0}
-.mapcols{display:grid;grid-template-columns:auto minmax(340px,1fr);gap:20px;align-items:stretch}
-.mapside{height:0;min-height:100%;min-width:0;display:flex;flex-direction:column;gap:16px}
-.mapside .setup{flex:none}
+.mapcols{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:stretch}
+@media (min-width:1200px){.mapcols{grid-template-columns:auto minmax(340px,1fr)}}
+.mapside{height:0;min-height:100%;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.mapside .setup{min-width:0;overflow:auto}
 .roomtab{border:1px solid var(--rule);padding:14px;max-width:880px}
 .roomtab select{width:100%;min-width:92px;padding:4px 26px 4px 8px;border:1px solid var(--rule);border-radius:6px;text-align:left}
 .roomtab select:disabled{opacity:.5;cursor:not-allowed}
@@ -81,6 +83,13 @@ body[data-tab=map]{overflow:hidden}
 .roomtab th[aria-sort=ascending] button::after{content:'\25B2';font-size:9px}
 .roomtab th[aria-sort=descending] button::after{content:'\25BC';font-size:9px}
 .roomtab tbody tr:hover td{background:rgba(255,255,255,.04)}
+select[data-f=suction][data-v='0']{background-color:rgba(80,150,255,.14)}
+select[data-f=suction][data-v='1']{background-color:rgba(80,150,255,.30)}
+select[data-f=suction][data-v='2']{background-color:rgba(80,150,255,.50)}
+select[data-f=suction][data-v='3']{background-color:rgba(80,150,255,.72)}
+select[data-f=cycles][data-v='1']{background-color:rgba(40,205,170,.20)}
+select[data-f=cycles][data-v='2']{background-color:rgba(40,205,170,.44)}
+select[data-f=cycles][data-v='3']{background-color:rgba(40,205,170,.70)}
 .roomtab h3{margin:0 0 10px;font-size:15px}
 .roomtab table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .roomtab th{position:sticky;top:-14px;background:var(--paper);text-align:right;font-weight:600;color:var(--mute);padding:4px 8px;border-bottom:1px solid var(--rule)}
@@ -93,7 +102,8 @@ body[data-tab=map]{overflow:hidden}
 .mapleft{flex:0 1 auto;min-width:0;max-width:100%}
 .mapfoot{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:4px}
 .mapfoot .mapnote{margin:8px 0;flex:1 1 auto}
-@media (max-width:900px){.mapcols{grid-template-columns:minmax(0,1fr)}.mapside{height:auto;min-height:0}}
+@media (max-width:1199px){.mapside{height:auto;min-height:0}}
+@media (max-width:560px){.mapside{grid-template-columns:minmax(0,1fr)}}
 .room:disabled{cursor:not-allowed}
 .setup{flex:0 0 300px;border:1px solid var(--rule);padding:14px}
 .setup h3{margin:0 0 10px;font-size:15px}
@@ -781,7 +791,7 @@ function renderMap(m) {
     b.appendChild(h('span', {class: 'tag', text: r.name}));  // our own label, shown only when the image carries none
     wrap.appendChild(b);
   });
-  if (!m.stale_at) wrap.classList.add('own');  // a saved map still has the old baked-in labels
+  wrap.classList.add('own');  // a saved map still has the old baked-in labels
   var T = {k: 1, x: 0, y: 0}, MAXK = 5;
   var view = h('div', {class: 'mapview', 'aria-label': 'Map. Scroll or use the zoom buttons to magnify, drag to move.'});
   function apply() {
@@ -841,6 +851,7 @@ function orderPanel(rows) {
   sec.appendChild(h('p', {class: 'mapnote'}, 'Change it in the ', h('a', {href: '#table', text: 'Map table'}), '.'));
   return sec;
 }
+function tint(sel, f) { sel.setAttribute('data-f', f); sel.setAttribute('data-v', sel.value === 'mixed' ? '' : sel.value); }
 function roomTable(rows) {
   if (!rows || !rows.length) return h('span');
   var offline = !!(S.data && S.data.offline);
@@ -855,14 +866,15 @@ function roomTable(rows) {
     opts.forEach(function (o) { sel.appendChild(h('option', {value: String(o[0]), text: o[1]})); });
     var td = h('td', {class: 'pick'}, sel);
     sel.value = cur == null ? '' : String(cur);
+    tint(sel, field);
     var last = sel.value;
     sel.addEventListener('change', function () {
       var v = sel.value === '' ? null : Number(sel.value);
       sel.disabled = true; td.className = 'pick'; status.textContent = 'Saving ' + r.name + '...';
       api('/api/room-edit', {room: r.name, field: field, value: v}).then(function (res) {
         sel.disabled = field === 'order' && offline;
-        if (!res.ok) { sel.value = last; td.className = 'pick bad'; status.textContent = (res.json && res.json.error) || 'Could not save that change.'; return; }
-        last = sel.value; td.className = 'pick saved';
+        if (!res.ok) { sel.value = last; tint(sel, field); td.className = 'pick bad'; status.textContent = (res.json && res.json.error) || 'Could not save that change.'; return; }
+        last = sel.value; tint(sel, field); td.className = 'pick saved';
         status.textContent = field === 'order' ? r.name + ' order saved. The map redraws in a few seconds.' : r.name + ' saved.';
         onDone(res.json, v);
       });
@@ -879,6 +891,7 @@ function roomTable(rows) {
       r.suction_id = j.suction; r.cycles = j.cycles;
       cells.su.firstChild.value = j.suction == null ? '' : String(j.suction);
       cells.cy.firstChild.value = j.cycles == null ? '' : String(j.cycles);
+      tint(cells.su.firstChild, 'suction'); tint(cells.cy.firstChild, 'cycles');
       sortBody();
     }
     cells.su = pickCell(r, 'suction', SUCTION.map(function (n, i) { return [i, n]; }), r.suction_id, both);
@@ -950,6 +963,7 @@ function renderSetup() {
     sel.appendChild(h('option', {value: '', text: 'Default'}));
     opts.forEach(function (o) { sel.appendChild(h('option', {value: String(o[0]), text: o[1]})); });
     sel.value = same ? (vals[0] == null ? '' : String(vals[0])) : 'mixed';
+    tint(sel, key === 'suction_id' ? 'suction' : 'cycles');
     sel.addEventListener('change', function () {
       if (sel.value === 'mixed') return;
       var v = sel.value === '' ? null : Number(sel.value);
@@ -970,7 +984,7 @@ function renderSetup() {
   }
   field('Suction', 'setup-suction', 'suction_id', SUCTION.map(function (n, i) { return [i, n]; }));
   field('Cleaning passes', 'setup-cycles', 'cycles', [1, 2, 3].map(function (n) { return [n, n + (n === 1 ? ' time' : ' times')]; }));
-  box.appendChild(h('p', {class: 'mapnote', text: 'Shows what each room is set to now. Changes save to the plan settings and go to the robot with Load weekly plan.'}));
+  box.appendChild(h('p', {class: 'mapnote', text: 'Shows what each room is set to now. Blue is suction, green is passes; darker means more. Changes save to the plan settings and go to the robot with Load weekly plan.'}));
   box.appendChild(note2);
 }
 function renderSetupKeep(msg) { renderSetup(); var n = document.querySelector('#setup [role=status]'); if (n) n.textContent = msg; }

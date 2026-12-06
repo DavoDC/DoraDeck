@@ -424,11 +424,12 @@ def test_large_map_button_is_a_corner_overlay():
 def test_setup_panel_stays_right_of_a_large_map():
     from pathlib import Path
     html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
-    assert ".mapcols{display:grid;grid-template-columns:auto minmax(340px,1fr);gap:20px;align-items:stretch}" in html
+    assert "@media (min-width:1200px){.mapcols{grid-template-columns:auto minmax(340px,1fr)}}" in html  # panels sit beside the map only when there is room
     assert ".mapside{height:0;min-height:100%" in html  # the right column matches the map's height, never taller
     assert ".mapleft{flex:0 1 auto;min-width:0" in html  # the setup panel hugs the map
     assert "dragstart" in html and "draggable: 'false'" in html  # native image drag would break panning
-    assert "@media (max-width:900px){.mapcols{grid-template-columns:minmax(0,1fr)}" in html
+    assert "grid-template-columns:repeat(2,minmax(0,1fr))" in html  # Room setup and Cleaning order side by side
+    assert "data-f=suction" in html and "data-f=cycles" in html  # colour coded, darker means more
 
 
 def test_room_table_columns_are_sortable_and_the_map_reloads_when_the_robot_returns():
