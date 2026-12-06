@@ -49,7 +49,7 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .tag .bdg{flex:none}
 .tag .bdg.mode{width:auto;min-width:22px;padding:0 8px;border-radius:11px;font-size:12px;white-space:nowrap;background:#2f7d57;color:#fff}
 .tag .bdg.mode[data-m='1'],.tag .bdg.mode[data-m='2'],.tag .bdg.mode[data-m='3']{background:var(--signal);color:var(--on-signal)}
-.tag .bdg.mode[data-m='?']{background:transparent;color:#c9d2da;box-shadow:inset 0 0 0 1.5px #8a97a3}
+.tag .bdg.mode[data-m='?']{width:22px;padding:0;border-radius:50%;background:transparent;color:#c9d2da;box-shadow:inset 0 0 0 1.5px #8a97a3}
 .mapwrap.own .room[aria-pressed=true] .tag .bdg.mode{box-shadow:inset 0 0 0 1.5px var(--on-signal)}
 .modewarn{margin:0 0 12px;color:var(--signal);font-weight:600}
 .halink{display:inline-block;white-space:nowrap;margin:4px 0 14px;padding:8px 14px;border:1px solid var(--rule);border-radius:8px;background:var(--card);color:inherit;font-weight:600;text-decoration:none}
@@ -1268,7 +1268,7 @@ function paintSettings() {  // like the Dreame app: every map label carries mode
     if (!tag) return;
     var old = tag.querySelector('.set'); if (old) tag.removeChild(old);
     var chips = [], mode = modeOf(name);
-    chips.push(h('span', {class: 'bdg mode', 'data-m': mode == null ? '?' : String(mode), title: mode == null ? 'Mode unknown: re-apply this floor in the Dreame app' : MODE_NAMES[mode], text: mode == null ? 'Mode ?' : MODE_SHORT[mode]}));  // words, not icons: Vac, Mop, V+M, M>V
+    chips.push(h('span', {class: 'bdg mode', 'data-m': mode == null ? '?' : String(mode), title: mode == null ? 'Mode unknown: re-apply this floor in the Dreame app' : MODE_NAMES[mode], text: mode == null ? '?' : MODE_SHORT[mode]}));  // words, not icons: Vac, Mop, V+M, M>V
     var r = S.readonlyMap ? null : byName[name];  // a saved floor shows mode only, never the live floor's suction and passes
     if (r) {
       var su = r.suction_id == null ? 1 : r.suction_id, cy = r.cycles == null ? 1 : r.cycles;

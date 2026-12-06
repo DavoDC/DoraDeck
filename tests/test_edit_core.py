@@ -292,7 +292,7 @@ def test_map_setup_panel_is_vacuum_only_and_sends_nothing():
     assert "function renderSetup(" in html
     panel = html.split("function renderSetup(")[1].split("\nfunction ")[0]
     assert "SUCTION" in panel and "selRows()" in panel
-    assert "Mop" in panel and "disabled" in panel  # greyed, unclickable, for reassurance
+    assert "NO_MOP_TITLE" in panel and "disabled: i !== 0" in panel  # mop modes greyed in the Mode dropdown
     assert "/api/apply" not in panel  # the panel edits plan settings only, never the schedule
     assert "renderSetup()" in html.split("function renderMap(")[1].split("\nfunction ")[0]
 
