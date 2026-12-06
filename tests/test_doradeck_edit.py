@@ -1128,3 +1128,21 @@ def test_map_switch_robot_failure_answers_409_logs_failed_and_frees_the_lock(tmp
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_apply_writes_exactly_the_existing_schedule_plus_the_previewed_task(tmp_path):
+    """The exact value sent is the review's own output: the robot's current tasks plus the reviewed new one, nothing else."""
+    t = FakeTransport(True)
+    s = start(tmp_path, transport=t)
+    try:
+        tok = csrf_of(s)
+        pv = json.loads(call(s, "POST", "/api/preview", DRAFT, {"X-CSRF": tok})[2])
+        assert pv["ok"] and len(pv["new_tasks"]) == 1
+        status, _, _ = call(s, "POST", "/api/apply", dict(DRAFT, confirm=True, plan_id=pv["plan_id"]), {"X-CSRF": tok})
+        assert status == 200 and len(t.sent) == 1
+        state = json.loads(FIXTURE.read_text("utf-8"))
+        existing = [ed.dw._raw(x) for x in ed.ds.tasks_from_attribute(state["attributes"].get("schedule"))]
+        assert t.sent[0].split(";") == existing + [pv["new_tasks"][0]["string"]]
+    finally:
+        s.shutdown()
+        s.server_close()
