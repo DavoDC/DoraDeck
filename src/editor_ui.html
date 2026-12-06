@@ -1020,9 +1020,8 @@ function paintSettings() {  // like the Dreame app: every map label carries mode
     if (!r || !tag) return;
     var old = tag.querySelector('.set'); if (old) tag.removeChild(old);
     var su = r.suction_id == null ? 1 : r.suction_id, cy = r.cycles == null ? 1 : r.cycles;
-    var mode = h('span', {class: 'bdg mode', title: 'Vacuum'}); mode.appendChild(svgIcon(SU_ICON[2]));
     var sb = h('span', {class: 'bdg su', title: 'Suction ' + SUCTION[su]}); sb.appendChild(svgIcon(SU_ICON[su]));
-    tag.insertBefore(h('span', {class: 'set'}, mode, sb, h('span', {class: 'bdg cy', title: cy + (cy === 1 ? ' pass' : ' passes'), text: 'x' + cy})), tag.firstChild);
+    tag.insertBefore(h('span', {class: 'set'}, sb, h('span', {class: 'bdg cy', title: cy + (cy === 1 ? ' pass' : ' passes'), text: 'x' + cy})), tag.firstChild);
   });
 }
 function markRooms() {
