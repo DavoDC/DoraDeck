@@ -1054,3 +1054,18 @@ def test_room_edit_mode_prefers_the_robots_live_values_over_the_plan(tmp_path, m
     finally:
         s.shutdown()
         s.server_close()
+
+
+def test_reading_the_app_never_sends_anything_to_the_robot(tmp_path, monkeypatch):
+    """Nothing is ever sent unprompted: every GET route, hit repeatedly (a page load and its polling), makes no robot call."""
+    s = start_mode(tmp_path, monkeypatch)
+    posted = []
+    s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append((p, b)))
+    try:
+        for _ in range(3):
+            for path in ("/", "/api/state", "/api/plan", "/api/map", "/api/maps", "/api/build", "/icon.png", "/favicon.ico"):
+                call(s, "GET", path)
+        assert posted == []
+    finally:
+        s.shutdown()
+        s.server_close()
