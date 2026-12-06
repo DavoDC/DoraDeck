@@ -1025,3 +1025,32 @@ def test_room_edit_order_sends_exactly_one_sequence_and_refuses_bad_values_and_r
     finally:
         s.shutdown()
         s.server_close()
+
+
+def test_room_edit_mode_never_invents_suction_or_cycles(tmp_path, monkeypatch):
+    s, _ = start_setting(tmp_path, monkeypatch, None)  # no plan values for the room and no live read
+    posted = []
+    s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append((p, b)))
+    try:
+        tok = csrf_of(s)
+        status, _, out = call(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "mode", "value": 0}, {"X-CSRF": tok})
+        assert status == 409 and "suction" in json.loads(out)["error"].lower()
+        assert posted == []
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_room_edit_mode_prefers_the_robots_live_values_over_the_plan(tmp_path, monkeypatch):
+    s, _ = start_setting(tmp_path, monkeypatch, (2, 1))
+    monkeypatch.setattr(ed.ec, "live_room_settings", lambda *a, **k: (3, 2))
+    posted = []
+    s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append((p, b)))
+    try:
+        tok = csrf_of(s)
+        status, _, _ = call(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "mode", "value": 0}, {"X-CSRF": tok})
+        assert status == 200
+        assert posted[0][1]["suction_level"] == [3] and posted[0][1]["repeats"] == [2]
+    finally:
+        s.shutdown()
+        s.server_close()

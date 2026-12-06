@@ -728,7 +728,12 @@ class EditHandler(BaseHTTPRequestHandler):
                     self._json(400, {"ok": False, "error": "That room is not on the robot map."})
                     return
                 try:
-                    su, cy = planner.load_config()["room_settings"].get(name, (None, None))  # the robot needs both values every call
+                    plan = planner.load_config()["room_settings"].get(name, (None, None))
+                    live = self._live_fill(name, (None, None))  # the robot's own values win; the plan only fills a gap
+                    su, cy = (live[0] if live[0] is not None else plan[0], live[1] if live[1] is not None else plan[1])
+                    if su is None or cy is None:  # the robot needs both every call: never invent one
+                        self._json(409, {"ok": False, "error": "Current suction and passes are unknown, so the mode was not sent."})
+                        return
                     t0 = time.time()
                     res = dw.set_room_cleaning(self.settings, ids[0], su, cy, post=getattr(self, "order_post", None), cleaning_mode=0)
                     self._room_log(name, ids[0], "mode", 0, "ok", f"{res.get('body')} status {res.get('status')} in {time.time() - t0:.1f}s")
