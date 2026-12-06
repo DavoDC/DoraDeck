@@ -633,3 +633,12 @@ def test_sequence_after_ignores_orders_that_are_not_numbers():
     """BL-150: a live order of 'Not set' or junk must not crash; such a room is simply left out of the order."""
     assert ec.sequence_after({1: "Not set", 2: 1, 3: "x", "4": 2}, 5, 1) == [5, 2, 4]
     assert ec.sequence_after({1: "", 2: None, 3: 0}, 5, None) == []
+
+
+def test_room_table_prefers_the_robots_live_suction_and_passes_over_the_plan():
+    """BL-154: the table shows what the robot holds; the plan only fills a gap."""
+    cam = {"rooms": {"1": {"name": "A", "room_id": 1}, "2": {"name": "B", "room_id": 2}}}
+    rows = {r["name"]: r for r in ec.room_table(cam, settings={"A": (0, 1), "B": (2, 3)}, live={"A": (3, None), "B": (None, None)})}
+    assert (rows["A"]["suction_id"], rows["A"]["cycles"], rows["A"]["suction"]) == (3, 1, ec.SUCTION_NAMES[3])
+    assert (rows["B"]["suction_id"], rows["B"]["cycles"]) == (2, 3)
+    assert ec.room_table(cam, settings={"A": (0, 1)})[0]["suction_id"] == 0  # no live values: unchanged

@@ -204,7 +204,7 @@ def room_mode(r):
     return m if isinstance(m, int) and not isinstance(m, bool) and m in MODE_NAMES else None
 
 
-def room_table(cam, analysis=None, settings=None, weekly=None, daily=()):
+def room_table(cam, analysis=None, settings=None, weekly=None, daily=(), live=None):
     """One row per visible room for the Map tab table: area, minutes, the plan's suction and cycles, and the map's cleaning order.
 
     `analysis` is planner.analyse output (area and minutes), `settings` is config room_settings. Either may be missing;
@@ -219,6 +219,8 @@ def room_table(cam, analysis=None, settings=None, weekly=None, daily=()):
             continue
         name = r.get("name")
         su, cy = settings.get(name, (None, None))
+        lsu, lcy = (live or {}).get(name, (None, None))  # the robot's own values win; the plan only fills a gap
+        su, cy = (lsu if lsu is not None else su), (lcy if lcy is not None else cy)
         try:
             order = int(r.get("order") or 0)
         except (TypeError, ValueError):

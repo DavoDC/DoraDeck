@@ -2,6 +2,7 @@
 import json
 import re
 import threading
+import types
 import urllib.error
 import urllib.request
 from datetime import date
@@ -1173,3 +1174,15 @@ def test_room_table_asks_before_any_room_change_is_sent():
     assert "confirmRoom(r.name, field, last, sel)" in table
     assert table.index("confirmRoom(r.name, field, last, sel)") < table.index("api('/api/room-edit', {room: r.name, field: field")
     assert table.index("window.confirm('Set ' + r.name + ' to Vac?") < table.index("field: 'mode', value: 0")
+
+
+def test_live_table_reads_each_rooms_own_values_with_get_only(monkeypatch):
+    """BL-154: the Map table's values come from the robot's per-room entities; unreadable rooms are left out."""
+    seen = []
+    states = {"select.dora_l40_room_2_suction_level": "turbo", "select.dora_l40_room_2_cleaning_times": "2x",
+              "select.dora_l40_room_3_suction_level": "unavailable"}
+    monkeypatch.setattr(ed.ds, "ha_get", lambda path, settings: seen.append(path) or {"state": states.get(path.split("/api/states/")[1])})
+    h = types.SimpleNamespace(settings={"entity": "vacuum.dora_l40"})
+    cam = {"rooms": {"2": {"name": "Kitchen", "room_id": 2}, "3": {"name": "Hall", "room_id": 3}}}
+    assert ed.EditHandler._live_table(h, cam) == {"Kitchen": (3, 2)}
+    assert seen and all(p.startswith("/api/states/select.") for p in seen)

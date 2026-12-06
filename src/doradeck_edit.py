@@ -468,7 +468,8 @@ class EditHandler(BaseHTTPRequestHandler):
         out = dict(shown, available=True, w=w, h=h)
         try:  # the room table is a bonus: a planner or config problem must never hide the map
             cfg = planner.load_config()
-            out["table"] = ec.room_table(cam, planner.analyse(cam, png, cfg), cfg["room_settings"], cfg["cleans_per_week"], cfg["daily_base"])
+            live = self._live_table(cam) if key == CURRENT_KEY and not self.fixture else None  # GET only; the robot's own values
+            out["table"] = ec.room_table(cam, planner.analyse(cam, png, cfg), cfg["room_settings"], cfg["cleans_per_week"], cfg["daily_base"], live=live)
         except Exception as e:
             sys.stderr.write(f"{datetime.now():%H:%M:%S} room table without areas: {type(e).__name__}: {e}\n")
             out["table"] = ec.room_table(cam)
@@ -841,6 +842,23 @@ class EditHandler(BaseHTTPRequestHandler):
             self._json(200, {"ok": True, **r})
         finally:
             self.write_lock.release()
+
+    def _live_table(self, cam):
+        """{room name: (suction, passes)} read from the robot's per-room entities (GET only); {} when nothing can be read."""
+        def read_state(eid):
+            try:
+                return ds.ha_get("/api/states/" + eid, self.settings).get("state")
+            except Exception:
+                return None
+        out = {}
+        for key, r in ((cam or {}).get("rooms") or {}).items():
+            try:
+                got = ec.live_room_settings(read_state, self.settings["entity"], r.get("room_id", key))
+            except (TypeError, ValueError, KeyError):
+                continue
+            if r.get("name") and got != (None, None):
+                out[r["name"]] = got
+        return out
 
     def _live_fill(self, name, cur):
         """Fill the None parts of (suction, cycles) from the robot's per-room entities; unchanged when it cannot be read."""
