@@ -175,7 +175,7 @@ def room_table(cam, analysis=None, settings=None):
     mins = (analysis or {}).get("room_minutes") or {}
     settings = settings or {}
     rows = []
-    for r in ((cam or {}).get("rooms") or {}).values():
+    for key, r in ((cam or {}).get("rooms") or {}).items():
         if r.get("visibility") == "Hidden":
             continue
         name = r.get("name")
@@ -184,8 +184,24 @@ def room_table(cam, analysis=None, settings=None):
             order = int(r.get("order") or 0)
         except (TypeError, ValueError):
             order = 0
-        rows.append({"name": name, "m2": (areas.get(name) or {}).get("m2"), "rough": bool((areas.get(name) or {}).get("rough")),
+        try:
+            rid = int(r.get("room_id", key))
+        except (TypeError, ValueError):
+            rid = None
+        rows.append({"id": rid, "suction_id": su, "name": name, "m2": (areas.get(name) or {}).get("m2"), "rough": bool((areas.get(name) or {}).get("rough")),
                      "minutes": mins.get(name), "suction": SUCTION_NAMES[su] if su is not None else None,
                      "cycles": cy, "order": order or None})
     rows.sort(key=lambda x: str(x["name"]))
     return rows
+
+
+def sequence_after(orders, room_id, new_order):
+    """The cleaning-order list (room ids, first to last) after giving one room a new place.
+
+    `orders` is {room id: order number, 0 or None for unnumbered}. `new_order` is 1 for first, None to leave the room
+    out of the order. Other rooms keep their relative order. Returns a list of ids; [] turns the custom order off."""
+    ranked = sorted((int(o), int(i)) for i, o in orders.items() if o and int(i) != int(room_id))
+    ids = [i for _, i in ranked]
+    if new_order:
+        ids.insert(min(max(int(new_order), 1) - 1, len(ids)), int(room_id))
+    return ids

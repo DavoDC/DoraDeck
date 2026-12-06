@@ -138,7 +138,7 @@ def test_preview_allows_exactly_the_cap_when_deletes_make_room():
 def test_editor_has_map_schedule_and_settings_tabs():
     from pathlib import Path
     html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
-    assert "TABS = [['map', 'Map'], ['schedule', 'Schedule'], ['settings', 'Settings']]" in html
+    assert "TABS = [['map', 'Map'], ['table', 'Map table'], ['schedule', 'Schedule'], ['settings', 'Settings']]" in html
     assert 'id="pane-map"' in html and 'id="pane-settings"' in html
     assert "click: function () { location.hash = x[0]; }" in html  # h() binds events by bare name, not onclick
 
@@ -281,7 +281,7 @@ def test_first_map_load_waits_for_the_first_state_read():
     boot = html.split("window.addEventListener('hashchange'")[1]
     assert "\nif (curTab() === 'map') loadMap();\nrefresh()" not in boot
     first = boot.split("refresh().then(function () {")[1]
-    assert "curTab() === 'map'" in first.split("});")[0]  # room names exist before the note uses them
+    assert "mapTab()" in first.split("});")[0]  # room names exist before the note uses them
 
 
 def test_map_setup_panel_is_vacuum_only_and_sends_nothing():
@@ -289,9 +289,9 @@ def test_map_setup_panel_is_vacuum_only_and_sends_nothing():
     html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
     assert "function renderSetup(" in html
     panel = html.split("function renderSetup(")[1].split("\nfunction ")[0]
-    assert "SUCTION" in panel and "S.setup" in panel and "S.mapSel" in panel
+    assert "SUCTION" in panel and "selRows()" in panel
     assert "Mop" in panel and "disabled" in panel  # greyed, unclickable, for reassurance
-    assert "/api/apply" not in panel and "POST" not in panel and "fetch(" not in panel
+    assert "/api/apply" not in panel  # the panel edits plan settings only, never the schedule
     assert "renderSetup()" in html.split("function renderMap(")[1].split("\nfunction ")[0]
 
 
@@ -377,21 +377,27 @@ def test_map_draws_its_own_room_labels_only_when_the_image_has_none():
     assert "class: 'tag'" in fn
 
 
-def test_settings_pane_lists_per_room_suction_and_cycles_read_only():
+def test_settings_pane_is_robot_settings_only_and_read_only():
     from pathlib import Path
     html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
-    assert "Not built yet" not in html
     assert 'id="settings-body"' in html and "function renderSettings(" in html
     fn = html.split("function renderSettings(")[1].split("\nfunction ")[0]
-    assert "SUCTION[" in fn and "roomName(" in fn and "t.rooms" in fn
+    assert "robot_settings" in fn and "t.rooms" not in fn and "SUCTION[" not in fn  # no schedule duplicate
     assert "/api/apply" not in fn and "fetch(" not in fn and "POST" not in fn
-    assert "renderSettings()" in html.split("function refresh(")[1].split("\nfunction ")[0] or html.count("renderSettings()") >= 2
+
+
+def test_table_tab_has_editable_cells_and_no_remove_order_button():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    assert "Remove cleaning order" not in html and "/api/room-edit" in html
+    fn = html.split("function roomTable(")[1].split("\nfunction ")[0]
+    assert "select" in fn and "sortBody" in fn and "aria-sort" in fn
 
 
 def test_map_panel_does_not_shift_and_selection_is_disabled_offline():
     from pathlib import Path
     html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
-    assert ".mapfoot{display:flex" in html and "mapfoot'}, note, orderBtn" in html  # the note sits full width below both columns, never inside the map column
+    assert ".mapfoot{display:flex" in html and "mapfoot'}, note)" in html  # the note sits full width below both columns, never inside the map column
     assert ".setup{flex:0 0 300px" in html
     fn = html.split("function renderMap(")[1].split("\nfunction ")[0]
     assert "disabled: offline" in fn and "mapleft" in fn
@@ -450,7 +456,7 @@ def test_settings_pane_links_to_ha_device_page():
     html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
     fn = html.split("function renderSettings(")[1].split("\nfunction ")[0]
     assert "ha_device_url" in fn and "noopener" in fn
-    assert fn.index("ha_device_url") < fn.index("if (!rows.length)")
+    assert "halink" in fn
 
 
 def test_ha_link_is_a_nowrap_button_on_its_own_line():
@@ -464,7 +470,7 @@ def test_ha_link_is_a_nowrap_button_on_its_own_line():
 def test_settings_pane_is_not_width_capped():
     from pathlib import Path
     html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
-    assert "#pane-settings{max-width:none}" in html
+    assert "#pane-settings,#pane-table{max-width:none}" in html
 
 
 def test_header_map_and_plan_rules():
@@ -475,3 +481,24 @@ def test_header_map_and_plan_rules():
     assert "white-space:nowrap;padding-left:10px" in html  # Vac / Mop / Vac & Mop never wrap
     assert "body[data-tab=map]{overflow:hidden}" in html  # the Map tab never shows a page scrollbar
     assert "text: 'Load weekly plan', disabled:" in html
+
+
+def test_sequence_after_inserts_moves_and_removes():
+    orders = {"1": 1, "2": 2, "3": 0}
+    assert ec.sequence_after(orders, 3, 1) == [3, 1, 2]
+    assert ec.sequence_after(orders, 1, 2) == [2, 1]
+    assert ec.sequence_after(orders, 2, None) == [1]
+    assert ec.sequence_after(orders, 3, 99) == [1, 2, 3]
+
+
+def test_set_room_setting_saves_validates_and_backs_up(tmp_path):
+    import json
+    import planner
+    f = tmp_path / "planner.json"
+    f.write_text(json.dumps({"room_settings": {"Hall": [1, 1]}}), encoding="utf-8")
+    out = planner.set_room_setting("Hall", 2, 3, path=f, backup_dir=tmp_path / "bk")
+    assert out["Hall"] == (2, 3) or list(out["Hall"]) == [2, 3]
+    assert json.loads(f.read_text(encoding="utf-8"))["room_settings"]["Hall"] == [2, 3]
+    assert list((tmp_path / "bk").glob("planner-*.json"))
+    with pytest.raises(planner.PlannerError):
+        planner.set_room_setting("Hall", 9, 1, path=f, backup_dir=tmp_path / "bk")

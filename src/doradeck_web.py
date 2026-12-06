@@ -85,6 +85,11 @@ def _schedule_key(attrs):
     return None
 
 
+SETTING_KEYS = ("suction_level", "cleaning_route", "carpet_boost", "obstacle_avoidance", "resume_cleaning", "self_clean",
+                "auto_empty_mode", "auto_dust_collecting", "auto_drying", "off_peak_charging", "volume", "child_lock",
+                "firmware_version", "timezone", "main_brush_left", "side_brush_left", "filter_left", "sensor_dirty_left")
+
+
 def robot_name(attrs):
     """HA friendly_name repeats the device name ("Dora L40+  Dora L40+"); show it once."""
     words = str(attrs.get("friendly_name") or "").split()
@@ -128,6 +133,7 @@ def build_payload(state, entity, source):
             "battery": attrs.get("battery", attrs.get("battery_level")),
             "selected_map": attrs.get("selected_map"),
         },
+        "robot_settings": {k: attrs[k] for k in SETTING_KEYS if isinstance(attrs.get(k), (bool, int, float, str))},
         "tasks": tasks,
         "week": week,
         "build": BUILD,

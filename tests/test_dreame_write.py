@@ -273,7 +273,7 @@ def test_clear_cleaning_order_saves_the_old_order_then_posts_an_empty_sequence(t
     calls = []
     s = {"url": "http://x", "token": "t", "entity": "vacuum.dora_l40"}
     r = w.clear_cleaning_order(s, {"2": 1, "11": 2}, snapshot_dir=tmp_path, post=lambda p, b: calls.append((p, b)))
-    assert r == {"cleared": True}
+    assert r == {"cleared": True, "order": []}
     assert calls == [(w.SEQUENCE_SERVICE, {"entity_id": "vacuum.dora_l40", "cleaning_sequence": []})]
     saved = list(tmp_path.glob("order-*.json"))
     assert len(saved) == 1 and '"11": 2' in saved[0].read_text(encoding="utf-8")
@@ -285,3 +285,11 @@ def test_clear_cleaning_order_failure_is_refused_in_plain_words(tmp_path):
     with pytest.raises(w.WriteRefused) as e:
         w.clear_cleaning_order({"url": "http://x", "token": "t", "entity": "vacuum.d"}, {}, snapshot_dir=tmp_path, post=boom)
     assert "Nothing was changed" in str(e.value) and "OSError" in e.value.detail
+
+
+def test_set_cleaning_sequence_posts_the_ids_in_order(tmp_path):
+    calls = []
+    s = {"url": "http://x", "token": "t", "entity": "vacuum.d"}
+    r = w.set_cleaning_sequence(s, [3, 1, 2], {}, snapshot_dir=tmp_path, post=lambda p, b: calls.append((p, b)))
+    assert r == {"cleared": False, "order": [3, 1, 2]}
+    assert calls == [(w.SEQUENCE_SERVICE, {"entity_id": "vacuum.d", "cleaning_sequence": [3, 1, 2]})]

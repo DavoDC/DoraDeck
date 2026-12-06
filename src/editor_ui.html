@@ -27,7 +27,7 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--signal)}
 .pane{margin:24px 20px;max-width:720px}
 .pane.mappane{max-width:none}
-#pane-settings{max-width:none}
+#pane-settings,#pane-table{max-width:none}
 .mapwrap{position:relative;display:inline-block;max-width:100%;transform-origin:0 0;will-change:transform;border:1px solid var(--rule);background:#D5DCE0}
 .mapwrap img{display:block;width:auto;height:auto;max-width:100%;max-height:max(240px,calc(100vh - 340px));opacity:0}
 .mapwrap.ready img{opacity:1}
@@ -57,7 +57,24 @@ body[data-tab=map]{overflow:hidden}
 .mapcols{display:grid;grid-template-columns:auto minmax(340px,1fr);gap:20px;align-items:stretch}
 .mapside{height:0;min-height:100%;min-width:0;display:flex;flex-direction:column;gap:16px}
 .mapside .setup{flex:none}
-.roomtab{border:1px solid var(--rule);padding:14px;flex:1 1 auto;min-height:140px;overflow:auto}
+.roomtab{border:1px solid var(--rule);padding:14px;max-width:880px}
+.roomtab select{width:100%;min-width:92px;padding:4px 26px 4px 8px;border:1px solid var(--rule);border-radius:6px;text-align:left}
+.roomtab select:disabled{opacity:.5;cursor:not-allowed}
+.roomtab td.pick{padding:3px 6px}
+.roomtab td.saved select{border-color:var(--add)}
+.roomtab td.bad select{border-color:var(--del)}
+.order{border:1px solid var(--rule);padding:14px;flex:1 1 auto;min-height:0;overflow:auto}
+.order h3{margin:0 0 10px;font-size:15px}
+.order ol{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+.order li{display:flex;gap:10px;align-items:center}
+.order li b{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--signal);color:var(--on-signal);font-size:13px}
+.order a{color:var(--signal)}
+.sgrp{margin:18px 0 0;max-width:620px}
+.sgrp h3{margin:0 0 6px;font-size:15px}
+.sgrp dl{margin:0;display:grid;grid-template-columns:minmax(180px,auto) 1fr;border-top:1px solid var(--rule)}
+.sgrp dt,.sgrp dd{margin:0;padding:7px 0;border-bottom:1px solid var(--rule)}
+.sgrp dt{color:var(--mute)}
+.sgrp dd{font-weight:600}
 .roomtab th button{all:unset;cursor:pointer;display:inline-flex;gap:4px;align-items:center;color:inherit;font-weight:inherit}
 .roomtab th button:hover,.roomtab th button:focus-visible{color:var(--signal)}
 .roomtab th button:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
@@ -70,7 +87,7 @@ body[data-tab=map]{overflow:hidden}
 .roomtab td{text-align:right;padding:3px 8px;border-bottom:1px solid var(--rule)}
 .roomtab th:first-child,.roomtab td:first-child{text-align:left}
 .roomtab td.dash{color:var(--mute)}
-.roomtab tr.sel td:first-child{color:var(--signal);font-weight:600}
+.roomtab th button::after{content:'\21C5';font-size:11px;opacity:.45}
 .roomtab tfoot td{font-weight:600;border-bottom:0}
 .roomtab .fine{color:var(--mute);margin:8px 0 0}
 .mapleft{flex:0 1 auto;min-width:0;max-width:100%}
@@ -91,8 +108,8 @@ body[data-tab=map]{overflow:hidden}
 .setup select{width:100%}
 .pane h2{margin:0 0 8px}
 .pane ul{color:var(--mute);padding-left:20px}
-body[data-tab=map] #week,body[data-tab=map] #banners,body[data-tab=map] #bar,body[data-tab=settings] #week,body[data-tab=settings] #banners,body[data-tab=settings] #bar{display:none}
-body[data-tab=schedule] .pane,body[data-tab=map] #pane-settings,body[data-tab=settings] #pane-map{display:none}
+body:not([data-tab=schedule]) #week,body:not([data-tab=schedule]) #banners,body:not([data-tab=schedule]) #bar{display:none}
+body[data-tab=schedule] .pane,body:not([data-tab=map]) #pane-map,body:not([data-tab=table]) #pane-table,body:not([data-tab=settings]) #pane-settings{display:none}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
 .pill{border:1px solid var(--rule);border-radius:999px;padding:3px 12px;background:var(--paper);font-size:14px}
 .pill b{font-weight:700}
@@ -194,7 +211,8 @@ footer{padding:10px 20px;color:var(--mute);font-size:13px}
 <div id="banners"></div>
 <main id="week" class="week" aria-label="Weekly schedule, Monday first"><div class="loading" role="status">Reading the robot schedule...</div></main>
 <section id="pane-map" class="pane mappane" aria-label="Map"><h2>Map</h2><div id="mapbox"><div class="loading" role="status">Loading the robot map...</div></div></section>
-<section id="pane-settings" class="pane" aria-label="Settings"><h2>Settings</h2><p class="mapnote">What each room is set to in the robot's current schedule. View only: changes happen in a task, and only you send them.</p><div id="settings-body"></div></section>
+<section id="pane-table" class="pane" aria-label="Map table"><h2>Map table</h2><div id="tablebox"><div class="loading" role="status">Loading the rooms...</div></div></section>
+<section id="pane-settings" class="pane" aria-label="Settings"><h2>Settings</h2><p class="mapnote">How the robot is set up, as Home Assistant reports it. View only here; change them in the Dreame app or Home Assistant.</p><div id="settings-body"></div></section>
 <footer id="foot"></footer>
 <div id="bar" class="bar"></div>
 <div id="overlay"></div>
@@ -308,7 +326,8 @@ function views() {
   return out;
 }
 
-var TABS = [['map', 'Map'], ['schedule', 'Schedule'], ['settings', 'Settings']];
+var TABS = [['map', 'Map'], ['table', 'Map table'], ['schedule', 'Schedule'], ['settings', 'Settings']];
+function mapTab() { var t = curTab(); return t === 'map' || t === 'table'; }  // both draw from the one map read
 function curTab() { var t = (location.hash || '').slice(1); return TABS.some(function (x) { return x[0] === t; }) ? t : 'schedule'; }
 function taskCount() {
   var ids = {}, d = S.data || {};
@@ -685,7 +704,7 @@ function refresh() {
     S.stale = false;
     if (r.ok && r.json.ok) {
       // the robot came back (or went away): the map and the setup panel were drawn for the other state, so draw them again now
-      if (was && (was[0] !== !!r.json.offline || was[1] !== !!r.json.stale) && curTab() === 'map') setTimeout(loadMap, 0);
+      if (was && (was[0] !== !!r.json.offline || was[1] !== !!r.json.stale) && mapTab()) setTimeout(loadMap, 0);
       S.data = r.json; S.err = null;
       var boot = (r.json.build || {}).boot_id;
       if (S.boot && boot && boot !== S.boot && draftCount() === 0) { location.reload(); return; }
@@ -700,29 +719,44 @@ function refresh() {
 }
 
 S.mapSel = [];
+var SETTING_GROUPS = [
+  ['Cleaning', [['suction_level', 'Suction'], ['cleaning_route', 'Cleaning route'], ['carpet_boost', 'Carpet boost', 'bool'], ['obstacle_avoidance', 'Obstacle avoidance', 'bool'],
+    ['resume_cleaning', 'Resume after charging', 'bool'], ['self_clean', 'Self clean', 'bool']]],
+  ['Dock', [['auto_empty_mode', 'Auto empty'], ['auto_dust_collecting', 'Dust collecting', 'bool'], ['auto_drying', 'Drying', 'bool'], ['off_peak_charging', 'Off peak charging', 'bool']]],
+  ['Robot', [['volume', 'Volume', 'pct'], ['child_lock', 'Child lock', 'bool'], ['firmware_version', 'Firmware'], ['timezone', 'Time zone']]],
+  ['Wear left', [['main_brush_left', 'Main brush', 'pct'], ['side_brush_left', 'Side brush', 'pct'], ['filter_left', 'Filter', 'pct'], ['sensor_dirty_left', 'Sensors', 'pct']]]
+];
+function settingText(v, kind) {
+  if (kind === 'bool') return v ? 'On' : 'Off';
+  if (kind === 'pct') return v + '%';
+  return String(v);
+}
 function renderSettings() {
   var box = $('settings-body');
   if (!box) return;
   clear(box);
-  var d = S.data, rows = [];
-  if (d && d.ha_device_url) box.appendChild(h('p', {class: 'mapnote', text: 'Robot settings (do not disturb, volume, consumables) live in Home Assistant.'}));
+  var d = S.data, rs = (d && d.robot_settings) || {};
   if (d && d.ha_device_url) box.appendChild(h('a', {class: 'halink', href: d.ha_device_url, target: '_blank', rel: 'noopener', text: 'Open robot in Home Assistant'}));
-  ((d && d.tasks) || []).forEach(function (t) {
-    (t.rooms || []).forEach(function (r) {
-      rows.push(h('tr', {}, h('td', {text: roomName(r.id)}), h('td', {text: SUCTION[r.suction] || String(r.suction)}), h('td', {text: 'x' + r.cycles}), h('td', {text: dayText(t.days || []) + ' ' + (t.time || '')})));
+  var shown = 0;
+  SETTING_GROUPS.forEach(function (g) {
+    var dl = h('dl');
+    g[1].forEach(function (f) {
+      if (rs[f[0]] == null) return;
+      dl.appendChild(h('dt', {text: f[1]})); dl.appendChild(h('dd', {text: settingText(rs[f[0]], f[2])})); shown++;
     });
+    if (dl.children.length) box.appendChild(h('section', {class: 'sgrp'}, h('h3', {text: g[0]}), dl));
   });
-  if (!rows.length) { box.appendChild(h('p', {class: 'mapnote', text: d && d.offline && !d.stale ? 'Schedule unknown while the robot is offline.' : 'No tasks yet, so no room settings to show.'})); return; }
-  var tb = h('tbody', {});
-  rows.forEach(function (r) { tb.appendChild(r); });
-  box.appendChild(h('table', {class: 'stbl'}, h('thead', {}, h('tr', {}, h('th', {text: 'Room'}), h('th', {text: 'Suction'}), h('th', {text: 'Passes'}), h('th', {text: 'In task'}))), tb));
+  if (!shown) box.appendChild(h('p', {class: 'mapnote', text: d && d.offline && !d.stale ? 'Settings unknown while the robot is offline.' : 'No settings read yet.'}));
 }
 function renderMap(m) {
-  var box = clear($('mapbox'));
+  var box = clear($('mapbox')), tbox = clear($('tablebox'));
   if (!m || !m.available) {
-    box.appendChild(h('p', {class: 'mapnote', role: 'status', text: (m && m.message) || 'The robot map is not available right now.'}));
+    var msg = (m && m.message) || 'The robot map is not available right now.';
+    box.appendChild(h('p', {class: 'mapnote', role: 'status', text: msg}));
+    tbox.appendChild(h('p', {class: 'mapnote', role: 'status', text: msg}));
     return;
   }
+  S.rows = m.table || [];  // the same row objects the table edits, so the setup panel always reads the current values
   var offline = !!(S.data && S.data.offline);  // a saved map is for looking at, so nothing on it can be picked
   var wrap = h('div', {class: 'mapwrap'}, h('img', {src: '/api/map.png?t=' + Date.now(), alt: 'Robot map', draggable: 'false', width: String(m.w), height: String(m.h)}));
   var note = h('p', {class: 'mapnote', role: 'status'});
@@ -789,32 +823,73 @@ function renderMap(m) {
   view.addEventListener('click', function (ev) { if (moved) { ev.stopPropagation(); ev.preventDefault(); moved = false; } }, true);  // a drag is a pan, never a room pick
   window.addEventListener('resize', apply);
   apply();
-  var orderBtn = h('button', {class: 'btn quiet', type: 'button', text: 'Remove cleaning order numbers', disabled: offline,
-    title: 'Turns the custom room order off so the map shows no numbered badges. Sent to the robot.',
-    click: function () {
-      if (!window.confirm('Turn the custom room cleaning order off? The numbered badges leave the map. The old order is saved.')) return;
-      api('/api/clear-order', {confirm: true}).then(function (r) {
-        note.textContent = r.ok ? 'Cleaning order turned off. The map redraws in a few seconds.' : ((r.json && r.json.error) || 'Could not change the cleaning order.');
-        if (r.ok) { setTimeout(loadMap, 3000); setTimeout(loadMap, 9000); }  // the robot takes a few seconds to draw its new map
-      });
-    }});
   var left = h('div', {class: 'mapleft'}, view);
-  box.appendChild(h('div', {class: 'mapcols'}, left, h('div', {class: 'mapside'}, h('aside', {id: 'setup', class: 'setup', 'aria-label': 'Cleaning setup'}), roomTable(m.table))));
-  box.appendChild(h('div', {class: 'mapfoot'}, note, orderBtn));  // full width under both columns, so a long note stays on one line
+  box.appendChild(h('div', {class: 'mapcols'}, left, h('div', {class: 'mapside'}, h('aside', {id: 'setup', class: 'setup', 'aria-label': 'Cleaning setup'}), orderPanel(m.table))));
+  box.appendChild(h('div', {class: 'mapfoot'}, note));
+  tbox.appendChild(roomTable(m.table));
   say();
+}
+function orderPanel(rows) {
+  var ranked = (rows || []).filter(function (r) { return r.order; }).sort(function (a, b) { return a.order - b.order; });
+  var sec = h('section', {class: 'order', 'aria-label': 'Cleaning order'}, h('h3', {text: 'Cleaning order'}));
+  if (!ranked.length) sec.appendChild(h('p', {class: 'mapnote', text: 'No custom order. The robot picks its own.'}));
+  else {
+    var ol = h('ol');
+    ranked.forEach(function (r) { ol.appendChild(h('li', {}, h('b', {text: String(r.order)}), h('span', {text: r.name}))); });
+    sec.appendChild(ol);
+  }
+  sec.appendChild(h('p', {class: 'mapnote'}, 'Change it in the ', h('a', {href: '#table', text: 'Map table'}), '.'));
+  return sec;
 }
 function roomTable(rows) {
   if (!rows || !rows.length) return h('span');
-  var dash = function (v, f) { return v == null ? h('td', {class: 'dash', text: '–'}) : h('td', {text: f ? f(v) : String(v)}); };
+  var offline = !!(S.data && S.data.offline);
+  var status = h('p', {class: 'mapnote', role: 'status'});
+  var COLS = [['Room', 'name'], ['m\u00b2', 'm2'], ['Min', 'minutes'], ['Suction', 'suction_id'], ['Cycles', 'cycles'], ['Order', 'order']];
   var body = h('tbody');
   var tm = 0;
+  function pickCell(r, field, opts, cur, onDone) {
+    var sel = h('select', {'aria-label': field + ' for ' + r.name, disabled: field === 'order' && offline,
+      title: field === 'order' && offline ? 'Robot offline: the order cannot be changed' : ''});
+    sel.appendChild(h('option', {value: '', text: field === 'order' ? 'Not set' : 'Default'}));
+    opts.forEach(function (o) { sel.appendChild(h('option', {value: String(o[0]), text: o[1]})); });
+    var td = h('td', {class: 'pick'}, sel);
+    sel.value = cur == null ? '' : String(cur);
+    var last = sel.value;
+    sel.addEventListener('change', function () {
+      var v = sel.value === '' ? null : Number(sel.value);
+      sel.disabled = true; td.className = 'pick'; status.textContent = 'Saving ' + r.name + '...';
+      api('/api/room-edit', {room: r.name, field: field, value: v}).then(function (res) {
+        sel.disabled = field === 'order' && offline;
+        if (!res.ok) { sel.value = last; td.className = 'pick bad'; status.textContent = (res.json && res.json.error) || 'Could not save that change.'; return; }
+        last = sel.value; td.className = 'pick saved';
+        status.textContent = field === 'order' ? r.name + ' order saved. The map redraws in a few seconds.' : r.name + ' saved.';
+        onDone(res.json, v);
+      });
+    });
+    return td;
+  }
   rows.forEach(function (r) {
     if (r.minutes != null) tm += r.minutes;
-    var tr = h('tr', {'data-room': r.name}, h('td', {text: r.name}), dash(r.m2, function (v) { return (r.rough ? '~' : '') + v.toFixed(1); }),
-      dash(r.minutes, function (v) { return String(Math.round(v)); }), dash(r.suction), dash(r.cycles), dash(r.order));
+    var cells = {};
+    var tr = h('tr', {'data-room': r.name}, h('td', {text: r.name}),
+      r.m2 == null ? h('td', {class: 'dash', text: '\u2013'}) : h('td', {text: (r.rough ? '~' : '') + r.m2.toFixed(1)}),
+      r.minutes == null ? h('td', {class: 'dash', text: '\u2013'}) : h('td', {text: String(Math.round(r.minutes))}));
+    function both(j) {
+      r.suction_id = j.suction; r.cycles = j.cycles;
+      cells.su.firstChild.value = j.suction == null ? '' : String(j.suction);
+      cells.cy.firstChild.value = j.cycles == null ? '' : String(j.cycles);
+      sortBody();
+    }
+    cells.su = pickCell(r, 'suction', SUCTION.map(function (n, i) { return [i, n]; }), r.suction_id, both);
+    cells.cy = pickCell(r, 'cycles', [1, 2, 3].map(function (n) { return [n, String(n)]; }), r.cycles, both);
+    cells.or = pickCell(r, 'order', rows.map(function (x, i) { return [i + 1, String(i + 1)]; }), r.order, function () {
+      setTimeout(loadMap, 3000); setTimeout(loadMap, 9000);  // the robot takes a few seconds to draw its new numbers
+    });
+    tr.appendChild(cells.su); tr.appendChild(cells.cy); tr.appendChild(cells.or);
+    tr._row = r;
     body.appendChild(tr);
   });
-  var COLS = [['Room', 'name'], ['m²', 'm2'], ['Min', 'minutes'], ['Suction', 'suction'], ['Cycles', 'cycles'], ['Order', 'order']];
   var heads = COLS.map(function (c) {
     var th = h('th', {scope: 'col'});
     th.appendChild(h('button', {type: 'button', text: c[0], title: 'Sort by ' + c[0], click: function () {
@@ -826,12 +901,10 @@ function roomTable(rows) {
   function sortBody() {
     var k = S.sort.key, d = S.sort.dir;
     heads.forEach(function (th, i) { if (COLS[i][1] === k) th.setAttribute('aria-sort', d === 1 ? 'ascending' : 'descending'); else th.removeAttribute('aria-sort'); });
-    var trs = Array.prototype.slice.call(body.children);
-    var val = function (tr) { return tr._row[k]; };
-    trs.sort(function (a, b) {
-      var x = val(a), y = val(b);
+    Array.prototype.slice.call(body.children).sort(function (a, b) {
+      var x = a._row[k], y = b._row[k];
       if (x == null && y == null) return 0;
-      if (x == null) return 1;  // a dash always sorts last, either way round
+      if (x == null) return 1;  // an empty value always sorts last, either way round
       if (y == null) return -1;
       return (typeof x === 'string' ? x.localeCompare(y, undefined, {numeric: true}) : x - y) * d;
     }).forEach(function (tr) { body.appendChild(tr); });
@@ -841,10 +914,9 @@ function roomTable(rows) {
   heads.forEach(function (th) { headRow.appendChild(th); });
   var tbl = h('table', {}, h('thead', {}, headRow), body,
     h('tfoot', {}, h('tr', {}, h('td', {text: 'One clean of each'}), h('td'), h('td', {text: String(Math.round(tm))}), h('td'), h('td'), h('td'))));
-  Array.prototype.forEach.call(body.children, function (tr, i) { tr._row = rows[i]; });
   setTimeout(sortBody, 0);
-  return h('section', {class: 'roomtab', id: 'roomtab', 'aria-label': 'Rooms'}, h('h3', {text: 'Rooms'}), tbl,
-    h('p', {class: 'fine', text: 'Suction and cycles are what Load weekly plan sends. A dash means the robot default. ~ marks an area that is partly hidden on the map.'}));
+  return h('section', {class: 'roomtab', id: 'roomtab', 'aria-label': 'Rooms'}, h('h3', {text: 'Rooms'}), status, tbl,
+    h('p', {class: 'fine', text: 'Suction and cycles are what Load weekly plan sends to new tasks; Default leaves a room at the robot setting. Order is sent to the robot now. ~ marks an area that is partly hidden on the map.'}));
 }
 function markRooms() {
   var t = document.getElementById('roomtab');
@@ -853,29 +925,55 @@ function markRooms() {
     tr.classList.toggle('sel', S.mapSel.some(function (id) { return roomName(id) === tr.getAttribute('data-room'); }));
   });
 }
-S.setup = {suction: 1, cycles: 1};
 S.sort = {key: 'name', dir: 1};
+function selRows() {
+  return (S.rows || []).filter(function (r) { return S.mapSel.indexOf(r.id) >= 0; });
+}
 function renderSetup() {
   var box = $('setup');
   if (!box) return;
   clear(box);
-  box.appendChild(h('h3', {text: 'New setup'}));
+  var picked = selRows(), offline = !!(S.data && S.data.offline);
+  box.appendChild(h('h3', {text: 'Room setup'}));
   box.appendChild(h('div', {class: 'modes'},
     h('button', {type: 'button', 'aria-pressed': 'true', text: 'Vac'}),
     h('button', {type: 'button', disabled: 'disabled', title: 'Dora vacuums only', text: 'Mop'}),
     h('button', {type: 'button', disabled: 'disabled', title: 'Dora vacuums only', text: 'Vac & Mop'})));
-  var offline = !!(S.data && S.data.offline);
-  var sel = h('select', {id: 'setup-suction', disabled: offline, change: function () { S.setup.suction = Number(sel.value); }});
-  SUCTION.forEach(function (n, i) { sel.appendChild(h('option', {value: String(i), text: n})); });
-  sel.value = String(S.setup.suction);
-  var cyc = h('select', {id: 'setup-cycles', disabled: offline, change: function () { S.setup.cycles = Number(cyc.value); }});
-  [1, 2, 3].forEach(function (n) { cyc.appendChild(h('option', {value: String(n), text: n + (n === 1 ? ' time' : ' times')})); });
-  cyc.value = String(S.setup.cycles);
-  box.appendChild(h('p', {text: S.mapSel.length ? 'Rooms: ' + S.mapSel.map(roomName).join(', ') : 'No rooms selected yet.'}));
-  box.appendChild(h('label', {for: 'setup-suction', text: 'Suction'})); box.appendChild(sel);
-  box.appendChild(h('label', {for: 'setup-cycles', text: 'Cleaning passes'})); box.appendChild(cyc);
-  box.appendChild(h('p', {class: 'mapnote', text: 'Preview only. Sending a clean to the robot comes later and you will click it.'}));
+  if (!picked.length) { box.appendChild(h('p', {class: 'mapnote', text: 'Click a room on the map to see and change its suction and cleaning passes.'})); return; }
+  box.appendChild(h('p', {text: 'Rooms: ' + picked.map(function (r) { return r.name; }).join(', ')}));
+  var note2 = h('p', {class: 'mapnote', role: 'status'});
+  function field(label, id, key, opts) {
+    var vals = picked.map(function (r) { return r[key]; });
+    var same = vals.every(function (v) { return v === vals[0]; });
+    var sel = h('select', {id: id, disabled: offline, 'aria-label': label});
+    if (!same) sel.appendChild(h('option', {value: 'mixed', text: 'Mixed'}));
+    sel.appendChild(h('option', {value: '', text: 'Default'}));
+    opts.forEach(function (o) { sel.appendChild(h('option', {value: String(o[0]), text: o[1]})); });
+    sel.value = same ? (vals[0] == null ? '' : String(vals[0])) : 'mixed';
+    sel.addEventListener('change', function () {
+      if (sel.value === 'mixed') return;
+      var v = sel.value === '' ? null : Number(sel.value);
+      sel.disabled = true; note2.textContent = 'Saving...';
+      var chain = Promise.resolve(true);
+      picked.forEach(function (r) {
+        chain = chain.then(function (ok) {
+          if (!ok) return false;
+          return api('/api/room-edit', {room: r.name, field: key === 'suction_id' ? 'suction' : 'cycles', value: v}).then(function (res) {
+            if (res.ok) { r.suction_id = res.json.suction; r.cycles = res.json.cycles; return true; }
+            note2.textContent = (res.json && res.json.error) || 'Could not save that change.'; return false;
+          });
+        });
+      });
+      chain.then(function (ok) { if (ok) note2.textContent = 'Saved for ' + picked.map(function (r) { return r.name; }).join(', ') + '.'; renderSetupKeep(note2.textContent); });
+    });
+    box.appendChild(h('label', {for: id, text: label})); box.appendChild(sel);
+  }
+  field('Suction', 'setup-suction', 'suction_id', SUCTION.map(function (n, i) { return [i, n]; }));
+  field('Cleaning passes', 'setup-cycles', 'cycles', [1, 2, 3].map(function (n) { return [n, n + (n === 1 ? ' time' : ' times')]; }));
+  box.appendChild(h('p', {class: 'mapnote', text: 'Shows what each room is set to now. Changes save to the plan settings and go to the robot with Load weekly plan.'}));
+  box.appendChild(note2);
 }
+function renderSetupKeep(msg) { renderSetup(); var n = document.querySelector('#setup [role=status]'); if (n) n.textContent = msg; }
 function loadMap() {
   fetch('/api/map').then(function (r) { return r.json(); }).then(renderMap).catch(function () {
     renderMap({available: false, message: 'Cannot reach the editor to load the map.'});
@@ -886,11 +984,11 @@ try {  // remember the last tab; storage can be blocked, then the page simply op
 } catch (e) { /* storage blocked */ }
 window.addEventListener('hashchange', function () {
   try { localStorage.setItem('doradeck.tab', curTab()); } catch (e) { /* storage blocked */ }
-  renderTop(); if (curTab() === 'map') loadMap();
+  renderTop(); if (mapTab()) loadMap();
   if (S.refocus) { S.refocus = false; var sel = document.querySelector('.tab[aria-selected=true]'); if (sel) sel.focus(); }  // keep the keyboard on the tab bar
 });
 refresh().then(function () {
-  if (curTab() === 'map') loadMap();
+  if (mapTab()) loadMap();
   var secs = (S.data && S.data.poll_interval) || 30;
   // one state read per tick: quick (8s) while the robot is away so its return shows fast, the normal pace once it is online
   (function tick() {

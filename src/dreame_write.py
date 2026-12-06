@@ -146,19 +146,19 @@ def apply_changes(new_tasks, delete_ids, existing_raw, transport, snapshot_dir=S
 SEQUENCE_SERVICE = "/api/services/dreame_vacuum/vacuum_set_cleaning_sequence"  # Tasshack docs: an empty list turns the custom order off
 
 
-def clear_cleaning_order(settings, previous, snapshot_dir=SNAPSHOT_DIR, post=None):
-    """Turn the custom room cleaning order off (the numbered badges on the map). One Home Assistant service call.
+def set_cleaning_sequence(settings, ids, previous, snapshot_dir=SNAPSHOT_DIR, post=None):
+    """Set the custom room cleaning order (the numbered badges on the map): room ids, first to last. [] turns it off.
 
-    `previous` is {room id: order} as read from the map; it is saved first as the undo record (set the order again in
-    the Dreame app). `post(path, body)` is injectable for tests. The service name is from the integration docs and is
-    unverified on this install.
+    One Home Assistant service call. `previous` is {room id: order} as read from the map; it is saved first as the undo
+    record. `post(path, body)` is injectable for tests. The service name is from the integration docs; the empty list was
+    seen to work on this install, a non-empty list is unverified until the first real use.
     """
     import json
     import urllib.request
     snap = Path(snapshot_dir)
     snap.mkdir(parents=True, exist_ok=True)
     (snap / f"order-{time.strftime('%Y%m%d-%H%M%S')}.json").write_text(json.dumps(previous, sort_keys=True) + "\n", encoding="utf-8")
-    body = {"entity_id": settings["entity"], "cleaning_sequence": []}
+    body = {"entity_id": settings["entity"], "cleaning_sequence": [int(i) for i in ids]}
 
     def real_post(path, payload):
         req = urllib.request.Request(settings["url"] + path, data=json.dumps(payload).encode(), method="POST",
@@ -169,9 +169,14 @@ def clear_cleaning_order(settings, previous, snapshot_dir=SNAPSHOT_DIR, post=Non
         (post or real_post)(SEQUENCE_SERVICE, body)
     except Exception as e:
         err = WriteRefused("Home Assistant did not accept the change. Nothing was changed; see the log for details.")
-        err.detail = f"clear order failed after the snapshot: {type(e).__name__}: {e}"
+        err.detail = f"cleaning order change failed after the snapshot: {type(e).__name__}: {e}"
         raise err from e
-    return {"cleared": True}
+    return {"cleared": not ids, "order": [int(i) for i in ids]}
+
+
+def clear_cleaning_order(settings, previous, snapshot_dir=SNAPSHOT_DIR, post=None):
+    """Turn the custom room cleaning order off (an empty list)."""
+    return set_cleaning_sequence(settings, [], previous, snapshot_dir=snapshot_dir, post=post)
 
 
 class ContainerTransport:

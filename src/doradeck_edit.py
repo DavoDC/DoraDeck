@@ -359,7 +359,7 @@ class EditHandler(BaseHTTPRequestHandler):
             self._send(403, "text/plain; charset=utf-8", "missing or wrong CSRF token\n")
             return
         path = self.path.split("?")[0]
-        if path not in ("/api/preview", "/api/apply", "/api/clear-order", "/__log"):
+        if path not in ("/api/preview", "/api/apply", "/api/clear-order", "/api/room-edit", "/__log"):
             self._send(404, "text/plain; charset=utf-8", "not found\n")
             return
         d = self._body()
@@ -376,6 +376,9 @@ class EditHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/clear-order":
             self._clear_order(d, state)
+            return
+        if path == "/api/room-edit":
+            self._room_edit(d, state)
             return
         attrs = state.get("attributes", {}) or {}
         adds, edits, deletes = self._draft(d)
@@ -462,6 +465,68 @@ class EditHandler(BaseHTTPRequestHandler):
             reset = getattr(self.map_source, "reset", None)
             if reset:
                 reset()  # the next map read draws the robot's new map, not the 30 second old one
+            self._json(200, {"ok": True, **r})
+        finally:
+            self.write_lock.release()
+
+    def _room_edit(self, d, state):
+        """One cell of the Map table. Suction and cycles are the plan's own settings (a local file, no robot call).
+        Order is the robot's custom cleaning order: one Home Assistant service call with the same gates as a send."""
+        name, field, value = d.get("room"), d.get("field"), d.get("value")
+        if not isinstance(name, str) or not name or len(name) > 60 or field not in ("suction", "cycles", "order"):
+            self._json(400, {"ok": False, "error": "room and field (suction, cycles or order) are needed"})
+            return
+        if value is not None and (isinstance(value, bool) or not isinstance(value, int)):
+            self._json(400, {"ok": False, "error": "value must be a whole number or null"})
+            return
+        snap_dir = self.snapshot_dir or dw.SNAPSHOT_DIR
+        if field != "order":
+            try:
+                cur = planner.load_config()["room_settings"].get(name, (None, None))
+                if value is None:
+                    su = cy = None  # back to the robot default for this room
+                else:
+                    su, cy = (value, cur[1]) if field == "suction" else (cur[0], value)
+                saved = planner.set_room_setting(name, su, cy, backup_dir=snap_dir)
+            except planner.PlannerError as e:
+                self._json(400, {"ok": False, "error": str(e)})
+                return
+            except (OSError, ValueError) as e:
+                sys.stderr.write(f"{datetime.now():%H:%M:%S} room setting not saved: {type(e).__name__}: {e}\n")
+                self._json(500, {"ok": False, "error": "The setting could not be saved. See the log for details."})
+                return
+            self._json(200, {"ok": True, "room": name, "suction": saved.get(name, (None, None))[0], "cycles": saved.get(name, (None, None))[1]})
+            return
+        block = write_block(self)
+        if block:
+            self._json(403, {"ok": False, "error": block})
+            return
+        if self._payload(state)["offline"]:
+            self._json(409, {"ok": False, "error": "The robot is offline, so nothing was changed."})
+            return
+        if not self.write_lock.acquire(blocking=False):
+            self._json(409, {"ok": False, "error": "Another write is running. Wait for it to finish."})
+            return
+        try:
+            try:
+                rooms = (self.map_source()[0] or {}).get("rooms", {})
+            except Exception:
+                rooms = {}
+            orders = {str(k): v.get("order", 0) for k, v in rooms.items()}
+            ids = [str(k) for k, v in rooms.items() if v.get("name") == name]
+            if len(ids) != 1 or (value is not None and value < 1):
+                self._json(400, {"ok": False, "error": "That room is not on the robot map, or the order number is below 1."})
+                return
+            try:
+                r = dw.set_cleaning_sequence(self.settings, ec.sequence_after(orders, ids[0], value), orders, snapshot_dir=snap_dir,
+                                             post=getattr(self, "order_post", None))
+            except dw.WriteRefused as e:
+                self._send_log(e, {"new_tasks": [], "edits": [], "deletes": []})
+                self._json(409, {"ok": False, "error": str(e)})
+                return
+            reset = getattr(self.map_source, "reset", None)
+            if reset:
+                reset()
             self._json(200, {"ok": True, **r})
         finally:
             self.write_lock.release()

@@ -176,6 +176,32 @@ def load_config(path=None, fallback=None):
     return validate_config(cfg)
 
 
+def set_room_setting(name, suction, cycles, path=None, fallback=None, backup_dir=None):
+    """Save one room's plan suction and cycles into the owner's planner file (local only, nothing goes to the robot).
+
+    suction and cycles both None removes the room (robot default). The old file is copied to backup_dir first.
+    Returns the new room_settings. Raises PlannerError on a value the planner would refuse."""
+    import shutil
+    import time
+    p = Path(path or PLANNER_FILE)
+    src = p if p.exists() else Path(fallback or EXAMPLE_FILE)
+    raw = json.loads(src.read_text(encoding="utf-8"))
+    settings = dict(raw.get("room_settings") or {})
+    if suction is None and cycles is None:
+        settings.pop(name, None)
+    else:
+        settings[name] = [1 if suction is None else suction, 1 if cycles is None else cycles]
+    raw["room_settings"] = settings
+    validate_config(raw)  # refuse a bad value before anything is written
+    if p.exists() and backup_dir:
+        Path(backup_dir).mkdir(parents=True, exist_ok=True)
+        shutil.copy2(p, Path(backup_dir) / f"planner-{time.strftime('%Y%m%d-%H%M%S')}.json")
+    tmp = p.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(p)
+    return validate_config(raw)["room_settings"]
+
+
 def validate_config(cfg):
     if not isinstance(cfg, dict):
         raise PlannerError("planner config must be an object")
