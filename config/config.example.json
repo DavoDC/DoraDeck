@@ -2,5 +2,16 @@
   "ha_url": "http://localhost:8123",
   "ha_token": "YOUR_LONG_LIVED_TOKEN_HERE",
   "entity_id": "vacuum.dora_l40",
-  "ha_device_id": "YOUR_HA_DEVICE_ID_OPTIONAL"
+  "ha_device_id": "YOUR_HA_DEVICE_ID_OPTIONAL",
+  "reminders": [
+    {
+      "id": "upstairs",
+      "name": "Upstairs",
+      "every_days": 14,
+      "days": ["Sat", "Tue", "Sun"],
+      "pick": "lightest",
+      "last_done": "2026-12-06",
+      "steps": "Carry Dora up, apply UpstairsMap, vacuum only, end her before 25% battery, carry her down, apply DownstairsMap before 13:00."
+    }
+  ]
 }

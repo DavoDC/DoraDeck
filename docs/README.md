@@ -12,6 +12,10 @@ Public-safe notes about the Dreame L40 Plus robot vacuum and the tools that talk
 - [AreaPlanner.md](AreaPlanner.md): how the weekly plan is balanced from room areas measured on the robot map.
 - [RelatedProjects.md](RelatedProjects.md): GitHub projects, cards and add-ons related to Dreame robots.
 
+## Reminders
+
+The `reminders` list in `config/config.json` drives the read-only reminders on the week view. Keys: `id`, `name`, `every_days` (1 to 365), `days` (`Mon` to `Sun`), `pick` (`lightest` or `first`), `last_done` (`YYYY-MM-DD` or empty), `steps` (tooltip, 300 characters). The server reads the file on each `/api/state` request and returns only the cleaned list under `reminders`, never any other config key. The reminder is shown on the week view as a summary line, plus a badge on its weekday when the next date is within 7 days or it is due. Full details are in the README.
+
 ## Rules for these docs
 
 - Write generic wording. Do not include personal names, workspace paths, house layout, room names, purchase details, tokens, IP addresses or screenshots of a personal map.

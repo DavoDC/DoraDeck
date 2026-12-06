@@ -166,7 +166,7 @@ body[data-tab=schedule] .pane,body:not([data-tab=map]) #pane-map,body:not([data-
 .banner b{display:block}
 .week{margin:16px 20px;border:1px solid var(--ink);background:var(--card)}
 .wgrid{display:grid;grid-template-columns:repeat(7,minmax(120px,1fr));grid-auto-flow:dense;align-items:start;gap:0;min-height:200px;background-image:linear-gradient(to right,var(--rule) 1px,transparent 1px);background-size:calc(100% / 7) 100%}
-.wgrid .task{margin:6px}
+.wgrid .task{margin:6px;box-sizing:border-box;width:calc(100% - 12px);min-width:0}
 .dayh{margin:0;padding:8px 10px;font-size:15px;border-bottom:1px solid var(--rule);display:flex;justify-content:space-between;background:var(--paper);grid-row:1}
 .dayh.today{background:var(--signal);color:var(--on-signal)}
 .wempty{grid-column:1 / -1;color:var(--mute);font-size:14px;padding:16px 12px}
@@ -174,10 +174,12 @@ body[data-tab=schedule] .pane,body:not([data-tab=map]) #pane-map,body:not([data-
 .waddrow .add{margin:8px}
 .waddrow .add:disabled{opacity:.4;cursor:not-allowed}
 .wmins{display:grid;grid-template-columns:repeat(7,minmax(120px,1fr));border-top:1px solid var(--rule);color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
-.wmin{padding:6px 10px;min-width:0}
+.wmin{padding:6px 10px;min-width:0;overflow-wrap:anywhere}
 .wmin.lightest{color:var(--ink);font-weight:700}
-.upbadge{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px;color:var(--signal);font-weight:700}
-.upnext{margin:-4px 0 10px;color:var(--mute);font-size:13px}
+.rembadge{margin-top:4px;min-width:0;overflow-wrap:anywhere;color:var(--mute);font-weight:600}
+.rembadge.due{color:var(--signal)}
+.remind{margin:-4px 0 10px;color:var(--mute);font-size:13px;overflow-wrap:anywhere}
+.remind.due{color:var(--signal);font-weight:700}
 .task .sub{font-size:13px;color:var(--mute);margin-top:4px}
 .task.span .rooms{margin-top:4px}
 .task{display:block;width:100%;text-align:left;background:var(--raise);border:1px solid var(--rule);border-left:6px solid var(--mute);padding:8px 10px}
@@ -481,41 +483,48 @@ function taskCard(v, run) {
     rooms, v.global ? null : h('div', {class: 'sub', text: settingsText(v)}), meta);
 }
 
-var UP_KEY = 'doradeck.upstairsDone', UP_GAP = 14;
-var UP_REMINDER = 'Carry Dora up, apply UpstairsMap, vacuum only, end her before 25% battery, carry her down, apply DownstairsMap before 13:00.';
+var REM_WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];  // Date.getDay() order
+var MON_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 function isoDay(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function fromIso(s) { var p = s.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
-function readUpstairs() {
-  try { var v = localStorage.getItem(UP_KEY); return /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null; } catch (e) { return null; }
+function localToday() { var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); }
+function dayLabel(d, today, weekday) {  // 'Sat 20 Dec'; the year is shown only when it is not this year
+  var s = (weekday ? REM_WEEK[d.getDay()] + ' ' : '') + d.getDate() + ' ' + MON_NAMES[d.getMonth()];
+  return d.getFullYear() === today.getFullYear() ? s : s + ' ' + d.getFullYear();
 }
-function writeUpstairs(v) { try { localStorage.setItem(UP_KEY, v); } catch (e) { /* storage blocked: the badge comes back on the next load */ } }
-function upstairsState(now) {  // due when nothing is stored, or 14 whole local days have passed since the stored date
-  var done = readUpstairs();
-  if (!done) return {due: true};
-  var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  var next = fromIso(done); next.setDate(next.getDate() + UP_GAP);
-  return {due: Math.round((today - fromIso(done)) / 864e5) >= UP_GAP, next: isoDay(next)};
-}
-function upstairsDay() {  // the lightest of Sat, Tue, Sun; a tie goes to the one earlier in that list
-  var best = null;
-  ['Sat', 'Tue', 'Sun'].forEach(function (d) {
-    var m = S.planDays && S.planDays[d];
-    if (m != null && (best === null || m < S.planDays[best])) best = d;
+function reminderDay(r) {  // the weekday a reminder sits on: the lightest planned day in its list (a tie goes to the earlier one), else the first listed
+  var best = r.days[0];
+  if (r.pick !== 'lightest' || !S.planDays) return best;
+  r.days.forEach(function (d) {
+    var m = S.planDays[d];
+    if (m != null && (S.planDays[best] == null || m < S.planDays[best])) best = d;
   });
   return best;
 }
-function minsRow(days, up) {  // one cell per day under the add buttons: planned minutes, the lightest day marked, the badge on the upstairs day
+function reminderStatus(r, today) {  // the day, the next date on it (on or after the due date, or today when never done) and whole days left
+  var day = reminderDay(r);
+  var next = r.due_date ? fromIso(r.due_date) : new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  for (var i = 0; i < 7 && REM_WEEK[next.getDay()] !== day; i++) next.setDate(next.getDate() + 1);
+  return {day: day, next: next, daysLeft: Math.round((next - today) / 864e5)};
+}
+function reminderLine(r, st, today) {  // 'Upstairs: last Sun 6 Dec, next Sat 26 Dec, in 20 d'
+  var last = r.last_done ? 'last ' + dayLabel(fromIso(r.last_done), today, true) : 'last never';
+  var when = st.daysLeft > 0 ? 'in ' + st.daysLeft + ' d' : st.daysLeft === 0 ? 'due today' : 'overdue by ' + (-st.daysLeft) + ' d';
+  return r.name + ': ' + last + ', next ' + dayLabel(st.next, today, true) + ', ' + when;
+}
+function minsRow(days, reminders, today) {  // one cell per day under the add buttons: planned minutes, the lightest day marked, reminder badges on their days
   var vals = days.map(function (d) { return S.planDays[d]; }).filter(function (m) { return m != null; });
   var lo = vals.length ? Math.min.apply(null, vals) : null;
-  var upDay = up.due ? upstairsDay() : null;
   var row = h('div', {class: 'wmins', title: 'Planned minutes from the saved weekly plan'});
   days.forEach(function (day) {
     var m = S.planDays[day];
-    row.appendChild(h('div', {class: 'wmin' + (m != null && m === lo ? ' lightest' : '')},
-      h('span', {text: m != null ? Math.round(m) + ' min' : ''}),
-      day === upDay ? h('div', {class: 'upbadge', title: UP_REMINDER},
-        h('span', {text: 'Upstairs day'}),
-        h('button', {type: 'button', text: 'Mark done', click: function () { writeUpstairs(isoDay(new Date())); renderWeek(); }})) : null));
+    var cell = h('div', {class: 'wmin' + (m != null && m === lo ? ' lightest' : '')}, h('span', {text: m != null ? Math.round(m) + ' min' : ''}));
+    reminders.forEach(function (r) {  // shown only when the next date is within the next 7 days, or it is due or overdue
+      var st = reminderStatus(r, today);
+      if (st.day !== day || st.daysLeft > 6) return;
+      cell.appendChild(h('div', {class: 'rembadge' + (st.daysLeft <= 0 ? ' due' : ''), title: r.steps, text: r.name + ' day, ' + dayLabel(st.next, today, false)}));
+    });
+    row.appendChild(cell);
   });
   return row;
 }
@@ -526,8 +535,11 @@ function renderWeek() {
   var all = views();
   var cap = (S.data && S.data.max_tasks) || 10, n = taskCount();
   week.appendChild(h('p', {class: 'wsum' + (n > cap ? ' full' : n >= cap - 1 ? ' warn' : ''), title: 'The robot holds at most ' + cap + ' tasks'}, 'Robot holds ', h('b', {text: n + ' of ' + cap}), ' tasks'));
-  var up = upstairsState(new Date());
-  if (!up.due) week.appendChild(h('p', {class: 'upnext', text: 'Upstairs next due ' + up.next}));
+  var reminders = (S.data && S.data.reminders) || [], nowDay = localToday();
+  reminders.forEach(function (r) {  // read-only: the page shows when a reminder is due, it never marks one done
+    var st = reminderStatus(r, nowDay);
+    week.appendChild(h('p', {class: 'remind' + (st.daysLeft <= 0 ? ' due' : ''), title: r.steps, text: reminderLine(r, st, nowDay)}));
+  });
   var grid = h('div', {class: 'wgrid'}), adds = h('div', {class: 'waddrow'});
   days.forEach(function (day, i) {
     var today = S.data && S.data.today === day;
@@ -544,7 +556,7 @@ function renderWeek() {
   segs.forEach(function (s) { grid.appendChild(taskCard(s.v, s.r)); });
   week.appendChild(grid);
   week.appendChild(adds);
-  if (S.planDays) week.appendChild(minsRow(days, up));
+  if (S.planDays) week.appendChild(minsRow(days, reminders, nowDay));
 }
 
 function renderBar() {

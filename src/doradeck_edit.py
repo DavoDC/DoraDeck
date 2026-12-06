@@ -25,7 +25,7 @@ import threading
 import time
 import urllib.request
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -47,6 +47,72 @@ CACHE_DIR = Path(__file__).resolve().parent.parent / "data" / "cache"
 MAX_BODY = 64 * 1024
 SCHEMA = 1
 POLL_SECONDS = 30
+REMINDER_PICKS = ("lightest", "first")
+REMINDER_DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+REMINDER_TEXT_MAX = 300
+REMINDERS_CONFIG = ds.CONFIG_PATH  # read on every /api/state request, so an edit shows with no restart
+
+
+def load_reminders():
+    """The raw "reminders" value from config/config.json, read fresh; [] when the file, key or JSON is missing or broken."""
+    try:
+        cfg = json.loads(REMINDERS_CONFIG.read_text("utf-8"))
+    except (OSError, ValueError):
+        return []
+    return cfg.get("reminders", []) if isinstance(cfg, dict) else []
+
+
+def _reminder_text(v):
+    return v.strip()[:REMINDER_TEXT_MAX] if isinstance(v, str) else ""
+
+
+def _reminder_date(v):
+    """A YYYY-MM-DD string as a date; anything else is None, which means never done."""
+    if not isinstance(v, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+        return None
+    try:
+        return datetime.strptime(v, "%Y-%m-%d").date()
+    except ValueError:
+        return None
+
+
+def reminders_view(raw, today):
+    """The cleaned reminders for the page. A bad entry is skipped whole, never shown half-valid.
+    due_date is last_done + every_days as ISO, or None when never done. today is the page's reference day;
+    the stored fields do not depend on it, the page works out the next weekday from it."""
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for e in raw:
+        if not isinstance(e, dict):
+            continue
+        name = _reminder_text(e.get("name"))
+        every = e.get("every_days")
+        if not name or type(every) is not int or not 1 <= every <= 365:
+            continue
+        raw_days = e.get("days") if isinstance(e.get("days"), list) else []
+        days = []
+        for d in raw_days:
+            if isinstance(d, str) and d in REMINDER_DAYS and d not in days:
+                days.append(d)
+        if not days:
+            continue
+        last = _reminder_date(e.get("last_done"))
+        try:
+            due = (last + timedelta(days=every)).isoformat() if last else None
+        except OverflowError:  # a date past year 9999 cannot be a reminder
+            continue
+        out.append({
+            "id": _reminder_text(e.get("id")) or name,
+            "name": name,
+            "every_days": every,
+            "days": days,
+            "pick": e.get("pick") if e.get("pick") in REMINDER_PICKS else "first",
+            "last_done": last.isoformat() if last else None,
+            "steps": _reminder_text(e.get("steps")),
+            "due_date": due,
+        })
+    return out
 MAX_PLANS = 20
 
 
@@ -313,6 +379,7 @@ class EditHandler(BaseHTTPRequestHandler):
         p["poll_interval"] = POLL_SECONDS
         p["max_tasks"] = ec.MAX_TASKS
         p["build"] = self.build
+        p["reminders"] = reminders_view(load_reminders(), datetime.now().date())
         return p
 
     def _maps_list(self):

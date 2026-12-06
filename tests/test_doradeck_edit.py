@@ -4,6 +4,7 @@ import re
 import threading
 import urllib.error
 import urllib.request
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -691,3 +692,91 @@ def test_numbered_saved_map_cameras_are_listed_and_the_live_floor_copy_is_droppe
     got = ed.map_entries(states, "vacuum.dora_l40")
     assert [m["key"] for m in got] == ["current", "camera.dora_l40_map_2"]
     assert got[1]["active"] is False
+
+
+UPSTAIRS = {"id": "upstairs", "name": "Upstairs", "every_days": 14, "days": ["Sat", "Tue", "Sun"],
+            "pick": "lightest", "last_done": "2026-12-06", "steps": "Carry Dora up."}
+TODAY = date(2026, 12, 6)
+
+
+def test_reminders_view_cleans_a_valid_entry_and_computes_due_date():
+    got = ed.reminders_view([UPSTAIRS], TODAY)
+    assert got == [{"id": "upstairs", "name": "Upstairs", "every_days": 14, "days": ["Sat", "Tue", "Sun"],
+                    "pick": "lightest", "last_done": "2026-12-06", "steps": "Carry Dora up.",
+                    "due_date": "2026-12-20"}]
+
+
+def test_reminders_due_date_crosses_month_and_year():
+    entry = dict(UPSTAIRS, last_done="2026-12-25")
+    assert ed.reminders_view([entry], TODAY)[0]["due_date"] == "2027-01-08"
+
+
+def test_reminders_empty_or_bad_last_done_is_never_done_with_no_due_date():
+    for value in ["", None, "2026-02-30", "6 Dec 2026", "2026-1-5", 20261206]:
+        got = ed.reminders_view([dict(UPSTAIRS, last_done=value)], TODAY)
+        assert got[0]["last_done"] is None and got[0]["due_date"] is None, value
+
+
+def test_reminders_bad_entries_are_skipped_and_good_ones_kept():
+    bad = [
+        "Upstairs",
+        {"name": "", "every_days": 14, "days": ["Sat"]},
+        {"name": "No cadence", "days": ["Sat"]},
+        {"name": "Zero", "every_days": 0, "days": ["Sat"]},
+        {"name": "Too long", "every_days": 366, "days": ["Sat"]},
+        {"name": "Float", "every_days": 14.0, "days": ["Sat"]},
+        {"name": "Bool", "every_days": True, "days": ["Sat"]},
+        {"name": "No days", "every_days": 14, "days": []},
+        {"name": "Only junk days", "every_days": 14, "days": ["Funday", 3]},
+        {"name": "Days not a list", "every_days": 14, "days": "Sat"},
+    ]
+    got = ed.reminders_view(bad + [UPSTAIRS], TODAY)
+    assert [r["name"] for r in got] == ["Upstairs"]
+
+
+def test_reminders_drop_unknown_days_and_default_unknown_pick_to_first():
+    entry = dict(UPSTAIRS, days=["Sat", "Funday", "Sat", "Sun"], pick="random")
+    got = ed.reminders_view([entry], TODAY)[0]
+    assert got["days"] == ["Sat", "Sun"] and got["pick"] == "first"
+
+
+def test_reminders_truncate_long_text_and_reject_a_non_list():
+    got = ed.reminders_view([dict(UPSTAIRS, steps="x" * 500, name="  Upstairs  ")], TODAY)[0]
+    assert len(got["steps"]) == 300 and got["name"] == "Upstairs"
+    assert ed.reminders_view({"name": "Upstairs"}, TODAY) == []
+    assert ed.reminders_view(None, TODAY) == []
+
+
+def test_page_has_no_hardcoded_upstairs_marker_or_mark_done_button():
+    ui = ed.UI_FILE.read_text("utf-8")
+    assert "Mark done" not in ui and "UP_KEY" not in ui and "upstairsDone" not in ui
+    assert "writeUpstairs" not in ui and "upstairsState" not in ui and "UP_REMINDER" not in ui
+
+
+def test_load_reminders_is_empty_when_file_key_or_json_is_missing_or_broken(tmp_path, monkeypatch):
+    path = tmp_path / "config.json"
+    monkeypatch.setattr(ed, "REMINDERS_CONFIG", path)
+    assert ed.load_reminders() == []  # no file
+    path.write_text("{ not json", "utf-8")
+    assert ed.load_reminders() == []  # broken JSON
+    path.write_text(json.dumps({"ha_url": "x"}), "utf-8")
+    assert ed.load_reminders() == []  # no reminders key
+    path.write_text(json.dumps({"reminders": [UPSTAIRS]}), "utf-8")
+    assert ed.load_reminders() == [UPSTAIRS]
+
+
+def test_state_carries_reminders_read_fresh_and_never_the_token(tmp_path, monkeypatch):
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"ha_token": "SECRET-TOKEN-VALUE", "reminders": [UPSTAIRS]}), "utf-8")
+    monkeypatch.setattr(ed, "REMINDERS_CONFIG", path)
+    s = start(tmp_path, fixture=str(FIXTURE), transport=FakeTransport(False))
+    try:
+        status, _, body = call(s, "GET", "/api/state")
+        assert status == 200 and "SECRET-TOKEN-VALUE" not in body and SETTINGS["token"] not in body
+        d = json.loads(body)
+        assert [r["id"] for r in d["reminders"]] == ["upstairs"]
+        path.write_text(json.dumps({"reminders": []}), "utf-8")  # a hot edit shows on the next request
+        assert json.loads(call(s, "GET", "/api/state")[2])["reminders"] == []
+    finally:
+        s.shutdown()
+        s.server_close()

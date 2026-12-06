@@ -55,6 +55,19 @@ The editor binds to the loopback address only. Set `DORADECK_NO_TRAY=1` or pass 
 
 Run the tests with `python -m pytest -q`.
 
+## Reminders
+
+Optional: a `reminders` list in `config/config.json` shows read-only reminders on the week view, such as the upstairs clean every 14 days. Nothing is written to the robot, and the page has no "mark done" button: update `last_done` in the config after each run. Each entry has:
+
+- `id` and `name`: the id, and the label shown on the page. `name` is required.
+- `every_days`: whole days between runs, 1 to 365. Required.
+- `days`: the weekdays it can go on, from `Mon` to `Sun`. Unknown names are dropped, and an entry with none left is skipped.
+- `pick`: `lightest` (the listed day with the fewest planned minutes) or `first` (the first listed day).
+- `last_done`: `YYYY-MM-DD`, or `""` when never done (then it is due now).
+- `steps`: the text shown as a tooltip, cut to 300 characters.
+
+The file is read on every page refresh, so an edit shows without a restart. A missing, broken or empty list shows no reminders. The example entry is in `config/config.example.json`.
+
 ## Documentation
 
 Start with [docs/README.md](docs/README.md). It covers the schedule string format, the Home Assistant integration, verified robot facts, network setup for a 2.4 GHz-only robot, Valetudo status, and related projects.
