@@ -142,6 +142,8 @@ select[data-f=suction][data-v='0'],select[data-f=suction][data-v='1'],select[dat
 .room:disabled{cursor:not-allowed}
 .setup{flex:0 0 300px;border:1px solid var(--rule);padding:14px}
 .setup h3{margin:0 0 10px;font-size:15px}
+.setup .roomname{font-size:20px;font-weight:800;line-height:1.2}
+.setup select[data-m='1'],.setup select[data-m='2'],.setup select[data-m='3']{color:var(--signal);font-weight:600}
 .setup .modes{display:flex;gap:8px;margin-bottom:12px}
 .setup .modes button{flex:1 1 auto;white-space:nowrap;padding-left:10px;padding-right:10px}
 .wsum{margin:0 0 10px;color:var(--mute);font-weight:600}
@@ -1301,35 +1303,23 @@ function renderSetup() {
   if (!box) return;
   clear(box);
   var picked = selRows(), offline = !!(S.data && S.data.offline);
-  box.appendChild(h('h3', {text: 'Room setup'}));
   var pv = picked.map(function (r) { return modeNum(r.mode); });
   var known = pv.every(function (v) { return v != null; }), same = pv.every(function (v) { return v === pv[0]; });
-  var shown = picked.length && known && same ? pv[0] : null;  // the mode the picked rooms all share, else none pressed
-  var canEdit = !offline && !S.readonlyMap && picked.length > 0;
-  var vacBtn = h('button', {type: 'button', 'aria-pressed': String(shown === 0), disabled: !canEdit, text: 'Vac', title: offline ? 'Robot offline: the mode cannot be changed' : '', click: function () { sendVac(); }});
-  box.appendChild(h('div', {class: 'modes'},
-    vacBtn,
-    h('button', {type: 'button', 'aria-pressed': String(shown === 1), disabled: true, title: NO_MOP_TITLE, text: 'Mop'}),
-    h('button', {type: 'button', 'aria-pressed': String(shown === 2), disabled: true, title: NO_MOP_TITLE, text: 'Vac & Mop'})));
-  if (picked.length) {
-    var modeNote = !known ? 'Unknown' : !same ? 'Mixed' : shown == null ? MODE_NAMES[pv[0]] : '';
-    if (modeNote) box.appendChild(h('p', {class: 'mapnote', role: 'status', text: modeNote}));
-  }
-  if (!picked.length) {
-    box.appendChild(h('p', {class: 'mapnote', text: 'Click a room on the map to see and change its mode, suction and cleaning passes.'}));
-    if (!offline && !S.readonlyMap && (S.rows || []).length) box.appendChild(h('button', {type: 'button', text: 'Select all rooms, then press Vac', click: function () {
+  if (!picked.length) {  // nothing picked: a quiet hint only, the controls appear with a room
+    box.appendChild(h('p', {class: 'mapnote', text: 'Click a room on the map to set its mode, suction and cycles.'}));
+    if (!offline && !S.readonlyMap && (S.rows || []).length) box.appendChild(h('button', {type: 'button', text: 'Select all rooms', click: function () {
       S.mapSel = S.rows.map(function (r) { return r.id; });
       Array.prototype.forEach.call(document.querySelectorAll('.mapwrap .room'), function (b) { b.setAttribute('aria-pressed', 'true'); });
       renderSetup(); markRooms();
     }}));
     return;
   }
-  box.appendChild(h('p', {text: 'Rooms: ' + picked.map(function (r) { return r.name; }).join(', ')}));
+  box.appendChild(h('div', {class: 'field'}, h('span', {class: 'lbl', text: picked.length > 1 ? 'Rooms' : 'Room'}), h('div', {class: 'roomname', text: picked.map(function (r) { return r.name; }).join(', ')})));
   var note2 = h('p', {class: 'mapnote', role: 'status'});
   function sendVac() {  // Vac is the only mode Dora can take; each picked room gets its own room-edit, one after another
     var todo = picked.filter(function (r) { return modeNum(r.mode) !== 0; });
     if (!todo.length) return;  // already Vac: the button simply shows as pressed
-    vacBtn.disabled = true; note2.textContent = 'Saving...';
+    msel.disabled = true; note2.textContent = 'Saving...';
     var chain = Promise.resolve(true);
     todo.forEach(function (r) {
       chain = chain.then(function (ok) {
@@ -1369,9 +1359,17 @@ function renderSetup() {
     });
     box.appendChild(h('label', {for: id, text: label})); box.appendChild(sel);
   }
+  var msel = h('select', {id: 'setup-mode', 'aria-label': 'Cleaning mode', disabled: offline || S.readonlyMap, title: offline ? 'Robot offline: the mode cannot be changed' : ''});
+  if (!known) msel.appendChild(h('option', {value: '', text: 'Unknown', disabled: true}));
+  if (known && !same) msel.appendChild(h('option', {value: 'mixed', text: 'Mixed', disabled: true}));
+  MODE_NAMES.forEach(function (n, i) { msel.appendChild(h('option', {value: String(i), text: n, disabled: i !== 0, title: i !== 0 ? NO_MOP_TITLE : ''})); });
+  msel.value = !known ? '' : same ? String(pv[0]) : 'mixed';
+  if (known && same) msel.setAttribute('data-m', String(pv[0]));
+  msel.addEventListener('change', function () { if (msel.value === '0') sendVac(); });
+  box.appendChild(h('label', {for: 'setup-mode', text: 'Cleaning mode'})); box.appendChild(msel);
   field('Suction', 'setup-suction', 'suction_id', SUCTION.map(function (n, i) { return [i, n]; }));
-  field('Cleaning passes', 'setup-cycles', 'cycles', [1, 2, 3].map(function (n) { return [n, n + (n === 1 ? ' time' : ' times')]; }));
-  box.appendChild(h('p', {class: 'mapnote', text: 'Shows what each room is set to now. Mode first, then blue suction, then green passes; darker means more. Mode, suction and cycle changes are sent to the robot at once.'}));
+  field('Cycles', 'setup-cycles', 'cycles', [1, 2, 3].map(function (n) { return [n, n + (n === 1 ? ' time' : ' times')]; }));
+  box.appendChild(h('p', {class: 'mapnote', text: 'Order everywhere: room, mode, suction, cycles. Darker means more. Changes go to the robot at once.'}));
   box.appendChild(note2);
   paintSettings();
 }
