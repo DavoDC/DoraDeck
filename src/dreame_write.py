@@ -116,29 +116,25 @@ def apply_changes(new_tasks, delete_ids, existing_raw, transport, snapshot_dir=S
         if t["id"] in final:
             raise WriteRefused(f"id {t['id']} is already on the robot")
         final[t["id"]] = _raw(t)
-    if delete_mode == "omit":
-        for d in delete_ids:
-            final.pop(d, None)
-        if not final:
-            raise WriteRefused("this would omit every task; delete the last task in the app instead")
+    for d in delete_ids:
+        final.pop(d, None)
+    if delete_mode == "omit" and not final:
+        raise WriteRefused("this would omit every task; delete the last task in the app instead")
     value = ";".join(final.values())
     snap = Path(snapshot_dir)
     snap.mkdir(parents=True, exist_ok=True)
     (snap / f"snapshot-{time.strftime('%Y%m%d-%H%M%S')}.txt").write_text(existing_raw + "\n", encoding="utf-8")
     try:
-        if new_tasks or replace_tasks or delete_mode == "omit":
-            transport.send(value)
-        if delete_mode == "action":
+        if delete_mode == "action":  # live 2026-12-06: the robot ignores omitted tasks, so delete first (frees slots under the 10 cap)
             for d in delete_ids:
                 transport.delete(d)
+        if new_tasks or replace_tasks or delete_mode == "omit":
+            transport.send(value)
     except Exception as e:  # report where it stopped; the snapshot is the way back
         err = WriteRefused(friendly(e))
         err.detail = f"send failed after the snapshot: {type(e).__name__}: {e}"
         raise err from e
     expected = dict(final)
-    if delete_mode == "action":
-        for d in delete_ids:
-            expected.pop(d, None)
     after = transport.read()
     got = _norm(after)
     return {"verified": got == expected, "read_back": after, "expected": sorted(expected), "sent": value,

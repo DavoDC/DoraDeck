@@ -90,10 +90,13 @@ def main(argv):
         task_id = int(sys.stdin.read().strip())
         proto = make_protocol(data)
         connect_ready(proto)
-        # the integration deletes with action siid 8 aiid 1 and parameter piid (schedule id property)
-        result = proto.action(8, 1, [{"piid": 7, "value": task_id}]) if hasattr(proto, "action") else None
-        print("delete returned:", result)
-        return 0
+        # the integration (device.py delete_scheduled_task) deletes with action siid 8 aiid 1 and piid 3 (SCHEDULE_ID)
+        result = proto.action(8, 1, [{"piid": 3, "value": task_id}]) if hasattr(proto, "action") else None
+        print("delete returned:", json.dumps(result)[:300])
+        code = result.get("code") if isinstance(result, dict) else None
+        if code is None and isinstance(result, dict):
+            code = (result.get("result") or {}).get("code") if isinstance(result.get("result"), dict) else None
+        return 0 if code == 0 else 1
     raise SystemExit("mode must be probe, read, check, write or delete")
 
 

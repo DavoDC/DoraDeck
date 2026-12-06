@@ -125,10 +125,10 @@ class FakeTransport2(FakeTransport):
 
 
 def test_apply_changes_adds_then_deletes_snapshots_and_verifies(tmp_path):
-    expected_after = NEW + ";" + "12-1-14:00-1000000-1-1-0-0-1124143370"
+    expected_after = "12-1-14:00-1000000-1-1-0-0-1124143370" + ";" + NEW
     t = FakeTransport2(expected_after)
     r = w.apply_changes([NEW], [5], EXISTING, t, snapshot_dir=tmp_path, delete_mode="action")
-    assert t.sent == [w.merge(EXISTING, NEW)] and t.deleted == [5]
+    assert t.sent == [expected_after] and t.deleted == [5]  # the write no longer carries the deleted task
     assert r["verified"] is True
     assert len(list(tmp_path.glob("snapshot-*.txt"))) == 1
 
@@ -158,7 +158,22 @@ def test_apply_changes_stops_if_a_send_fails_and_says_so_in_plain_words(tmp_path
     t = Boom("")
     with pytest.raises(w.WriteRefused, match="nothing was written"):
         w.apply_changes([NEW], [5], EXISTING, t, snapshot_dir=tmp_path, delete_mode="action")
-    assert t.deleted == []
+    assert t.deleted == [5]  # deletes run first, so they are done when the send fails
+
+
+def test_action_mode_deletes_before_the_write_so_the_cap_has_room(tmp_path):
+    order = []
+
+    class Seq(FakeTransport2):
+        def delete(self, task_id):
+            order.append(("delete", task_id))
+
+        def send(self, value):
+            order.append(("send", value))
+    t = Seq(NEW)
+    r = w.apply_changes([NEW], [5, 12], EXISTING, t, snapshot_dir=tmp_path, delete_mode="action")
+    assert order == [("delete", 5), ("delete", 12), ("send", NEW)]
+    assert r["verified"] is True and r["sent"] == NEW and r["missing"] == [] and r["unexpected"] == []
 
 
 # --- edit in place and delete by omission: one whole-list write, no delete action needed ---

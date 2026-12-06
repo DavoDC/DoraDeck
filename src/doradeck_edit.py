@@ -425,7 +425,7 @@ class EditHandler(BaseHTTPRequestHandler):
                 r = dw.apply_changes([t["string"] for t in pv["new_tasks"]], [x["id"] for x in pv["deletes"]],
                                      existing_raw, self.transport,
                                      snapshot_dir=self.snapshot_dir or dw.SNAPSHOT_DIR,
-                                     replace_tasks=[e["string"] for e in pv["edits"]], delete_mode="omit")
+                                     replace_tasks=[e["string"] for e in pv["edits"]], delete_mode="action")
             except dw.WriteRefused as e:
                 self._send_log(e, pv)
                 self._json(409, {"ok": False, "error": str(e)})
