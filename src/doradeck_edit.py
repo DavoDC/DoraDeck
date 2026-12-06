@@ -557,9 +557,24 @@ class EditHandler(BaseHTTPRequestHandler):
             reset = getattr(self.map_source, "reset", None)
             if reset:
                 reset()
+            self._apply_log(r, pv, existing_raw)
             self._json(200, {"ok": True, **r})
         finally:
             self.write_lock.release()
+
+    def _apply_log(self, r, pv, before):
+        """One detailed line per send: what was asked, what was written, what the robot holds now, and the difference."""
+        try:
+            folder = Path(self.log_dir or LOG_DIR)
+            folder.mkdir(parents=True, exist_ok=True)
+            with open(folder / "send-log.log", "a", encoding="utf-8") as fh:
+                fh.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} boot {self.build['boot_id']} verified={r.get('verified')} "
+                         f"adds={[t['string'] for t in pv.get('new_tasks', [])]} edits={[x['string'] for x in pv.get('edits', [])]} "
+                         f"deletes={[x['id'] for x in pv.get('deletes', [])]} | before={before} | sent={r.get('sent')} | "
+                         f"read_back={r.get('read_back')} | missing={r.get('missing')} unexpected={r.get('unexpected')} "
+                         f"changed={r.get('changed')}" + chr(10))
+        except OSError:
+            pass  # logging must never hide the real answer from the person
 
     def _send_log(self, e, pv):
         """Every refused or failed send leaves a detailed line (reason, technical text, task strings)."""

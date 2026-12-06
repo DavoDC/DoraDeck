@@ -140,7 +140,10 @@ def apply_changes(new_tasks, delete_ids, existing_raw, transport, snapshot_dir=S
         for d in delete_ids:
             expected.pop(d, None)
     after = transport.read()
-    return {"verified": _norm(after) == expected, "read_back": after, "expected": sorted(expected)}
+    got = _norm(after)
+    return {"verified": got == expected, "read_back": after, "expected": sorted(expected), "sent": value,
+            "missing": sorted(set(expected) - set(got)), "unexpected": sorted(set(got) - set(expected)),
+            "changed": sorted(i for i in expected if i in got and got[i] != expected[i])}
 
 
 SEQUENCE_SERVICE = "/api/services/dreame_vacuum/vacuum_set_cleaning_sequence"  # Tasshack docs: an empty list turns the custom order off
@@ -239,10 +242,14 @@ class ContainerTransport:
         self._run("delete", str(int(task_id)))
 
     def read(self):
-        settings = ds.load_settings()
-        attrs = ds.ha_get("/api/states/" + settings["entity"], settings).get("attributes", {})
-        tasks = ds.tasks_from_attribute(attrs.get("schedule"))
-        return ";".join(_raw(t) for t in tasks)
+        """Ground truth: the robot's own stored value (read-only), not the HA attribute, which lags the robot."""
+        import json
+        try:
+            return json.loads(self._run("read"))[0]["value"]
+        except (RuntimeError, OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError):
+            settings = ds.load_settings()
+            attrs = ds.ha_get("/api/states/" + settings["entity"], settings).get("attributes", {})
+            return ";".join(_raw(t) for t in ds.tasks_from_attribute(attrs.get("schedule")))
 
 
 def _raw(t):
