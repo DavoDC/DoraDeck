@@ -264,7 +264,7 @@ class EditHandler(BaseHTTPRequestHandler):
         out = dict(ec.map_layout(cam), available=True, w=w, h=h)
         try:  # the room table is a bonus: a planner or config problem must never hide the map
             cfg = planner.load_config()
-            out["table"] = ec.room_table(cam, planner.analyse(cam, png, cfg), cfg["room_settings"])
+            out["table"] = ec.room_table(cam, planner.analyse(cam, png, cfg), cfg["room_settings"], cfg["cleans_per_week"], cfg["daily_base"])
         except Exception as e:
             sys.stderr.write(f"{datetime.now():%H:%M:%S} room table without areas: {type(e).__name__}: {e}\n")
             out["table"] = ec.room_table(cam)
@@ -473,13 +473,25 @@ class EditHandler(BaseHTTPRequestHandler):
         """One cell of the Map table. Suction and cycles are the plan's own settings (a local file, no robot call).
         Order is the robot's custom cleaning order: one Home Assistant service call with the same gates as a send."""
         name, field, value = d.get("room"), d.get("field"), d.get("value")
-        if not isinstance(name, str) or not name or len(name) > 60 or field not in ("suction", "cycles", "order"):
+        if not isinstance(name, str) or not name or len(name) > 60 or field not in ("suction", "cycles", "order", "weekly"):
             self._json(400, {"ok": False, "error": "room and field (suction, cycles or order) are needed"})
             return
         if value is not None and (isinstance(value, bool) or not isinstance(value, int)):
             self._json(400, {"ok": False, "error": "value must be a whole number or null"})
             return
         snap_dir = self.snapshot_dir or dw.SNAPSHOT_DIR
+        if field == "weekly":
+            try:
+                saved = planner.set_weekly(name, value, backup_dir=snap_dir)
+            except planner.PlannerError as e:
+                self._json(400, {"ok": False, "error": str(e)})
+                return
+            except (OSError, ValueError) as e:
+                sys.stderr.write(f"{datetime.now():%H:%M:%S} weekly count not saved: {type(e).__name__}: {e}" + chr(10))
+                self._json(500, {"ok": False, "error": "The setting could not be saved. See the log for details."})
+                return
+            self._json(200, {"ok": True, "room": name, "weekly": saved.get(name, 1)})
+            return
         if field != "order":
             try:
                 cur = planner.load_config()["room_settings"].get(name, (None, None))

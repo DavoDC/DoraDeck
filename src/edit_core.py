@@ -166,7 +166,7 @@ def plan_edit(attrs, week=None, settings=None):
 SUCTION_NAMES = ("Quiet", "Standard", "Intense", "Max")
 
 
-def room_table(cam, analysis=None, settings=None):
+def room_table(cam, analysis=None, settings=None, weekly=None, daily=()):
     """One row per visible room for the Map tab table: area, minutes, the plan's suction and cycles, and the map's cleaning order.
 
     `analysis` is planner.analyse output (area and minutes), `settings` is config room_settings. Either may be missing;
@@ -174,6 +174,7 @@ def room_table(cam, analysis=None, settings=None):
     areas = (analysis or {}).get("areas") or {}
     mins = (analysis or {}).get("room_minutes") or {}
     settings = settings or {}
+    weekly = weekly or {}
     rows = []
     for key, r in ((cam or {}).get("rooms") or {}).items():
         if r.get("visibility") == "Hidden":
@@ -190,7 +191,8 @@ def room_table(cam, analysis=None, settings=None):
             rid = None
         rows.append({"id": rid, "suction_id": su, "name": name, "m2": (areas.get(name) or {}).get("m2"), "rough": bool((areas.get(name) or {}).get("rough")),
                      "minutes": mins.get(name), "suction": SUCTION_NAMES[su] if su is not None else None,
-                     "cycles": cy, "order": order or None})
+                     "cycles": cy, "order": order or None,
+                     "weekly": 7 if name in daily else int(weekly.get(name, 1)), "daily": name in daily})
     rows.sort(key=lambda x: str(x["name"]))
     return rows
 
