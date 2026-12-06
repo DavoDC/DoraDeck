@@ -11,6 +11,8 @@ It decodes the raw schedule string the robot stores, prints every task as a read
 - Command line: parse a raw schedule string, read the vacuum entity from Home Assistant, and check the schedule against a plan.
 - Map tab: the saved or live robot map fits the window with no scrollbars. Scroll the mouse wheel to zoom toward the cursor, drag to pan, and use the + / - / Fit buttons. Rooms are picked by clicking, and the Cleaning setup panel sits beside the map.
 - Floors: each saved floor map the Home Assistant integration exposes can be viewed on the Map tab, read only.
+- Room settings: pick a room on the Map tab, then change its cleaning mode, suction, passes (cleaning times) and cleaning order from drop-downs. Each change is one confirmed send to the robot, logged to `data/logs/room-log.log`, and refused while the robot is offline or its current values are unknown. Clearing an order resends the whole order list. Nothing is ever set by default or in the background.
+- Map view: the empty border of the map is cropped automatically, so the map fits the window.
 - Editor (port 8478): add, edit and delete tasks in a draft, review exactly what would change, then send. Sending is switched on only for the supervised test on a real robot, and refuses fixture data.
 - A tray icon (needs `pystray` and Pillow) shows the robot state as a dot on the app icon. Open and Quit are in its menu, and two quick left clicks open the page.
 - The first write to a real robot is a supervised test; read the result back before relying on it.
