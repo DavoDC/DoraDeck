@@ -5,13 +5,13 @@
   "ha_device_id": "YOUR_HA_DEVICE_ID_OPTIONAL",
   "reminders": [
     {
-      "id": "upstairs",
-      "name": "Upstairs",
+      "id": "other-floor",
+      "name": "Other floor",
       "every_days": 14,
       "days": ["Sat", "Tue", "Sun"],
       "pick": "lightest",
-      "last_done": "2026-12-06",
-      "steps": "Carry Dora up, apply UpstairsMap, vacuum only, end her before 25% battery, carry her down, apply DownstairsMap before 13:00."
+      "last_done": "2000-01-01",
+      "steps": "Example: carry the robot to the other floor, apply that floor map, clean, carry it back, re-apply the home floor map."
     }
   ]
 }
