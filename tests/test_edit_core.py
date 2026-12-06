@@ -540,3 +540,18 @@ def test_map_layout_places_the_robot_in_image_pixels_when_known():
     cam = dict(CAM, vacuum_position={"x": 1000, "y": 1000})
     assert ec.map_layout(cam)["robot"] == {"x": 534, "y": 978}
     assert "robot" not in ec.map_layout(CAM)
+
+
+def test_plan_edit_leaves_tasks_the_robot_already_holds_alone():
+    attrs = dict(ATTRS)
+    names = list(dict.fromkeys(ec.ds.BASE_ROOMS + [n for ex in ec.ds.WEEK_EXTRAS.values() for n in ex]))
+    attrs["rooms"] = {"M": [{"id": i + 2, "name": n} for i, n in enumerate(names)]}
+    first = ec.plan_edit(attrs)
+    by_id = {r["id"]: r["name"] for r in ec.rooms_list(attrs)}
+    strings = [ec._build(attrs, by_id, 40 + i, a, "task")[0]["string"] for i, a in enumerate(first["adds"])]
+    attrs["schedule"] = ";".join(strings)
+    again = ec.plan_edit(attrs)
+    assert again["adds"] == [] and again["deletes"] == []
+    attrs["schedule"] = ";".join(strings[1:])  # one planned task missing: only that one is added
+    one = ec.plan_edit(attrs)
+    assert len(one["adds"]) == 1 and one["deletes"] == []

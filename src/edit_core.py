@@ -173,7 +173,22 @@ def plan_edit(attrs, week=None, settings=None):
     for day in DISPLAY_DAYS:
         if extras.get(day):
             add_task([day], ds.EXTRA_TIME, list(extras[day]))
-    return {"adds": adds, "deletes": sorted(t["id"] for t in _tasks(attrs)), "missing": []}
+    # A planned task that the robot already holds (same everything but the id) stays untouched: no delete, no re-add.
+    names = {v: k for k, v in by_name.items()}
+    existing = {}
+    for t in _tasks(attrs):
+        opts = ",".join(t["options"]) if t["options"] else "0"
+        tail = f'{1 if t["enabled"] else 0}-{t["time"]}-{t["repeats"]}-{0 if t["once"] else 1}-{t["map_id"]}-{t["suction"]}-{t["water"]}-{opts}'
+        existing.setdefault(tail, []).append(t["id"])
+    kept, fresh = set(), []
+    for a in adds:
+        built, _err = _build(attrs, names, 0, a, "task")
+        tail = built["string"].split("-", 1)[1] if built else None
+        if tail in existing and existing[tail]:
+            kept.add(existing[tail].pop(0))
+        else:
+            fresh.append(a)
+    return {"adds": fresh, "deletes": sorted(t["id"] for t in _tasks(attrs) if t["id"] not in kept), "missing": []}
 
 
 SUCTION_NAMES = ("Quiet", "Standard", "Intense", "Max")
