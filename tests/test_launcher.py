@@ -25,7 +25,7 @@ NETSTAT = """\
 def live():
     settings = {"url": "http://127.0.0.1:1", "token": "t", "entity": "vacuum.dora_l40"}
     srv = de.make_server("127.0.0.1", 0, settings, str(FIXTURE))
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
     yield srv.server_address[1]
     srv.shutdown()
     srv.server_close()

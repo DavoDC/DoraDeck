@@ -34,7 +34,7 @@ class FakeTransport:
 def start(tmp_path, fixture=None, transport=None):
     srv = ed.make_server("127.0.0.1", 0, SETTINGS, fixture, transport=transport, snapshot_dir=tmp_path,
                          loader=lambda: json.loads(FIXTURE.read_text("utf-8")), log_dir=tmp_path)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
     return srv
 
 
@@ -220,7 +220,7 @@ def test_apply_refused_when_robot_offline(tmp_path):
     off["state"] = "unavailable"
     s = ed.make_server("127.0.0.1", 0, SETTINGS, None, transport=t, snapshot_dir=tmp_path, loader=lambda: off,
                        log_dir=tmp_path)
-    threading.Thread(target=s.serve_forever, daemon=True).start()
+    threading.Thread(target=s.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
     try:
         tok, pid = reviewed(s)
         assert call(s, "POST", "/api/apply", dict(DRAFT, confirm=True, plan_id=pid), {"X-CSRF": tok})[0] == 409
@@ -287,7 +287,7 @@ CAMERA = {"calibration_points": [{"vacuum": {"x": 0, "y": 0}, "map": {"x": 454, 
 def start_with_map(tmp_path, source):
     srv = ed.make_server("127.0.0.1", 0, SETTINGS, None, transport=FakeTransport(False), snapshot_dir=tmp_path,
                          loader=lambda: json.loads(FIXTURE.read_text("utf-8")), log_dir=tmp_path, map_source=source)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
     return srv
 
 
@@ -341,7 +341,7 @@ def test_map_source_is_cached_so_the_slow_render_is_not_repeated(tmp_path):
 def start_cached(tmp_path, loader, map_source=None):
     srv = ed.make_server("127.0.0.1", 0, SETTINGS, None, transport=FakeTransport(True), snapshot_dir=tmp_path,
                          loader=loader, log_dir=tmp_path, map_source=map_source, cache_dir=tmp_path / "cache")
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
     return srv
 
 
@@ -485,7 +485,7 @@ def start_mode(tmp_path, monkeypatch, offline=False, settings_pair=(2, 1)):
         state["state"] = "unavailable"
     srv = ed.make_server("127.0.0.1", 0, SETTINGS, None, transport=FakeTransport(True), snapshot_dir=tmp_path,
                          loader=lambda: state, log_dir=tmp_path, map_source=lambda: (CAMERA, PNG))
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
     return srv
 
 
@@ -577,7 +577,7 @@ def start_maps(tmp_path, maps_source, saved_source, map_source=None, cache_dir=N
                          loader=lambda: json.loads(FIXTURE.read_text("utf-8")), log_dir=tmp_path,
                          map_source=map_source or (lambda: (CAMERA, PNG)), maps_source=maps_source,
                          saved_source=saved_source, cache_dir=cache_dir)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
     return srv
 
 
@@ -899,7 +899,7 @@ def test_map_switch_sends_the_floors_own_map_id_only_when_docked_and_logs_it(tmp
     srv = ed.make_server("127.0.0.1", 0, SETTINGS, None, transport=FakeTransport(True), snapshot_dir=tmp_path,
                          loader=lambda: state, log_dir=tmp_path, map_source=lambda: (CAMERA, PNG),
                          maps_source=lambda: floors, saved_source=lambda k: (CAMERA, PNG))
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
     posted = []
     srv.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append((p, b)))
     try:

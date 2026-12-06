@@ -275,7 +275,7 @@ def serve(tmp_path, map_source):
     srv = ed.make_server("127.0.0.1", 0, {"url": "http://127.0.0.1:1", "token": "t" * 12, "entity": "vacuum.dora_l40"},
                          str(FIXTURE), snapshot_dir=tmp_path, loader=lambda: json.loads(FIXTURE.read_text("utf-8")),
                          log_dir=tmp_path, map_source=map_source)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
     return srv
 
 
