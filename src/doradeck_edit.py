@@ -430,6 +430,7 @@ class EditHandler(BaseHTTPRequestHandler):
                 self._send_log(e, pv)
                 self._json(409, {"ok": False, "error": str(e)})
                 return
+            self._apply_log(r, pv, existing_raw)
             self._json(200, {"ok": True, **r})
         finally:
             self.write_lock.release()
@@ -559,7 +560,6 @@ class EditHandler(BaseHTTPRequestHandler):
             reset = getattr(self.map_source, "reset", None)
             if reset:
                 reset()
-            self._apply_log(r, pv, existing_raw)
             self._json(200, {"ok": True, **r})
         finally:
             self.write_lock.release()
