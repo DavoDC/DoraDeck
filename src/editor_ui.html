@@ -34,12 +34,11 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .mapwrap.ready img{opacity:1}
 .mapwrap .room .tag{display:none}
 .mapwrap.own .room .tag{display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(14,18,24,.94);color:#fff;border-radius:999px;padding:2px 9px;font-size:15px;line-height:1.25;box-shadow:0 0 0 2px #fff;font-weight:700;white-space:nowrap;pointer-events:none}
-.tag .set{display:flex;gap:6px;align-items:center;justify-content:center;margin-top:3px}
-.tag .bars,.tag .dots{display:inline-flex;gap:2px;align-items:flex-end}
-.tag .bars i{width:4px;background:rgba(255,255,255,.28);height:5px;border-radius:1px}.tag .bars i:nth-child(2){height:8px}.tag .bars i:nth-child(3){height:11px}.tag .bars i:nth-child(4){height:14px}
-.tag .bars i.on{background:#5aa0ff}
-.tag .dots i{width:7px;height:7px;border-radius:50%;background:#2fd4aa}
-.mapwrap.own .room[aria-pressed=true] .tag .bars i.on{background:#1b4fb0}.mapwrap.own .room[aria-pressed=true] .tag .dots i{background:#0b7a62}
+.mapwrap.own .room .tag{border-radius:16px;text-align:center}
+.tag .set{display:flex;gap:4px;align-items:center;justify-content:center;margin:0 0 3px}
+.tag .bdg{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;font:800 11px/1 system-ui,sans-serif;color:#fff}
+.tag .bdg svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tag .bdg.mode{background:#c79a3b}.tag .bdg.su{background:#3f78d8}.tag .bdg.cy{background:#1f9d85}
 .mapwrap.own .room[aria-pressed=true] .tag{background:var(--signal);color:var(--on-signal)}
 .halink{display:inline-block;white-space:nowrap;margin:4px 0 14px;padding:8px 14px;border:1px solid var(--rule);border-radius:8px;background:var(--card);color:inherit;font-weight:600;text-decoration:none}
 .halink:hover{background:var(--accent,#f5c518);color:#111}
@@ -1004,7 +1003,16 @@ function roomTable(rows) {
   return h('section', {class: 'roomtab', id: 'roomtab', 'aria-label': 'Rooms'}, h('h3', {text: 'Rooms'}), status, h('div', {class: 'tabcols'}, tbl, info),
     h('span'));
 }
-function paintSettings() {  // each map label carries the room's suction bars (blue) and passes dots (green)
+var SU_ICON = [
+  'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
+  'M12 12c0-5 3-8 7-8-1 4-3 7-7 8zM12 12c-4 1-5 5-4 8 4-1 6-4 4-8z',
+  'M12 12c0-4 2-7 6-8 1 4-1 7-6 8zM12 12c4 0 7 2 8 6-4 1-7-1-8-6zM12 12c0 4-2 7-6 8-1-4 1-7 6-8zM12 12c-4 0-7-2-8-6 4-1 7 1 8 6z',
+  'M10 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0M12 10c0-4 2-6 5-6M14 12c4 0 6 2 6 5M12 14c0 4-2 6-5 6M10 12c-4 0-6-2-6-5']
+function svgIcon(d) {
+  var ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path');
+  s.setAttribute('viewBox', '0 0 24 24'); p.setAttribute('d', d); s.appendChild(p); return s;
+}
+function paintSettings() {  // like the Dreame app: every map label carries mode, suction and passes badges
   var byName = {};
   (S.rows || []).forEach(function (r) { byName[r.name] = r; });
   Array.prototype.forEach.call(document.querySelectorAll('.mapwrap .room'), function (b) {
@@ -1012,11 +1020,9 @@ function paintSettings() {  // each map label carries the room's suction bars (b
     if (!r || !tag) return;
     var old = tag.querySelector('.set'); if (old) tag.removeChild(old);
     var su = r.suction_id == null ? 1 : r.suction_id, cy = r.cycles == null ? 1 : r.cycles;
-    var bars = h('span', {class: 'bars', title: 'Suction ' + SUCTION[su]});
-    for (var i = 0; i < 4; i++) bars.appendChild(h('i', {class: i <= su ? 'on' : ''}));
-    var dots = h('span', {class: 'dots', title: cy + (cy === 1 ? ' pass' : ' passes')});
-    for (var j = 0; j < cy; j++) dots.appendChild(h('i'));
-    tag.appendChild(h('span', {class: 'set'}, bars, dots));
+    var mode = h('span', {class: 'bdg mode', title: 'Vacuum'}); mode.appendChild(svgIcon(SU_ICON[2]));
+    var sb = h('span', {class: 'bdg su', title: 'Suction ' + SUCTION[su]}); sb.appendChild(svgIcon(SU_ICON[su]));
+    tag.insertBefore(h('span', {class: 'set'}, mode, sb, h('span', {class: 'bdg cy', title: cy + (cy === 1 ? ' pass' : ' passes'), text: 'x' + cy})), tag.firstChild);
   });
 }
 function markRooms() {

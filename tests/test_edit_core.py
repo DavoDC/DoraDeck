@@ -328,7 +328,7 @@ def test_ui_freezes_edits_on_saved_state_fits_map_and_hides_it_until_loaded():
     assert "d.stale" in html.split("function renderBanners(")[1].split("\nfunction ")[0]
     drawer = html.split("function renderDrawer(")[1].split("\nfunction ")[0]
     assert "frozen" in drawer and "disabled: frozen" in drawer
-    assert "max-height:max(240px,calc(100vh" in html and ".mapwrap.ready img{opacity:1}" in html
+    assert "max-height:max(240px,calc((100vh" in html and ".mapwrap.ready img{opacity:1}" in html
     assert "classList.add('ready')" in html and "stale_at" in html
     assert "Vac & Mop" in html and "Vacuum and mop" not in html
 
