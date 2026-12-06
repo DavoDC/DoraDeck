@@ -958,6 +958,7 @@ function roomTable(rows) {
     var th = h('th', {scope: 'col'});
     th.appendChild(h('button', {type: 'button', text: c[0], title: 'Sort by ' + c[0], click: function () {
       S.sort = {key: c[1], dir: S.sort.key === c[1] && S.sort.dir === 1 ? -1 : 1};
+      try { localStorage.setItem('doradeck.tablesort', JSON.stringify(S.sort)); } catch (e) { /* storage blocked */ }
       sortBody();
     }}));
     return th;
@@ -1033,6 +1034,10 @@ function markRooms() {
   });
 }
 S.sort = {key: 'name', dir: 1};
+try {  // remember the last table sorting across reloads and restarts
+  var savedSort = JSON.parse(localStorage.getItem('doradeck.tablesort') || 'null');
+  if (savedSort && typeof savedSort.key === 'string' && (savedSort.dir === 1 || savedSort.dir === -1)) S.sort = savedSort;
+} catch (e) { /* storage blocked or corrupt: keep the default */ }
 function selRows() {
   return (S.rows || []).filter(function (r) { return S.mapSel.indexOf(r.id) >= 0; });
 }
