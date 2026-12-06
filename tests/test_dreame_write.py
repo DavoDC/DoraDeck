@@ -328,6 +328,6 @@ def test_action_mode_uses_one_batched_delete_when_the_transport_offers_it():
             return "9-1-13:00-1111111-1-1-0-0-1"
 
     t = T()
-    dw.apply_changes(["9-1-13:00-1111111-1-1-0-0-1"], [5, 6], "5-1-13:00-1111111-1-1-0-0-1;6-1-13:00-1111111-1-1-0-0-1",
+    w.apply_changes(["9-1-13:00-1111111-1-1-0-0-1"], [5, 6], "5-1-13:00-1111111-1-1-0-0-1;6-1-13:00-1111111-1-1-0-0-1",
                      t, snapshot_dir=__import__("tempfile").mkdtemp(), delete_mode="action")
     assert t.calls[0] == ("many", [5, 6]) and t.calls[1][0] == "send"
