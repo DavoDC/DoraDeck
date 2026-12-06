@@ -52,6 +52,13 @@ Local mode is the only route that talks to the robot on the LAN without the vend
 - Keep Home Assistant's own login enabled.
 - Discovery features may need host networking, so local LAN discovery can fail in bridge mode. A cloud integration does not need LAN discovery.
 
+## Map services (read from the integration's services.yaml, 2026-12-06)
+
+- Map-level services exist: select map, rename map, delete map, backup map, restore map (also from file), save, discard or replace a temporary map, and request map.
+- Segment-level: rename segment and set cleaning sequence. Per-room custom cleaning settings exist too.
+- NOT found in the service list: split (divide) a room, merge rooms, hide a room, or draw No-Go zones and virtual walls. Those edits stay in the vendor app.
+- So a DoraDeck map feature can switch maps and rename rooms, but not partition them.
+
 ## Open items
 
 - Start, pause and dock from the Home Assistant dashboard were not recorded as verified in this note.
