@@ -90,8 +90,8 @@ def main(argv):
         task_id = int(sys.stdin.read().strip())
         proto = make_protocol(data)
         connect_ready(proto)
-        # the integration (device.py delete_scheduled_task) deletes with action siid 8 aiid 1 and piid 3 (SCHEDULE_ID)
-        result = proto.action(8, 1, [{"piid": 3, "value": task_id}]) if hasattr(proto, "action") else None
+        # the id MUST be a string: an int returns code 0 but deletes nothing (live 2026-12-06). The integration (device.py delete_scheduled_task) deletes with action siid 8 aiid 1 and piid 3 (SCHEDULE_ID)
+        result = proto.action(8, 1, [{"piid": 3, "value": str(task_id)}]) if hasattr(proto, "action") else None
         print("delete returned:", json.dumps(result)[:300])
         code = result.get("code") if isinstance(result, dict) else None
         if code is None and isinstance(result, dict):
