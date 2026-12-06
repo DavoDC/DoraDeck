@@ -1138,6 +1138,11 @@ function roomTable(rows) {
   var COLS = [['Room', 'name'], ['m\u00b2', 'm2'], ['Min', 'minutes'], ['Mode', 'mode'], ['Suction', 'suction_id'], ['Cycles', 'cycles'], ['Per week', 'weekly'], ['Order', 'order']];
   var body = h('tbody');
   var tm = 0;
+  function confirmRoom(room, field, oldVal, sel) {  // BL-136: nothing reaches the robot without a click on OK
+    var now = sel.options[sel.selectedIndex].text, was = 'Not set';
+    for (var i = 0; i < sel.options.length; i++) if (sel.options[i].value === String(oldVal == null ? '' : oldVal)) was = sel.options[i].text;
+    return window.confirm('Change ' + room + ' ' + field + ' from ' + was + ' to ' + now + '?\n\nThis is sent to the robot now.');
+  }
   function pickCell(r, field, opts, cur, onDone) {
     var robotLocked = offline && field !== 'weekly';  // every field except Per week is sent to the robot, so it locks offline
     var sel = h('select', {'aria-label': field + ' for ' + r.name, disabled: robotLocked || (field === 'weekly' && r.daily),
@@ -1150,6 +1155,7 @@ function roomTable(rows) {
     var last = sel.value;
     sel.addEventListener('change', function () {
       var v = sel.value === '' ? null : Number(sel.value);
+      if (field !== 'weekly' && !confirmRoom(r.name, field, last, sel)) { sel.value = last; tint(sel, field); return; }
       sel.disabled = true; td.className = 'pick'; status.textContent = 'Saving ' + r.name + '...'; S.saving = (S.saving || 0) + 1;
       api('/api/room-edit', {room: r.name, field: field, value: v}).then(function (res) {
         S.saving = Math.max(0, (S.saving || 1) - 1);
@@ -1190,6 +1196,7 @@ function roomTable(rows) {
     md.appendChild(msel); paintModeCell(md, r.mode);
     msel.addEventListener('change', function () {
       if (msel.value !== '0') { paintModeCell(md, r.mode); return; }
+      if (!window.confirm('Set ' + r.name + ' to Vac?\n\nThis is sent to the robot now.')) { paintModeCell(md, r.mode); return; }
       msel.disabled = true; md.className = 'pick'; status.textContent = 'Saving ' + r.name + '...'; S.saving = (S.saving || 0) + 1;
       api('/api/room-edit', {room: r.name, field: 'mode', value: 0}).then(function (res) {
         S.saving = Math.max(0, (S.saving || 1) - 1); msel.disabled = offline;

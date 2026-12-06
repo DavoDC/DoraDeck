@@ -1164,3 +1164,12 @@ def test_every_post_route_refuses_without_csrf_or_from_a_foreign_origin_and_send
     finally:
         s.shutdown()
         s.server_close()
+
+
+def test_room_table_asks_before_any_room_change_is_sent():
+    """BL-136: each robot-bound dropdown (suction, cycles, order, mode) confirms before its room-edit call."""
+    ui = (Path(ed.__file__).parent / "editor_ui.html").read_text(encoding="utf-8")
+    table = ui[ui.index("function roomTable"):]
+    assert "confirmRoom(r.name, field, last, sel)" in table
+    assert table.index("confirmRoom(r.name, field, last, sel)") < table.index("api('/api/room-edit', {room: r.name, field: field")
+    assert table.index("window.confirm('Set ' + r.name + ' to Vac?") < table.index("field: 'mode', value: 0")
