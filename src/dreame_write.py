@@ -211,14 +211,19 @@ def set_room_cleaning(settings, room_id, suction=None, cycles=None, post=None, c
         with urllib.request.urlopen(req, timeout=15) as r:
             return r.status
     try:
-        (post or real_post)(ROOM_SERVICE, body)
+        status = (post or real_post)(ROOM_SERVICE, body)
     except Exception as e:
+        resp = ""
+        try:
+            resp = e.read().decode("utf-8", "replace")[:300]  # HA's reply text, for the log only
+        except Exception:
+            pass
         why = ("Dora has not sent this room's settings yet. Re-apply the floor in the Dreame app, then try again."
                if getattr(e, "code", None) == 500 else "See the log for details.")  # HA 500 = the integration has no saved settings for the room (KeyError in set_segment_suction_level, 2026-12-06)
         err = WriteRefused("Saved in DoraDeck, but the robot did not accept it. " + why)
-        err.detail = f"room cleaning change failed: {type(e).__name__}: {e}"
+        err.detail = f"room cleaning change failed: {type(e).__name__}: {e} | http: {getattr(e, 'code', None)} | reply: {resp or 'none'} | sent: {body}"
         raise err from e
-    return {"sent": True}
+    return {"sent": True, "status": status, "body": body}
 
 
 def clear_cleaning_order(settings, previous, snapshot_dir=SNAPSHOT_DIR, post=None):

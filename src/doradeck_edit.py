@@ -688,6 +688,7 @@ class EditHandler(BaseHTTPRequestHandler):
                 sys.stderr.write(f"{datetime.now():%H:%M:%S} weekly count not saved: {type(e).__name__}: {e}" + chr(10))
                 self._json(500, {"ok": False, "error": "The setting could not be saved. See the log for details."})
                 return
+            self._room_log(name, "-", "weekly", value, "ok", f"saved locally, now {saved.get(name, 1)} (no robot call)")
             self._json(200, {"ok": True, "room": name, "weekly": saved.get(name, 1)})
             return
         if field == "mode":  # one-way: DoraDeck only moves a room to Vac. Not stored locally; the robot holds the mode.
@@ -718,8 +719,11 @@ class EditHandler(BaseHTTPRequestHandler):
                     return
                 try:
                     su, cy = planner.load_config()["room_settings"].get(name, (None, None))  # the robot needs both values every call
-                    dw.set_room_cleaning(self.settings, ids[0], su, cy, post=getattr(self, "order_post", None), cleaning_mode=0)
+                    t0 = time.time()
+                    res = dw.set_room_cleaning(self.settings, ids[0], su, cy, post=getattr(self, "order_post", None), cleaning_mode=0)
+                    self._room_log(name, ids[0], "mode", 0, "ok", f"{res.get('body')} status {res.get('status')} in {time.time() - t0:.1f}s")
                 except dw.WriteRefused as e:
+                    self._room_log(name, ids[0], "mode", 0, "FAILED", getattr(e, "detail", "") or str(e))
                     self._send_log(e, {"new_tasks": [], "edits": [], "deletes": []})
                     self._json(409, {"ok": False, "error": str(e)})
                     return
@@ -749,6 +753,7 @@ class EditHandler(BaseHTTPRequestHandler):
                 sys.stderr.write(f"{datetime.now():%H:%M:%S} room setting not saved: {type(e).__name__}: {e}\n")
                 self._json(500, {"ok": False, "error": "The setting could not be saved. See the log for details."})
                 return
+            self._room_log(name, "-", field, value, "ok", f"saved locally, was {cur} now {saved.get(name)} (robot call follows if online)")
             out = {"ok": True, "room": name, "suction": saved.get(name, (None, None))[0], "cycles": saved.get(name, (None, None))[1], "robot": False}
             if value is not None and not write_block(self) and not self._payload(state)["offline"]:
                 try:  # also set it on the robot, so the Dreame app shows the same value
@@ -758,12 +763,15 @@ class EditHandler(BaseHTTPRequestHandler):
                         have = saved.get(name) or (None, None)  # the robot service needs BOTH values every call
                         su = value if field == "suction" else (1 if have[0] is None else have[0])
                         cy = value if field == "cycles" else (1 if have[1] is None else have[1])
-                        dw.set_room_cleaning(self.settings, ids[0], su, cy, post=getattr(self, "order_post", None))
+                        t0 = time.time()
+                        res = dw.set_room_cleaning(self.settings, ids[0], su, cy, post=getattr(self, "order_post", None))
+                        self._room_log(name, ids[0], field, value, "ok", f"{res.get('body')} status {res.get('status')} in {time.time() - t0:.1f}s")
                         out["robot"] = True
                         reset = getattr(self.map_source, "reset", None)
                         if reset:
                             reset()
                 except dw.WriteRefused as e:
+                    self._room_log(name, ids[0] if len(ids) == 1 else "?", field, value, "FAILED", getattr(e, "detail", "") or str(e))
                     self._send_log(e, {"new_tasks": [], "edits": [], "deletes": []})
                     out["warning"] = str(e)
                 except Exception as e:
@@ -795,9 +803,11 @@ class EditHandler(BaseHTTPRequestHandler):
                 r = dw.set_cleaning_sequence(self.settings, ec.sequence_after(orders, ids[0], value), orders, snapshot_dir=snap_dir,
                                              post=getattr(self, "order_post", None))
             except dw.WriteRefused as e:
+                self._room_log(name, ids[0], "order", value, "FAILED", getattr(e, "detail", "") or str(e))
                 self._send_log(e, {"new_tasks": [], "edits": [], "deletes": []})
                 self._json(409, {"ok": False, "error": str(e)})
                 return
+            self._room_log(name, ids[0], "order", value, "ok", f"before={orders} now={r}")
             reset = getattr(self.map_source, "reset", None)
             if reset:
                 reset()
@@ -816,6 +826,17 @@ class EditHandler(BaseHTTPRequestHandler):
                          f"deletes={[x['id'] for x in pv.get('deletes', [])]} | before={before} | sent={r.get('sent')} | "
                          f"read_back={r.get('read_back')} | missing={r.get('missing')} unexpected={r.get('unexpected')} "
                          f"changed={r.get('changed')}" + chr(10))
+        except OSError:
+            pass  # logging must never hide the real answer from the person
+
+    def _room_log(self, name, rid, field, value, outcome, detail):
+        """One detailed line per room write to the robot: who, what, the exact service body, HTTP status and reply."""
+        try:
+            folder = Path(self.log_dir or LOG_DIR)
+            folder.mkdir(parents=True, exist_ok=True)
+            with open(folder / "room-log.log", "a", encoding="utf-8") as fh:
+                fh.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} boot {self.build['boot_id']} {outcome} room={name!r} id={rid} "
+                         f"field={field} value={value} | {detail}\n")
         except OSError:
             pass  # logging must never hide the real answer from the person
 

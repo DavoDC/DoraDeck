@@ -432,7 +432,7 @@ def test_set_room_cleaning_sends_only_the_given_values_and_reports_a_refusal():
     import dreame_write as dw
     sent = []
     cfg = {"entity": "vacuum.dora_l40"}
-    assert dw.set_room_cleaning(cfg, 7, suction=0, post=lambda p, b: sent.append((p, b))) == {"sent": True}
+    assert dw.set_room_cleaning(cfg, 7, suction=0, post=lambda p, b: sent.append((p, b)))["sent"] is True
     assert sent == [(dw.ROOM_SERVICE, {"entity_id": "vacuum.dora_l40", "segment_id": [7], "suction_level": [0], "repeats": [1]})]
     sent.clear()
     dw.set_room_cleaning(cfg, 7, suction=3, cycles=2, post=lambda p, b: sent.append(b))
@@ -462,7 +462,7 @@ def test_set_room_cleaning_mode_zero_sends_vac_with_the_given_suction_and_passes
     import dreame_write as dw
     sent = []
     cfg = {"entity": "vacuum.dora_l40"}
-    assert dw.set_room_cleaning(cfg, 7, suction=2, cycles=3, post=lambda p, b: sent.append((p, b)), cleaning_mode=0) == {"sent": True}
+    assert dw.set_room_cleaning(cfg, 7, suction=2, cycles=3, post=lambda p, b: sent.append((p, b)), cleaning_mode=0)["sent"] is True
     assert sent == [(dw.ROOM_SERVICE, {"entity_id": "vacuum.dora_l40", "segment_id": [7], "suction_level": [2],
                                        "repeats": [3], "cleaning_mode": [0]})]
 

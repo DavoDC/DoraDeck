@@ -51,4 +51,6 @@ The meaning of byte 2 (0x11) in room options. See `docs/ScheduleFormat.md` and `
 - Task ids come from a robot counter and are never reused, so they only climb.
 - The HA `schedule` attribute lags the robot. Ground truth is the container script `read` mode (see `docs/HomeAssistantIntegration.md`). Every login costs seconds (about 3.7 s measured 2026-12-06), so a send uses the `sync` mode: deletes, the whole-list write and the read-back in ONE container call. Each send logs `took=Ns` in `send-log.log`.
 - Every send writes one detailed line to `data/logs/send-log.log` (before, sent, read-back, missing, unexpected).
+- Every room change (mode, suction, cycles, per week, order), ok or failed, writes one line to `data/logs/room-log.log`: room name and id, field, value, the exact service body, HTTP status, HA reply text and seconds. A guard test counts the `_room_log` calls, so a new change path must log. Failures also go to `send-errors.log`.
+- HA error 500 on a room write means the Tasshack integration holds no saved settings for that room (the same missing `cleanset` that shows mode Unknown); re-apply the floor in the Dreame app.
 - After every change to src, run `python src/doradeck_edit.py --launch` (hot reload) before the final reply and say so; a stale server showed old behaviour (David 2026-12-06).

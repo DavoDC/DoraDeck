@@ -581,3 +581,9 @@ def test_layout_rooms_carry_their_map_colour_name():
     assert ec.ROOM_COLORS == {0: "blue", 1: "yellow", 2: "lightblue", 3: "green"}
     html = open("src/editor_ui.html", encoding="utf-8").read()
     assert "S.colorOf[r.name] = r.color" in html and "[data-c=yellow]" in html
+
+
+def test_every_room_change_path_writes_a_room_log_line():
+    src = open("src/doradeck_edit.py", encoding="utf-8").read()
+    assert src.count("self._room_log(") >= 8  # weekly, suction/cycles local, robot ok/fail, mode ok/fail, order ok/fail
+    assert "room-log.log" in src
