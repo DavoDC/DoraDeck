@@ -206,6 +206,22 @@ body[data-tab=schedule] .pane,body:not([data-tab=map]) #pane-map,body:not([data-
 .modal{position:fixed;background:var(--card);z-index:9;border:2px solid var(--mute);overflow:auto}
 .modal{top:6vh;left:50%;transform:translateX(-50%);width:min(680px,96vw);max-height:88vh;padding:20px}
 .modal h3{margin:0 0 12px;font-size:19px}
+.modal.wide{width:min(860px,96vw)}
+.planhead{margin:0 0 14px;padding:8px 12px;border-left:4px solid var(--mute);font-size:15px}
+.planhead.same{border-left-color:#5C8A4E;background:#1B2A1C}
+.planhead.drafted{border-left-color:var(--signal);background:#2E2A14}
+.planlist{list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
+.planrow{display:grid;grid-template-columns:74px 190px 1fr;gap:14px;align-items:center;padding:9px 0;border-bottom:1px solid var(--rule)}
+.planrow .pd{font-weight:700}
+.planrow.every{background:#1C2430;padding-left:8px;margin-left:-8px;padding-right:8px;margin-right:-8px}
+.planrow .pm{display:flex;align-items:center;gap:10px}
+.pbar{display:block;height:10px;width:calc(var(--w,0%) * .6);min-width:4px;background:#566C99}
+.pbar.peak{background:var(--signal)}
+.pn{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.planrow .pr{display:flex;gap:8px;flex-wrap:wrap}
+.plansum{margin:12px 0 0;color:var(--mute);font-size:13px}
+.planwarn{color:var(--signal);font-size:13px;margin:6px 0 0}
+@media (max-width:640px){.planrow{grid-template-columns:60px 1fr}.planrow .pr{grid-column:1/-1}}
 .field{margin:14px 0}
 .field>label,.field>.lbl{display:block;font-weight:700;margin-bottom:6px}
 input[type=time],input[type=text]{border:2px solid var(--mute);background:var(--raise);padding:6px 10px;font-size:18px}
@@ -627,10 +643,8 @@ function loadPlan() {
     renderWeek(); renderBar();
     var an = p.analysis;
     if (an) {
-      var per = an.days.map(function (d) { return d.day + ' ' + Math.round(d.minutes) + ' min'; }).join(', ');
-      note('Plan balanced from the robot map, longest day ' + Math.round(an.longest) + ' min, week ' + Math.round(an.week_minutes) + ' min (' + per + ').' +
-        (an.over_cap.length ? ' Over the daily cap: ' + an.over_cap.join(', ') + '.' : '') +
-        (an.rough.length ? ' Rough areas (hidden behind map labels): ' + an.rough.join(', ') + '.' : '') + (S.draft.adds.length || S.draft.deletes.length ? ' Review it before sending.' : ' The robot already holds this plan, so there is nothing to send.'));
+      S.modal = {plan: an, drafted: draftCount()};
+      renderModal();
     } else {
       note('The map could not be measured, so the saved plan file was loaded as a draft. Review it before sending.');
     }
@@ -665,12 +679,49 @@ function reviewRows(pv) {
   return rows;
 }
 
+function planDialog(box, m) {
+  var an = m.plan;
+  box.classList.add('wide');
+  box.setAttribute('aria-label', 'Weekly plan');
+  var ids = {};
+  pickerRooms().forEach(function (r) { ids[r.name] = r.id; });
+  function chip(n) { return h('span', {class: 'chip', style: '--c:' + color(ids[n] === undefined ? 0 : ids[n]), text: n}); }
+  var daily = an.days.length ? an.days[0].rooms.filter(function (n) {
+    return an.days.every(function (d) { return d.rooms.indexOf(n) >= 0; }); }) : [];
+  var top = an.longest || 1;
+  box.appendChild(h('h3', {text: 'Weekly plan'}));
+  box.appendChild(h('p', {class: m.drafted ? 'planhead drafted' : 'planhead same',
+    text: m.drafted ? m.drafted + (m.drafted === 1 ? ' change is' : ' changes are') + ' in your draft. Review them, then send.'
+                    : 'The robot already holds this plan. Nothing to send.'}));
+  var list = h('ul', {class: 'planlist', 'aria-label': 'Minutes and rooms per day'});
+  list.appendChild(h('li', {class: 'planrow every'}, h('span', {class: 'pd', text: 'Every day'}), h('span', {class: 'pm'}),
+    h('span', {class: 'pr'}, daily.map(chip))));
+  an.days.forEach(function (d) {
+    var extra = d.rooms.filter(function (n) { return daily.indexOf(n) < 0; });
+    var peak = d.minutes >= an.longest - 0.5;
+    list.appendChild(h('li', {class: 'planrow'}, h('span', {class: 'pd', text: d.day}),
+      h('span', {class: 'pm'}, h('span', {class: peak ? 'pbar peak' : 'pbar', style: '--w:' + Math.round(d.minutes / top * 100) + '%'}),
+        h('span', {class: 'pn', text: Math.round(d.minutes) + ' min'})),
+      h('span', {class: 'pr'}, extra.map(chip))));
+  });
+  box.appendChild(list);
+  box.appendChild(h('p', {class: 'plansum', text: 'Week ' + Math.round(an.week_minutes) + ' min. Busiest day ' + Math.round(an.longest) +
+    ' min, lightest ' + Math.round(an.shortest) + ' min. Times come from room areas measured on the robot map.'}));
+  if (an.over_cap.length) box.appendChild(h('p', {class: 'err', text: 'Over the daily cap: ' + an.over_cap.join(', ') + '.'}));
+  if (an.rough.length) box.appendChild(h('p', {class: 'planwarn', text: 'Rough areas (partly hidden behind map labels): ' + an.rough.join(', ') + '.'}));
+  var acts = h('div', {class: 'actions'});
+  acts.appendChild(h('button', {class: m.drafted ? 'btn quiet' : 'btn primary', type: 'button', text: 'Close', click: closeOverlay}));
+  if (m.drafted) acts.appendChild(h('button', {class: 'btn primary', type: 'button', text: 'Review changes', click: function () { closeOverlay(); review(); }}));
+  box.appendChild(acts);
+}
+
 function renderModal() {
   var ov = clear($('overlay'));
   var m = S.modal;
   if (!m) return;
   ov.appendChild(h('div', {class: 'scrim', click: m.sending ? null : closeOverlay}));
   var box = h('div', {class: 'modal', role: 'dialog', 'aria-label': 'Review changes'});
+  if (m.plan) { planDialog(box, m); ov.appendChild(box); var pb = box.querySelector('.btn.primary'); if (pb) pb.focus(); return; }
   if (m.sending) {
     box.appendChild(h('h3', {text: 'Sending to Dora'}));
     box.appendChild(h('div', {class: 'spin', role: 'status', 'aria-label': 'Sending'}));
