@@ -48,6 +48,6 @@ The meaning of byte 2 (0x11) in room options. See `docs/ScheduleFormat.md` and `
 - The robot holds at most 10 tasks. Omitting a task from the written list does NOT delete it, and a write over the cap silently drops the new tasks.
 - Delete is action siid 8 aiid 1, piid 3, and the task id MUST be a string: an int answers code 0 and deletes nothing. DoraDeck deletes first, then writes.
 - Task ids come from a robot counter and are never reused, so they only climb.
-- The HA `schedule` attribute lags the robot. Ground truth is the container script `read` mode (see `docs/HomeAssistantIntegration.md`). Every login costs seconds, so batch work into one call.
+- The HA `schedule` attribute lags the robot. Ground truth is the container script `read` mode (see `docs/HomeAssistantIntegration.md`). Every login costs seconds (about 3.7 s measured 2026-12-06), so a send uses the `sync` mode: deletes, the whole-list write and the read-back in ONE container call. Each send logs `took=Ns` in `send-log.log`.
 - Every send writes one detailed line to `data/logs/send-log.log` (before, sent, read-back, missing, unexpected).
 - After every change to src, run `python src/doradeck_edit.py --launch` (hot reload) before the final reply and say so; a stale server showed old behaviour (David 2026-12-06).

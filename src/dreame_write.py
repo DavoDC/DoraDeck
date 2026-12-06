@@ -124,21 +124,25 @@ def apply_changes(new_tasks, delete_ids, existing_raw, transport, snapshot_dir=S
     snap = Path(snapshot_dir)
     snap.mkdir(parents=True, exist_ok=True)
     (snap / f"snapshot-{time.strftime('%Y%m%d-%H%M%S')}.txt").write_text(existing_raw + "\n", encoding="utf-8")
+    after = None
     try:
-        if delete_mode == "action":  # live 2026-12-06: the robot ignores omitted tasks, so delete first (frees slots under the 10 cap)
+        if delete_mode == "action" and hasattr(transport, "sync"):  # one login does delete, write and read-back
+            after = transport.sync(delete_ids, value if (new_tasks or replace_tasks) else None)
+        elif delete_mode == "action":  # live 2026-12-06: the robot ignores omitted tasks, so delete first (frees slots under the 10 cap)
             if delete_ids and hasattr(transport, "delete_many"):  # one login for all deletes (each login is several seconds)
                 transport.delete_many(delete_ids)
             else:
                 for d in delete_ids:
                     transport.delete(d)
-        if new_tasks or replace_tasks or delete_mode == "omit":
+        if after is None and (new_tasks or replace_tasks or delete_mode == "omit"):
             transport.send(value)
     except Exception as e:  # report where it stopped; the snapshot is the way back
         err = WriteRefused(friendly(e))
         err.detail = f"send failed after the snapshot: {type(e).__name__}: {e}"
         raise err from e
     expected = dict(final)
-    after = transport.read()
+    if after is None:
+        after = transport.read()
     got = _norm(after)
     return {"verified": got == expected, "read_back": after, "expected": sorted(expected), "sent": value,
             "missing": sorted(set(expected) - set(got)), "unexpected": sorted(set(got) - set(expected)),
@@ -241,6 +245,12 @@ class ContainerTransport:
 
     def delete_many(self, task_ids):
         self._run("delete", "\n".join(str(int(t)) for t in task_ids))
+
+    def sync(self, delete_ids, value):
+        """Deletes, the whole-list write and the read-back in ONE container call (one cloud login instead of three)."""
+        import json
+        out = self._run("sync", json.dumps({"delete": [int(t) for t in delete_ids], "write": value}))
+        return json.loads(out.strip().splitlines()[-1])["read"]
 
     def read(self):
         """Ground truth: the robot's own stored value (read-only), not the HA attribute, which lags the robot."""

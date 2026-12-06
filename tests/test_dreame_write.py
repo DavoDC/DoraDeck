@@ -215,7 +215,7 @@ def test_container_script_logs_in_before_connect_in_every_mode():
     # Found live 2026-12-05: connect() before a login returns None, leaves the regional host unset and
     # every request 404s ("Cloud unreachable"). Each mode must go through connect_ready, never bare connect.
     src = (Path(__file__).parent.parent / "scripts" / "ha_container_write.py").read_text(encoding="utf-8")
-    assert src.count("        connect_ready(proto)") == 4  # the def line has no leading indent
+    assert src.count("        connect_ready(proto)") == 5  # the def line has no leading indent
     assert "proto.connect()" in src and src.count("proto.connect()") == 1  # only inside connect_ready
     assert "cloud.login()" in src and "return 0 if result else 1" in src
 
@@ -331,3 +331,26 @@ def test_action_mode_uses_one_batched_delete_when_the_transport_offers_it():
     w.apply_changes(["9-1-13:00-1111111-1-1-0-0-1"], [5, 6], "5-1-13:00-1111111-1-1-0-0-1;6-1-13:00-1111111-1-1-0-0-1",
                      t, snapshot_dir=__import__("tempfile").mkdtemp(), delete_mode="action")
     assert t.calls[0] == ("many", [5, 6]) and t.calls[1][0] == "send"
+
+
+def test_action_mode_uses_one_sync_call_when_the_transport_offers_it():
+    one = "9-1-13:00-1111111-1-1-0-0-1"
+
+    class T:
+        def __init__(self):
+            self.calls = []
+
+        def sync(self, ids, value):
+            self.calls.append(("sync", list(ids), value))
+            return one
+
+        def send(self, value):
+            raise AssertionError("sync replaces send")
+
+        def read(self):
+            raise AssertionError("sync replaces read")
+
+    t = T()
+    r = w.apply_changes([one], [5], "5-1-13:00-1111111-1-1-0-0-1", t,
+                        snapshot_dir=__import__("tempfile").mkdtemp(), delete_mode="action")
+    assert t.calls == [("sync", [5], one)] and r["verified"] is True

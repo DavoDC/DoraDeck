@@ -421,6 +421,7 @@ class EditHandler(BaseHTTPRequestHandler):
                 self._json(409, {"ok": False, "error": "The draft or the robot changed since the review. "
                                                       "Review again."})
                 return
+            started = time.monotonic()
             try:
                 r = dw.apply_changes([t["string"] for t in pv["new_tasks"]], [x["id"] for x in pv["deletes"]],
                                      existing_raw, self.transport,
@@ -430,6 +431,7 @@ class EditHandler(BaseHTTPRequestHandler):
                 self._send_log(e, pv)
                 self._json(409, {"ok": False, "error": str(e)})
                 return
+            r["seconds"] = round(time.monotonic() - started, 1)
             self._apply_log(r, pv, existing_raw)
             self._json(200, {"ok": True, **r})
         finally:
@@ -570,7 +572,7 @@ class EditHandler(BaseHTTPRequestHandler):
             folder = Path(self.log_dir or LOG_DIR)
             folder.mkdir(parents=True, exist_ok=True)
             with open(folder / "send-log.log", "a", encoding="utf-8") as fh:
-                fh.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} boot {self.build['boot_id']} verified={r.get('verified')} "
+                fh.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} boot {self.build['boot_id']} verified={r.get('verified')} took={r.get('seconds')}s "
                          f"adds={[t['string'] for t in pv.get('new_tasks', [])]} edits={[x['string'] for x in pv.get('edits', [])]} "
                          f"deletes={[x['id'] for x in pv.get('deletes', [])]} | before={before} | sent={r.get('sent')} | "
                          f"read_back={r.get('read_back')} | missing={r.get('missing')} unexpected={r.get('unexpected')} "

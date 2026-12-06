@@ -100,7 +100,32 @@ def main(argv):
             if code != 0:
                 return 1
         return 0
-    raise SystemExit("mode must be probe, read, check, write or delete")
+    if mode == "sync":  # stdin JSON {"delete": [ids], "write": value or null}: one login, deletes, write, read-back
+        job = json.loads(sys.stdin.read())
+        proto = make_protocol(data)
+        connect_ready(proto)
+        for task_id in job.get("delete") or []:
+            result = proto.action(8, 1, [{"piid": 3, "value": str(task_id)}]) if hasattr(proto, "action") else None
+            code = result.get("code") if isinstance(result, dict) else None
+            if code is None and isinstance(result, dict) and isinstance(result.get("result"), dict):
+                code = result["result"].get("code")
+            if code != 0:
+                print("delete", task_id, "refused:", json.dumps(result)[:300])
+                return 1
+        if job.get("write"):
+            try:
+                result = proto.set_property(8, 2, job["write"])
+            except Exception as ex:
+                print("set_property raised:", type(ex).__name__, str(ex)[:200])
+                return 1
+            if not result:
+                print("set_property returned:", json.dumps(result)[:300])
+                return 1
+        did = str(proto.cloud.device_id) if getattr(proto, "dreame_cloud", False) else "8.2"
+        res = proto.get_properties([{"did": did, "siid": 8, "piid": 2}])
+        print(json.dumps({"read": res[0]["value"]}))
+        return 0
+    raise SystemExit("mode must be probe, read, check, write, delete or sync")
 
 
 if __name__ == "__main__":
