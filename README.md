@@ -13,6 +13,7 @@ It decodes the raw schedule string the robot stores, prints every task as a read
 - Floors: each saved floor map the Home Assistant integration exposes can be viewed on the Map tab, read only.
 - Room settings: pick a room on the Map tab, then change its cleaning mode, suction, passes (cleaning times) and cleaning order from drop-downs. Each change is one confirmed send to the robot, logged to `data/logs/room-log.log`, and refused while the robot is offline or its current values are unknown. Clearing an order resends the whole order list. Nothing is ever set by default or in the background.
 - Map view: the empty border of the map is cropped automatically, so the map fits the window.
+- Map table: one row per room with Room, area (m2), minutes, Mode, Suction, Cycles, Per week and Order. Click a header to sort. Suction, Cycles and Per week are the weekly plan's own settings (saved locally), Mode can only be set to Vac, and Order is the robot's custom cleaning order. Only the floor on the robot can be changed.
 - Editor (port 8478): add, edit and delete tasks in a draft, review exactly what would change, then send. Sending is switched on only for the supervised test on a real robot, and refuses fixture data.
 - A tray icon (needs `pystray` and Pillow) shows the robot state as a dot on the app icon. Open and Quit are in its menu, and two quick left clicks open the page.
 - The first write to a real robot is a supervised test; read the result back before relying on it.
