@@ -262,8 +262,9 @@ class EditHandler(BaseHTTPRequestHandler):
         """The weekly plan draft: balanced by minutes from the robot map, or the plan file when the map cannot be measured."""
         try:
             got = self.map_source()
-            analysis = planner.analyse(got[0], got[1], planner.load_config())
-            out = ec.plan_edit(attrs, (analysis["base"], {d["day"]: d["extras"] for d in analysis["days"]}))
+            cfg = planner.load_config()
+            analysis = planner.analyse(got[0], got[1], cfg)
+            out = ec.plan_edit(attrs, (analysis["base"], {d["day"]: d["extras"] for d in analysis["days"]}), cfg["room_settings"])
             out["analysis"] = planner.summary(analysis)
             return out
         except Exception as e:  # any map or config problem falls back to the plan file, plainly

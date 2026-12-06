@@ -141,9 +141,11 @@ def map_layout(cam):
     return {"rooms": out}
 
 
-def plan_edit(attrs, week=None):
+def plan_edit(attrs, week=None, settings=None):
     """The weekly plan as a draft: 7 adds plus deleting every task now on the robot.
-    week = (base rooms, {day: extra rooms}) from the planner; None uses the plan file."""
+    week = (base rooms, {day: extra rooms}) from the planner; None uses the plan file.
+    settings = {room name: (suction, cycles)}; None uses the plan file's settings. Rooms not listed stay at the robot default."""
+    settings = ds.PLAN_SETTINGS if settings is None else settings
     base, extras = week if week else (ds.BASE_ROOMS, ds.WEEK_EXTRAS)
     by_name = {r["name"]: r["id"] for r in rooms_list(attrs)}
     needed = set(base) | {n for ex in extras.values() for n in ex}
@@ -154,7 +156,7 @@ def plan_edit(attrs, week=None):
     for day in DISPLAY_DAYS:
         rooms = [by_name[n] for n in base + extras[day]]
         add = {"days": [day], "time": ds.PLAN_TIME, "rooms": rooms}
-        planned = {str(by_name[n]): list(ds.PLAN_SETTINGS[n]) for n in base + extras[day] if n in ds.PLAN_SETTINGS}
+        planned = {str(by_name[n]): list(settings[n]) for n in base + extras[day] if n in settings}
         if planned:
             add["settings"] = planned
         adds.append(add)

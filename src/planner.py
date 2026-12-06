@@ -191,7 +191,13 @@ def validate_config(cfg):
         "day_cap_min": float(cfg.get("day_cap_min", 90)),
         "double_gaps": [int(g) for g in (cfg.get("double_gaps") or [3, 4])],
         "area_override_m2": {str(k): float(v) for k, v in (cfg.get("area_override_m2") or {}).items()},
+        "room_settings": {str(k): (int(v[0]), int(v[1])) for k, v in (cfg.get("room_settings") or {}).items()},
     }
+    for name, (su, cy) in out["room_settings"].items():
+        if su not in range(4):
+            raise PlannerError(f"room_settings for {name}: suction must be 0 to 3 (Quiet, Standard, Intense, Max), got {su}")
+        if cy not in range(1, 4):
+            raise PlannerError(f"room_settings for {name}: cycles must be 1 to 3, got {cy}")
     if any(v <= 0 for v in out["area_override_m2"].values()):
         raise PlannerError("area_override_m2 values must be positive")
     if out["min_per_m2"] <= 0:

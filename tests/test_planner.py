@@ -314,6 +314,35 @@ def test_the_plan_endpoint_balances_from_the_map(tmp_path, monkeypatch):
     assert len(living) == 2
 
 
+def test_the_plan_carries_the_configured_room_suction(tmp_path, monkeypatch):
+    c = tmp_path / "planner.json"
+    c.write_text(json.dumps({"daily_base": ["Kitchen", "Entrance"], "room_settings": {"Kitchen": [2, 1], "Dining Table": [2, 1]},
+                             "cleans_per_week": {"Living Room": 1}}))
+    monkeypatch.setattr(pl, "PLANNER_FILE", c)
+    attrs, png = fixture_map()
+    s = serve(tmp_path, lambda: (attrs, png))
+    try:
+        d = get_plan(s)
+    finally:
+        s.shutdown(), s.server_close()
+    kitchen = [a for a in d["adds"] if 2 in a["rooms"]]                 # Kitchen is room id 2 in the state fixture
+    assert len(kitchen) == 7 and all(a["settings"]["2"] == [2, 1] for a in kitchen)
+    assert all("11" not in a["settings"] for a in d["adds"])           # Entrance is not listed: robot default
+
+
+def test_room_settings_are_validated():
+    with pytest.raises(pl.PlannerError):
+        pl.validate_config({"room_settings": {"Kitchen": [4, 1]}})
+    with pytest.raises(pl.PlannerError):
+        pl.validate_config({"room_settings": {"Kitchen": [2, 0]}})
+    assert pl.validate_config({"room_settings": {"Kitchen": [2, 1]}})["room_settings"] == {"Kitchen": (2, 1)}
+
+
+def test_the_ui_draft_keeps_the_planned_settings():
+    html = (ROOT / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    assert "rooms: a.rooms, settings: a.settings}; }), edits: {}, deletes: p.deletes.slice()" in html
+
+
 def test_the_plan_endpoint_falls_back_to_the_plan_file_when_the_map_fails(tmp_path):
     def broken():
         raise OSError("no map")

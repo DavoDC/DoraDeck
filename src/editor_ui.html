@@ -546,7 +546,7 @@ function loadPlan() {
     var p = r.json || {};
     if (!r.ok) { note(p.error || 'Cannot read the robot, so the plan cannot be loaded.'); return; }
     if (p.missing && p.missing.length) { note('The robot map has no room named: ' + p.missing.join(', ') + '.'); return; }
-    S.draft = {adds: p.adds.map(function (a) { return {key: ++S.seq, days: a.days, time: a.time, rooms: a.rooms}; }), edits: {}, deletes: p.deletes.slice()};
+    S.draft = {adds: p.adds.map(function (a) { return {key: ++S.seq, days: a.days, time: a.time, rooms: a.rooms, settings: a.settings}; }), edits: {}, deletes: p.deletes.slice()};
     renderWeek(); renderBar();
     var an = p.analysis;
     if (an) {

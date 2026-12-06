@@ -24,3 +24,7 @@ Copy `config/planner.example.json` to `config/planner.json` (gitignored). Every 
 ## Checking it
 
 `python src/planner.py areas` prints each room's area and minutes from the saved map. `python src/planner.py plan` prints the balanced week. If you keep `config/area_reference.json` (gitignored) with areas from your own notes, a test compares the measured areas against them.
+
+## Suction and cycles
+
+`room_settings` in `config/planner.json` maps a room name to `[suction, cycles]` (suction 0 Quiet, 1 Standard, 2 Intense, 3 Max; cycles 1 to 3). The loaded plan carries these into every task that cleans the room. Rooms not listed are sent without a setting, so the robot default applies. The map's own per-room suction is not inherited: it is a robot-wide value that changes when someone edits a room in the app, so the plan states its settings in the config instead.
