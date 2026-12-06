@@ -1069,3 +1069,17 @@ def test_reading_the_app_never_sends_anything_to_the_robot(tmp_path, monkeypatch
     finally:
         s.shutdown()
         s.server_close()
+
+
+def test_reading_the_app_never_writes_the_schedule_even_with_writes_enabled(tmp_path):
+    """Schedule transport twin of the room-write guard: writes on, every GET route hit, transport sent nothing."""
+    t = FakeTransport(True)
+    s = start(tmp_path, transport=t)
+    try:
+        for _ in range(3):
+            for path in ("/", "/api/state", "/api/plan", "/api/map", "/api/maps", "/api/build"):
+                call(s, "GET", path)
+        assert t.sent == [] and t.state is None
+    finally:
+        s.shutdown()
+        s.server_close()
