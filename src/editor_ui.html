@@ -261,10 +261,12 @@ input[type=time],input[type=text]{border:2px solid var(--mute);background:var(--
 .seg button[aria-checked=true]{background:var(--signal);color:var(--on-signal)}
 .floorbar{margin:0 0 12px}
 .floorbar:empty{display:none}
-.floorswitch{display:flex;width:fit-content;max-width:100%;align-items:center;gap:12px;flex-wrap:wrap;margin:-4px 0 12px;padding:8px 12px;border-left:4px solid var(--signal);background:var(--panel,rgba(255,255,255,.04));border-radius:6px}
+.floorrow{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 12px}
+.floorrow .floorbar{margin:0}
+.floorswitch{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .floorswitch[hidden]{display:none}
 .floorswitch .why{flex:0 1 auto;color:var(--mute)}
-.floorswitch .switchfloor{padding:8px 16px;font-weight:700;background:var(--signal);color:var(--on-signal);border:0;border-radius:6px;cursor:pointer}
+.floorswitch .switchfloor{padding:6px 14px;font-weight:700;background:var(--signal);color:var(--on-signal);border:0;border-radius:6px;cursor:pointer}
 .floorswitch .switchfloor:disabled{opacity:.45;cursor:not-allowed}
 .floorswitch .switchfloor:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .floorbar .seg button{padding:6px 14px;white-space:nowrap;flex:none}
@@ -305,7 +307,7 @@ details code{display:block;word-break:break-all;margin:4px 0}
 <header id="top"><img src="/icon.png" alt=""><h1>DoraDeck</h1></header>
 <div id="banners"></div>
 <main id="week" class="week" aria-label="Weekly schedule, Monday first"><div class="loading" role="status">Reading the robot schedule...</div></main>
-<section id="pane-map" class="pane mappane" aria-label="Map"><h2>Map</h2><div id="floors" class="floorbar"></div><div id="floorswitch" class="floorswitch" hidden></div><p id="modewarn" class="modewarn" role="status" hidden></p><div id="mapbox"><div class="loading" role="status">Loading the robot map...</div></div></section>
+<section id="pane-map" class="pane mappane" aria-label="Map"><h2>Map</h2><div class="floorrow"><div id="floors" class="floorbar"></div><div id="floorswitch" class="floorswitch" hidden></div></div><p id="modewarn" class="modewarn" role="status" hidden></p><div id="mapbox"><div class="loading" role="status">Loading the robot map...</div></div></section>
 <section id="pane-table" class="pane" aria-label="Map table"><h2>Map table</h2><div id="tablebox"><div class="loading" role="status">Loading the rooms...</div></div></section>
 <section id="pane-settings" class="pane" aria-label="Settings"><h2>Settings</h2><p class="mapnote">How the robot is set up, as Home Assistant reports it. View only here; change them in the Dreame app or Home Assistant.</p><div id="settings-body"></div></section>
 <div id="bar" class="bar"></div>
