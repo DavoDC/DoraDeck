@@ -42,3 +42,4 @@ A Python CLI plus ONE local web page (port 8478) for a Dreame L40 Plus robot vac
 ## Open unknowns
 
 The meaning of byte 2 (0x11) in room options, the robot's delete action (unverified), and the write route into Home Assistant (no schedule write service exists). See `docs/ScheduleFormat.md` and `docs/HomeAssistantIntegration.md`.
+- After every change to src, run `python src/doradeck_edit.py --launch` (hot reload) before the final reply and say so; a stale server showed old behaviour (David 2026-12-06).
