@@ -1087,7 +1087,7 @@ function roomTable(rows) {
   if (!rows || !rows.length) return h('span');
   var offline = !!(S.data && S.data.offline);
   var status = h('p', {class: 'mapnote', role: 'status'});
-  var COLS = [['Room', 'name'], ['m\u00b2', 'm2'], ['Min', 'minutes'], ['Suction', 'suction_id'], ['Cycles', 'cycles'], ['Mode', 'mode'], ['Per week', 'weekly'], ['Order', 'order']];
+  var COLS = [['Room', 'name'], ['m\u00b2', 'm2'], ['Min', 'minutes'], ['Mode', 'mode'], ['Suction', 'suction_id'], ['Cycles', 'cycles'], ['Per week', 'weekly'], ['Order', 'order']];
   var body = h('tbody');
   var tm = 0;
   function pickCell(r, field, opts, cur, onDone) {
@@ -1135,7 +1135,7 @@ function roomTable(rows) {
       setTimeout(loadMap, 3000); setTimeout(loadMap, 9000);  // the robot takes a few seconds to draw its new numbers
     });
     var md = h('td'); paintModeCell(md, r.mode);  // read only here: the mode is set from the setup panel
-    tr.appendChild(cells.su); tr.appendChild(cells.cy); tr.appendChild(md); tr.appendChild(cells.wk); tr.appendChild(cells.or);
+    tr.appendChild(md); tr.appendChild(cells.su); tr.appendChild(cells.cy); tr.appendChild(cells.wk); tr.appendChild(cells.or);
     tr._row = r; tr._modeCell = md;
     body.appendChild(tr);
   });
@@ -1176,15 +1176,16 @@ function roomTable(rows) {
     wkInfo.textContent = 'One of each room: ' + Math.round(min) + ' min. Planned week: about ' + Math.round(wmin) + ' min.';
   }
   var info = h('aside', {class: 'roominfo', 'aria-label': 'About this table'}, h('h4', {text: 'What you see here'}),
-    h('p', {class: 'roomwarn', text: 'Suction and Cycles are sent to the robot as soon as you pick them, so its app matches. No Load weekly plan needed.'}),
+    h('p', {class: 'roomwarn', text: 'Mode, Suction and Cycles are sent to the robot as soon as you pick them, so its app matches. No Load weekly plan needed.'}),
     h('ul', {},
+      h('li', {}, h('b', {text: 'Mode'}), ' (first column, set in Room setup): saved and sent to the robot at once.'),
       h('li', {}, h('b', {text: 'Suction'}), ' (blue) and ', h('b', {text: 'Cycles'}), ' (green): saved here and sent to the robot at once.'),
       h('li', {}, h('b', {text: 'Per week'}), ' (violet): how often a room is cleaned. Kept in this app.'),
       h('li', {}, h('b', {text: 'Order'}), ': sent to the robot at once.'),
       h('li', {text: 'Darker means more. ~ means partly hidden on the map.'})),
     wkInfo);
   var tbl = h('table', {}, h('thead', {}, headRow), body,
-    h('tfoot', {}, h('tr', {}, h('td', {text: 'Totals'}), tot.m2, tot.min, tot.su, tot.cy, tot.mode, tot.wk, tot.ord)));
+    h('tfoot', {}, h('tr', {}, h('td', {text: 'Totals'}), tot.m2, tot.min, tot.mode, tot.su, tot.cy, tot.wk, tot.ord)));
   totals(); setTimeout(sortBody, 0);
   return h('section', {class: 'roomtab', id: 'roomtab', 'aria-label': 'Rooms'}, h('h3', {text: 'Rooms'}), status, h('div', {class: 'tabcols'}, tbl, info),
     h('span'));
@@ -1332,7 +1333,7 @@ function renderSetup() {
   }
   field('Suction', 'setup-suction', 'suction_id', SUCTION.map(function (n, i) { return [i, n]; }));
   field('Cleaning passes', 'setup-cycles', 'cycles', [1, 2, 3].map(function (n) { return [n, n + (n === 1 ? ' time' : ' times')]; }));
-  box.appendChild(h('p', {class: 'mapnote', text: 'Shows what each room is set to now. Blue is suction, green is passes; darker means more. Suction and cycle changes are sent to the robot at once.'}));
+  box.appendChild(h('p', {class: 'mapnote', text: 'Shows what each room is set to now. Mode first, then blue suction, then green passes; darker means more. Mode, suction and cycle changes are sent to the robot at once.'}));
   box.appendChild(note2);
   paintSettings();
 }

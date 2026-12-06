@@ -572,11 +572,11 @@ SAVED_KEY = "camera.dora_l40_saved_map_upstairs"
 MAPS = [{"key": "current", "name": "MapA", "active": True}, {"key": SAVED_KEY, "name": "Upstairs", "active": False}]
 
 
-def start_maps(tmp_path, maps_source, saved_source, map_source=None):
+def start_maps(tmp_path, maps_source, saved_source, map_source=None, cache_dir=None):
     srv = ed.make_server("127.0.0.1", 0, SETTINGS, None, transport=FakeTransport(False), snapshot_dir=tmp_path,
                          loader=lambda: json.loads(FIXTURE.read_text("utf-8")), log_dir=tmp_path,
                          map_source=map_source or (lambda: (CAMERA, PNG)), maps_source=maps_source,
-                         saved_source=saved_source)
+                         saved_source=saved_source, cache_dir=cache_dir)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv
 
@@ -776,6 +776,32 @@ def test_numbered_saved_map_cameras_are_listed_and_the_live_floor_copy_is_droppe
     got = ed.map_entries(states, "vacuum.dora_l40")
     assert [m["key"] for m in got] == ["current", "camera.dora_l40_map_2"]
     assert got[1]["active"] is False
+
+
+def test_offline_the_last_applied_floor_is_the_active_tab_with_no_current_copy(tmp_path):
+    """Robot offline: the vacuum has no selected_map, so the saved state names the floor it last had applied."""
+    offline_states = [
+        {"entity_id": "vacuum.dora_l40", "state": "unavailable", "attributes": {}},
+        {"entity_id": "camera.dora_l40_map_1", "state": "2026-12-06T20:18:59", "attributes": {"friendly_name": "Dora L40+ Saved Map Downstairsmap", "map_name": "DownstairsMap"}},
+        {"entity_id": "camera.dora_l40_map_2", "state": "2026-12-06T16:47:48", "attributes": {"friendly_name": "Dora L40+ Saved Map Upstairsmap", "map_name": "UpstairsMap"}},
+    ]
+    ed.save_state(tmp_path, {"state": "docked", "attributes": {"selected_map": "DownstairsMap"}})
+    s = start_maps(tmp_path, lambda: ed.map_entries(offline_states, "vacuum.dora_l40"), lambda k: (CAMERA, PNG), cache_dir=tmp_path)
+    try:
+        status, _, body = call(s, "GET", "/api/maps")
+        assert status == 200
+        assert json.loads(body) == {"maps": [
+            {"key": "current", "name": "DownstairsMap", "active": True},
+            {"key": "camera.dora_l40_map_2", "name": "UpstairsMap", "active": False}]}
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_last_applied_floor_changes_nothing_while_the_robot_reports_its_floor():
+    maps = [{"key": "current", "name": "MapA", "active": True}, {"key": "camera.x_map_2", "name": "Upstairs", "active": False}]
+    assert ed.last_applied_floor(maps, None) == maps
+    assert ed.last_applied_floor(maps, ({"attributes": {"selected_map": "Other"}}, "2026-12-06T10:00:00")) == maps
 
 
 UPSTAIRS = {"id": "upstairs", "name": "Upstairs", "every_days": 14, "days": ["Sat", "Tue", "Sun"],

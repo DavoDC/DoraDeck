@@ -68,4 +68,4 @@ The robot's own map as the home screen, with rooms you click to set up, and an a
 
 ## Map labels and the Map table
 
-Room labels on the map are dark pills sized to their text, with a white outline so they read on any room colour. After drawing, a spacing step nudges overlapping pills apart and keeps each one inside the map. The Map table colours its cells by meaning and darker always means more: blue for suction, green for cycles, violet for cleans per week. The table uses the full page width with a short plain-language panel beside it that stacks under the table on narrow screens.
+Room labels on the map are dark pills sized to their text, with a white outline so they read on any room colour. After drawing, a spacing step nudges overlapping pills apart and keeps each one inside the map. The Map table colours its cells by meaning and darker always means more: the columns run Mode, Suction, Cycles, then Per week, with Mode as plain text, blue for suction, green for cycles and violet for cleans per week. The table uses the full page width with a short plain-language panel beside it that stacks under the table on narrow screens.

@@ -161,6 +161,18 @@ def active_floor_name(attrs):
     return (attrs or {}).get("selected_map") or CURRENT_NAME
 
 
+def last_applied_floor(maps, saved):
+    """Robot offline: the vacuum reports no selected_map, so the live floor reads 'Current map'. The floor the robot
+    last had applied (the saved state) becomes the Active tab, and its saved copy is dropped as the same floor."""
+    if not saved or maps[0]["name"] != CURRENT_NAME:
+        return maps
+    name = active_floor_name(saved[0].get("attributes"))
+    if name == CURRENT_NAME:
+        return maps
+    rest = [m for m in maps[1:] if m["name"].casefold() != name.casefold()]
+    return [dict(maps[0], name=name)] + rest
+
+
 def _saved_name(camera):
     """The floor's name from its camera: the friendly name with 'Saved Map ' stripped, else a map_name attribute."""
     attrs = camera.get("attributes") or {}
@@ -385,7 +397,7 @@ class EditHandler(BaseHTTPRequestHandler):
     def _maps_list(self):
         if self.fixture:  # no Home Assistant in fixture mode: the one floor the fixture shows
             return [{"key": CURRENT_KEY, "name": active_floor_name((self._state() or {}).get("attributes")), "active": True}]
-        return self.maps_source()
+        return last_applied_floor(self.maps_source(), saved_state(self.cache_dir))
 
     def _source(self, key):
         """The map for a key: the live floor for 'current'; any other key only if /api/maps listed it as a saved floor."""
