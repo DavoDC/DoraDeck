@@ -1005,3 +1005,23 @@ def test_room_edit_fills_the_unknown_other_value_from_the_robot_itself(tmp_path,
     finally:
         s.shutdown()
         s.server_close()
+
+
+def test_room_edit_order_sends_exactly_one_sequence_and_refuses_bad_values_and_rooms(tmp_path, monkeypatch):
+    s = start_mode(tmp_path, monkeypatch)
+    posted = []
+    s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append((p, b)))
+    try:
+        tok = csrf_of(s)
+        for bad in ({"room": "Kitchen", "field": "order", "value": 0}, {"room": "Kitchen", "field": "order", "value": -2},
+                    {"room": "No such room", "field": "order", "value": 1}, {"room": "Kitchen", "field": "order", "value": "1"}):
+            assert call(s, "POST", "/api/room-edit", bad, {"X-CSRF": tok})[0] == 400
+        assert posted == []  # nothing reaches the robot on a refused change
+        status, _, out = call(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "order", "value": 1}, {"X-CSRF": tok})
+        assert status == 200 and len(posted) == 1
+        service, body = posted[0]
+        assert service == ed.dw.SEQUENCE_SERVICE and body["entity_id"] == "vacuum.dora_l40"
+        assert body["cleaning_sequence"][0] == 2 and len(set(body["cleaning_sequence"])) == len(body["cleaning_sequence"])
+    finally:
+        s.shutdown()
+        s.server_close()
