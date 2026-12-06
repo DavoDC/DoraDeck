@@ -45,3 +45,11 @@ def test_requirements_file_lists_the_runtime_packages():
     text = (ROOT / "requirements.txt").read_text(encoding="utf-8").lower()
     for pkg in ("numpy", "pillow", "pystray", "pytest"):
         assert pkg in text
+
+
+def test_launcher_bat_never_blocks_and_has_a_cli_path():
+    """BL-153: the .bat never pauses or keeps a console, and the CLI equivalents are named in it."""
+    text = (ROOT / "scripts" / "DoraDeck.bat").read_text(encoding="utf-8").lower()
+    for blocker in ("pause", "cmd /k", "set /p"):
+        assert blocker not in text
+    assert "exit /b" in text and "--check" in text and "--stop" in text
