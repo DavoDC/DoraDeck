@@ -24,6 +24,8 @@ You need Python, a Dreame L40 Plus connected to Home Assistant through the [Tass
 
 Optional: copy `config/plan.example.json` to `config/plan.json` and list your own base rooms and per-day extra rooms for the weekly plan (also gitignored). Without it the synthetic example is used.
 
+Optional: copy `config/planner.example.json` to `config/planner.json` for the reference values (minutes per m2, daily base rooms, pins). "Load weekly plan" then measures each room on the robot map and balances the week by minutes; without a readable map it falls back to `plan.json`. See `docs/AreaPlanner.md`.
+
 `config/config.json` is gitignored, so the token stays on your machine. The environment variables `DORA_HA_URL`, `DORA_HA_TOKEN` and `DORA_HA_ENTITY` override the file.
 
 ## Usage

@@ -9,6 +9,7 @@ Public-safe notes about the Dreame L40 Plus robot vacuum and the tools that talk
 - [RobotFacts.md](RobotFacts.md): facts from the manufacturer manual (2.4 GHz only, no Ethernet, buttons, warranty terms) restated in our own words.
 - [NetworkIsolation.md](NetworkIsolation.md): the general approach to giving a 2.4 GHz-only robot its own Wi-Fi without changing the main network.
 - [ValetudoStatus.md](ValetudoStatus.md): whether the replacement firmware Valetudo supports this model, and the decision rule.
+- [AreaPlanner.md](AreaPlanner.md): how the weekly plan is balanced from room areas measured on the robot map.
 - [RelatedProjects.md](RelatedProjects.md): GitHub projects, cards and add-ons related to Dreame robots.
 
 ## Rules for these docs

@@ -35,6 +35,7 @@ import dreame_sched as ds  # noqa: E402
 import dreame_write as dw  # noqa: E402
 import edit_core as ec  # noqa: E402
 import launcher  # noqa: E402
+import planner  # noqa: E402
 import tray  # noqa: E402
 
 DEFAULT_PORT = 8478
@@ -257,6 +258,20 @@ class EditHandler(BaseHTTPRequestHandler):
             out["stale_at"] = stale_at  # the robot gave no layout, so this is the last saved map
         self._json(200, out)
 
+    def _plan(self, attrs):
+        """The weekly plan draft: balanced by minutes from the robot map, or the plan file when the map cannot be measured."""
+        try:
+            got = self.map_source()
+            analysis = planner.analyse(got[0], got[1], planner.load_config())
+            out = ec.plan_edit(attrs, (analysis["base"], {d["day"]: d["extras"] for d in analysis["days"]}))
+            out["analysis"] = planner.summary(analysis)
+            return out
+        except Exception as e:  # any map or config problem falls back to the plan file, plainly
+            sys.stderr.write(f"{datetime.now():%H:%M:%S} planner unavailable, using the plan file: {type(e).__name__}: {e}\n")
+            out = ec.plan_edit(attrs)
+            out["analysis"] = None
+            return out
+
     def do_GET(self):
         if not self._host_ok():
             self._send(403, "text/plain; charset=utf-8", "forbidden host\n")
@@ -298,7 +313,7 @@ class EditHandler(BaseHTTPRequestHandler):
                 p["stale"] = False
                 self._json(200, p)
             else:
-                self._json(200, ec.plan_edit(state.get("attributes", {}) or {}))
+                self._json(200, self._plan(state.get("attributes", {}) or {}))
         else:
             self._send(404, "text/plain; charset=utf-8", "not found\n")
 

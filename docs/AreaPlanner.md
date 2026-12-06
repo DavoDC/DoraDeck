@@ -1,0 +1,26 @@
+# Area planner
+
+How the editor's "Load weekly plan" button builds a plan: it measures each room on the robot's map, converts area to minutes, and spreads the rooms over the week so the days are as even as possible.
+
+## Area from the map (observed)
+
+- The map camera in Home Assistant gives a PNG and attributes: per-room bounding boxes, label points, colour index and visibility, plus three calibration points. Observed.
+- The calibration points give the exact pixel scale (1000 map units = 80 px on the tested map, so one pixel is 12.5 mm square). Map units are assumed to be millimetres: unverified, but a measured run of a known area agreed within a few percent.
+- Floor pixels are classified by hue into the robot's four room colours, then given to the room of that colour whose box contains them (nearest label point when boxes overlap).
+- The rendered map hides parts of rooms behind name pills and icons. Hidden pixels are filled back only where the same room lies on both sides along a row or a column. Where more than half of a room is hidden, the planner marks its area rough. Observed on one map; very small rooms are the weakest.
+- A room's area can be overridden in `config/planner.json` (`area_override_m2`), for example from a run's Cleaning Details.
+
+## Minutes and the plan
+
+- Minutes per room = area times `min_per_m2` plus an optional per-room overhead (for example chairs). The default `min_per_m2` of 2.15 comes from one measured run. Unverified beyond that run.
+- Rooms in `daily_base` run every day. Rooms in `cleans_per_week` with 2 run on days 3 or 4 apart. `pinned_days` and `forbidden_days` are honoured.
+- The search minimises the longest day, then the spread. It is exact for ordinary weeks; a node budget stops pathological inputs and flags the result `exact: false`.
+- The plan is only a draft. It goes through the same review and send steps as any edit.
+
+## Settings
+
+Copy `config/planner.example.json` to `config/planner.json` (gitignored). Every value there is a reference value: nothing is hardcoded in the code.
+
+## Checking it
+
+`python src/planner.py areas` prints each room's area and minutes from the saved map. `python src/planner.py plan` prints the balanced week. If you keep `config/area_reference.json` (gitignored) with areas from your own notes, a test compares the measured areas against them.

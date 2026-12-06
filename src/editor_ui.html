@@ -548,7 +548,15 @@ function loadPlan() {
     if (p.missing && p.missing.length) { note('The robot map has no room named: ' + p.missing.join(', ') + '.'); return; }
     S.draft = {adds: p.adds.map(function (a) { return {key: ++S.seq, days: a.days, time: a.time, rooms: a.rooms}; }), edits: {}, deletes: p.deletes.slice()};
     renderWeek(); renderBar();
-    note('Weekly plan loaded as a draft. Review it before sending.');
+    var an = p.analysis;
+    if (an) {
+      var per = an.days.map(function (d) { return d.day + ' ' + Math.round(d.minutes) + ' min'; }).join(', ');
+      note('Plan balanced from the robot map, longest day ' + Math.round(an.longest) + ' min, week ' + Math.round(an.week_minutes) + ' min (' + per + ').' +
+        (an.over_cap.length ? ' Over the daily cap: ' + an.over_cap.join(', ') + '.' : '') +
+        (an.rough.length ? ' Rough areas (hidden behind map labels): ' + an.rough.join(', ') + '.' : '') + ' Review it before sending.');
+    } else {
+      note('The map could not be measured, so the saved plan file was loaded as a draft. Review it before sending.');
+    }
   });
 }
 

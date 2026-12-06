@@ -141,18 +141,20 @@ def map_layout(cam):
     return {"rooms": out}
 
 
-def plan_edit(attrs):
-    """The weekly plan as a draft: 7 adds plus deleting every task now on the robot."""
+def plan_edit(attrs, week=None):
+    """The weekly plan as a draft: 7 adds plus deleting every task now on the robot.
+    week = (base rooms, {day: extra rooms}) from the planner; None uses the plan file."""
+    base, extras = week if week else (ds.BASE_ROOMS, ds.WEEK_EXTRAS)
     by_name = {r["name"]: r["id"] for r in rooms_list(attrs)}
-    needed = set(ds.BASE_ROOMS) | {n for ex in ds.WEEK_EXTRAS.values() for n in ex}
+    needed = set(base) | {n for ex in extras.values() for n in ex}
     missing = sorted(needed - set(by_name))
     if missing:
         return {"adds": [], "deletes": [], "missing": missing}
     adds = []
     for day in DISPLAY_DAYS:
-        rooms = [by_name[n] for n in ds.BASE_ROOMS + ds.WEEK_EXTRAS[day]]
+        rooms = [by_name[n] for n in base + extras[day]]
         add = {"days": [day], "time": ds.PLAN_TIME, "rooms": rooms}
-        planned = {str(by_name[n]): list(ds.PLAN_SETTINGS[n]) for n in ds.BASE_ROOMS + ds.WEEK_EXTRAS[day] if n in ds.PLAN_SETTINGS}
+        planned = {str(by_name[n]): list(ds.PLAN_SETTINGS[n]) for n in base + extras[day] if n in ds.PLAN_SETTINGS}
         if planned:
             add["settings"] = planned
         adds.append(add)

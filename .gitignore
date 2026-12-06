@@ -8,3 +8,5 @@ __pycache__/
 config/WRITE_APPROVED
 config/snapshots/
 config/plan.json
+config/planner.json
+config/area_reference.json

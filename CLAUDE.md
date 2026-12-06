@@ -17,6 +17,7 @@ A Python CLI plus ONE local web page (port 8478) for a Dreame L40 Plus robot vac
 - `src/dreame_sched.py`: the CLI (parse, read, check, build dry run).
 - `src/doradeck_web.py`: data layer (reads HA, builds the payload; no server). `src/doradeck_edit.py`: the one web server, launcher verbs and tray host.
 - `src/edit_core.py`: draft, review and rebuild of schedule strings. `src/dreame_write.py`: gated writer, disabled.
+- `src/planner.py`: room areas from the map image and the balanced weekly plan (config `config/planner.json`, docs `docs/AreaPlanner.md`).
 - `src/launcher.py`, `src/tray.py`, `src/app_icon.py`: windowless launch, tray icon, shared icon.
 - `scripts/DoraDeck.bat` (launcher), `scripts/ui_check.py` (browser check against the offline fixture).
 - `tests/`: offline tests with synthetic fixtures.
