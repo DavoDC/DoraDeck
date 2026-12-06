@@ -60,6 +60,12 @@ def test_online_robot_is_not_flagged_offline():
     assert p["offline"] is False
 
 
+def test_online_robot_without_a_schedule_attribute_is_not_offline():
+    """A docked, reachable robot whose schedule attribute is momentarily absent must not show the grey offline message."""
+    p = web.build_payload({"state": "docked", "attributes": {"friendly_name": "Dora"}}, "vacuum.dora_l40", "home_assistant")
+    assert p["offline"] is False and p["schedule_missing"] is True and p["tasks"] == []
+
+
 def test_schedule_payload_has_robot_name():
     from doradeck_web import build_payload
     import inspect

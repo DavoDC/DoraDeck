@@ -612,7 +612,7 @@ class EditHandler(BaseHTTPRequestHandler):
         if not isinstance(pid, str) or pid not in self.plans:
             self._json(400, {"ok": False, "error": "Review the change first (Review changes), then send."})
             return
-        if self._payload(state)["offline"]:
+        if self._payload(state)["offline"] or self._payload(state)["schedule_missing"]:
             self._json(409, {"ok": False, "error": "The robot is offline, so nothing was sent."})
             return
         if not pv["ok"]:

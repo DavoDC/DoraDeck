@@ -120,10 +120,11 @@ def build_payload(state, entity, source):
         })
     tasks.sort(key=lambda x: (x["time"], x["id"]))
     week = {d: [t["id"] for t in tasks if d in t["days"]] for d in ALL_DAYS}
-    offline = str(state.get("state")).lower() in ("unavailable", "unknown") or sched_key is None
+    offline = str(state.get("state")).lower() in ("unavailable", "unknown")
     return {
         "ok": True,
         "offline": offline,
+        "schedule_missing": sched_key is None,
         "source": source,
         "entity": entity,
         "schedule_attribute": sched_key,
