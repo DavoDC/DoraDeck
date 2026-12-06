@@ -1359,6 +1359,11 @@ function renderSetup() {
     });
     box.appendChild(h('label', {for: id, text: label})); box.appendChild(sel);
   }
+  box.insertBefore(h('button', {type: 'button', class: 'clearsel', text: 'Clear selection', click: function () {
+    S.mapSel = [];
+    Array.prototype.forEach.call(document.querySelectorAll('.mapwrap .room'), function (b) { b.setAttribute('aria-pressed', 'false'); });
+    renderSetup(); markRooms();
+  }}), box.children[1] || null);
   var msel = h('select', {id: 'setup-mode', 'aria-label': 'Cleaning mode', disabled: offline || S.readonlyMap, title: offline ? 'Robot offline: the mode cannot be changed' : ''});
   if (!known) msel.appendChild(h('option', {value: '', text: 'Unknown', disabled: true}));
   if (known && !same) msel.appendChild(h('option', {value: 'mixed', text: 'Mixed', disabled: true}));
