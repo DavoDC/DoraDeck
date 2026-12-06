@@ -579,7 +579,7 @@ function renderWeek() {
   days.forEach(function (day, i) {
     var today = S.data && S.data.today === day;
     grid.appendChild(h('h2', {class: 'dayh' + (today ? ' today' : ''), style: 'grid-column:' + (i + 1)},
-      h('span', {text: day}), today ? h('span', {text: 'today'}) : null));
+      h('span', {text: day})));
     var off = !!(S.data && S.data.offline);  // the schedule is one value, so adding from an unknown list could replace the real one
     adds.appendChild(h('button', {class: 'add', type: 'button', text: '+ Add ' + day, disabled: off, title: off ? 'Robot offline: its schedule is unknown, so tasks cannot be added' : '', click: function () { openDrawer(null, day); }}));
   });
