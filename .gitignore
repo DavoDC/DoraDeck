@@ -10,3 +10,13 @@ config/snapshots/
 config/plan.json
 config/planner.json
 config/area_reference.json
+TEMP/
+*.key
+*.pem
+.venv/
+venv/
+*.log
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
