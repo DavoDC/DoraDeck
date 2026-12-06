@@ -176,8 +176,12 @@ body[data-tab=schedule] .pane,body:not([data-tab=map]) #pane-map,body:not([data-
 .wmins{display:grid;grid-template-columns:repeat(7,minmax(120px,1fr));border-top:1px solid var(--rule);color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
 .wmin{padding:6px 10px;min-width:0;overflow-wrap:anywhere}
 .wmin.lightest{color:var(--ink);font-weight:700}
-.rembadge{margin-top:4px;min-width:0;overflow-wrap:anywhere;color:var(--mute);font-weight:600}
-.rembadge.due{color:var(--signal)}
+.wrem{display:grid;grid-template-columns:repeat(7,minmax(120px,1fr));border-top:1px solid var(--rule);font-size:13px}
+.wremc{padding:6px 10px;min-width:0;overflow-wrap:anywhere}
+.wremc:not(:empty){background:var(--raise);border-left:3px solid var(--mute)}
+.rembadge{color:var(--ink);font-weight:700}
+.remdate{color:var(--mute)}
+.rembadge.due,.remdate.due{color:var(--signal)}
 .remind{margin:-4px 0 10px;color:var(--mute);font-size:13px;overflow-wrap:anywhere}
 .remind.due{color:var(--signal);font-weight:700}
 .task .sub{font-size:13px;color:var(--mute);margin-top:4px}
@@ -273,7 +277,7 @@ details{margin-top:10px;color:var(--mute);font-size:13px}
 details code{display:block;word-break:break-all;margin:4px 0}
 .stamp{margin-left:auto;color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:default}
 @media (max-width:880px){.week{overflow-x:auto}}
-@media (max-width:700px){.wgrid,.waddrow,.wmins{grid-template-columns:repeat(7,200px)}.header{flex-wrap:wrap}}
+@media (max-width:700px){.wgrid,.waddrow,.wmins,.wrem{grid-template-columns:repeat(7,200px)}.header{flex-wrap:wrap}}
 @media (prefers-reduced-motion:no-preference){.modal{animation:pop .12s ease-out}@keyframes pop{from{opacity:.3;transform:translateX(-50%) translateY(8px)}}}
 </style>
 </head>
@@ -519,14 +523,26 @@ function minsRow(days, reminders, today) {  // one cell per day under the add bu
   days.forEach(function (day) {
     var m = S.planDays[day];
     var cell = h('div', {class: 'wmin' + (m != null && m === lo ? ' lightest' : '')}, h('span', {text: m != null ? Math.round(m) + ' min' : ''}));
-    reminders.forEach(function (r) {  // shown only when the next date is within the next 7 days, or it is due or overdue
-      var st = reminderStatus(r, today);
-      if (st.day !== day || st.daysLeft > 6) return;
-      cell.appendChild(h('div', {class: 'rembadge' + (st.daysLeft <= 0 ? ' due' : ''), title: r.steps, text: r.name + ' day, ' + dayLabel(st.next, today, false)}));
-    });
     row.appendChild(cell);
   });
   return row;
+}
+function remRows(days, reminders, today) {  // one always-visible row per reminder: its day's column holds last done, next date and days left
+  return reminders.map(function (r) {
+    var st = reminderStatus(r, today), due = st.daysLeft <= 0;
+    var when = st.daysLeft > 0 ? 'in ' + st.daysLeft + ' d' : st.daysLeft === 0 ? 'due today' : 'overdue by ' + (-st.daysLeft) + ' d';
+    var row = h('div', {class: 'wrem', title: r.steps});
+    days.forEach(function (day) {
+      var cell = h('div', {class: 'wremc'});
+      if (day === st.day) {
+        cell.appendChild(h('div', {class: 'rembadge' + (due ? ' due' : ''), text: r.name + ' day'}));
+        cell.appendChild(h('div', {class: 'remdate' + (due ? ' due' : ''), text: 'next ' + dayLabel(st.next, today, true) + ', ' + when}));
+        cell.appendChild(h('div', {class: 'remdate', text: r.last_done ? 'last ' + dayLabel(fromIso(r.last_done), today, true) : 'last never'}));
+      }
+      row.appendChild(cell);
+    });
+    return row;
+  });
 }
 
 function renderWeek() {
@@ -536,10 +552,6 @@ function renderWeek() {
   var cap = (S.data && S.data.max_tasks) || 10, n = taskCount();
   week.appendChild(h('p', {class: 'wsum' + (n > cap ? ' full' : n >= cap - 1 ? ' warn' : ''), title: 'The robot holds at most ' + cap + ' tasks'}, 'Robot holds ', h('b', {text: n + ' of ' + cap}), ' tasks'));
   var reminders = (S.data && S.data.reminders) || [], nowDay = localToday();
-  reminders.forEach(function (r) {  // read-only: the page shows when a reminder is due, it never marks one done
-    var st = reminderStatus(r, nowDay);
-    week.appendChild(h('p', {class: 'remind' + (st.daysLeft <= 0 ? ' due' : ''), title: r.steps, text: reminderLine(r, st, nowDay)}));
-  });
   var grid = h('div', {class: 'wgrid'}), adds = h('div', {class: 'waddrow'});
   days.forEach(function (day, i) {
     var today = S.data && S.data.today === day;
@@ -557,6 +569,7 @@ function renderWeek() {
   week.appendChild(grid);
   week.appendChild(adds);
   if (S.planDays) week.appendChild(minsRow(days, reminders, nowDay));
+  remRows(days, reminders, nowDay).forEach(function (r) { week.appendChild(r); });  // read-only: shows when a reminder is due, never marks one done
 }
 
 function renderBar() {
