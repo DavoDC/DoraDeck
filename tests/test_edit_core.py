@@ -534,3 +534,9 @@ def test_editor_page_has_per_week_column_totals_and_info_panel():
     from pathlib import Path
     html = (Path(ec.__file__).parent / "editor_ui.html").read_text(encoding="utf-8")
     assert "['Per week', 'weekly']" in html and "'Totals'" in html and "roominfo" in html
+
+
+def test_map_layout_places_the_robot_in_image_pixels_when_known():
+    cam = dict(CAM, vacuum_position={"x": 1000, "y": 1000})
+    assert ec.map_layout(cam)["robot"] == {"x": 534, "y": 978}
+    assert "robot" not in ec.map_layout(CAM)

@@ -138,6 +138,11 @@ body[data-tab=schedule] .pane,body:not([data-tab=map]) #pane-map,body:not([data-
 .live.on{background:#16a34a}
 .live.off{background:#ef4444}
 .pill.down{border-color:#ef4444;background:#3b1d1d;color:#fecaca}
+.zzz{position:absolute;width:0;height:0;pointer-events:none;z-index:3}
+.zzz i{position:absolute;left:0;top:0;font:italic 800 16px/1 system-ui,sans-serif;color:#fff;text-shadow:0 0 2px #1b2733,0 0 4px #1b2733;opacity:0}
+@media (prefers-reduced-motion:no-preference){.zzz i{animation:zrise 3.6s ease-out infinite}.zzz i:nth-child(2){animation-delay:1.2s}.zzz i:nth-child(3){animation-delay:2.4s}
+@keyframes zrise{0%{opacity:0;transform:translate(8px,-10px) scale(.6)}15%{opacity:1}100%{opacity:0;transform:translate(26px,-48px) scale(1.5) rotate(10deg)}}}
+@media (prefers-reduced-motion:reduce){.zzz i:nth-child(1){opacity:1;transform:translate(14px,-18px)}}
 @media (prefers-reduced-motion:no-preference){.live.on{animation:pulse 2s ease-out infinite}@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(22,163,74,.6)}100%{box-shadow:0 0 0 9px rgba(22,163,74,0)}}}
 .pill.warn{border-color:#b45309;background:#fef3c7}
 .pill.full{border-color:#b91c1c;background:#fee2e2}
@@ -789,6 +794,10 @@ function renderMap(m) {
     note.textContent = old + (S.mapSel.length ? 'Selected: ' + S.mapSel.map(roomName).join(', ') + '. Starting a clean from here comes later.' : '' + (offline ? 'Robot offline: the map is view only.' : 'Click rooms on the map to select them.'));
     renderSetup(); markRooms();
   }
+  if (m.robot && S.data && S.data.robot && S.data.robot.state === 'docked') {  // sleeping at the dock: our own rising z z z over the robot icon
+    wrap.appendChild(h('div', {class: 'zzz', 'aria-hidden': 'true', style: 'left:' + (m.robot.x / m.w * 100) + '%;top:' + (m.robot.y / m.h * 100) + '%'},
+      h('i', {text: 'z'}), h('i', {text: 'z'}), h('i', {text: 'Z'})));
+  }
   S.mapNames = {};
   m.rooms.forEach(function (r) { S.mapNames[r.id] = r.name; });
   m.rooms.forEach(function (r) {
@@ -866,7 +875,7 @@ function renderMap(m) {
   window.addEventListener('resize', apply);
   apply();
   var left = h('div', {class: 'mapleft'}, view);
-  box.appendChild(h('div', {class: 'mapcols'}, left, h('div', {class: 'mapside'}, h('aside', {id: 'setup', class: 'setup', 'aria-label': 'Cleaning setup'}), orderPanel(m.table))));
+  box.appendChild(h('div', {class: 'mapcols'}, left, h('div', {class: 'mapside'}, h('aside', {id: 'setup', class: 'setup', 'aria-label': 'Cleaning setup'}))));
   box.appendChild(h('div', {class: 'mapfoot'}, note));
   tbox.appendChild(roomTable(m.table));
   say();
@@ -888,7 +897,7 @@ function roomTable(rows) {
   if (!rows || !rows.length) return h('span');
   var offline = !!(S.data && S.data.offline);
   var status = h('p', {class: 'mapnote', role: 'status'});
-  var COLS = [['Room', 'name'], ['m\u00b2', 'm2'], ['Min', 'minutes'], ['Suction', 'suction_id'], ['Cycles', 'cycles'], ['Per week', 'weekly'], ['Order', 'order']];
+  var COLS = [['Room', 'name'], ['m\u00b2', 'm2'], ['Min', 'minutes'], ['Suction', 'suction_id'], ['Cycles', 'cycles'], ['Per week', 'weekly']];
   var body = h('tbody');
   var tm = 0;
   function pickCell(r, field, opts, cur, onDone) {
@@ -902,8 +911,9 @@ function roomTable(rows) {
     var last = sel.value;
     sel.addEventListener('change', function () {
       var v = sel.value === '' ? null : Number(sel.value);
-      sel.disabled = true; td.className = 'pick'; status.textContent = 'Saving ' + r.name + '...';
+      sel.disabled = true; td.className = 'pick'; status.textContent = 'Saving ' + r.name + '...'; S.saving = (S.saving || 0) + 1;
       api('/api/room-edit', {room: r.name, field: field, value: v}).then(function (res) {
+        S.saving = Math.max(0, (S.saving || 1) - 1);
         sel.disabled = (field === 'order' && offline) || (field === 'weekly' && r.daily);
         if (!res.ok) { sel.value = last; tint(sel, field); td.className = 'pick bad'; status.textContent = (res.json && res.json.error) || 'Could not save that change.'; return; }
         last = sel.value; tint(sel, field); td.className = 'pick saved';
@@ -928,12 +938,8 @@ function roomTable(rows) {
     }
     cells.su = pickCell(r, 'suction', SUCTION.map(function (n, i) { return [i, n]; }), r.suction_id, both);
     cells.cy = pickCell(r, 'cycles', [1, 2, 3].map(function (n) { return [n, String(n)]; }), r.cycles, both);
-    cells.or = pickCell(r, 'order', rows.map(function (x, i) { return [i + 1, String(i + 1)]; }), r.order, function (j, v) {
-      r.order = v; totals();
-      setTimeout(loadMap, 3000); setTimeout(loadMap, 9000);  // the robot takes a few seconds to draw its new numbers
-    });
     cells.wk = pickCell(r, 'weekly', r.daily ? [[7, 'Daily']] : [[1, '1'], [2, '2']], r.weekly, function (j, v) { r.weekly = v; totals(); });
-    tr.appendChild(cells.su); tr.appendChild(cells.cy); tr.appendChild(cells.wk); tr.appendChild(cells.or);
+    tr.appendChild(cells.su); tr.appendChild(cells.cy); tr.appendChild(cells.wk);
     tr._row = r;
     body.appendChild(tr);
   });
@@ -1043,7 +1049,9 @@ function renderSetup() {
   box.appendChild(note2);
 }
 function renderSetupKeep(msg) { renderSetup(); var n = document.querySelector('#setup [role=status]'); if (n) n.textContent = msg; }
+function tableBusy() { var a = document.activeElement; return S.saving > 0 || !!(a && a.tagName === 'SELECT' && $('tablebox').contains(a)); }
 function loadMap() {
+  if (tableBusy()) { setTimeout(loadMap, 1000); return; }  // never redraw the table under a dropdown being used
   fetch('/api/map').then(function (r) { return r.json(); }).then(renderMap).catch(function () {
     renderMap({available: false, message: 'Cannot reach the editor to load the map.'});
   });
@@ -1063,7 +1071,7 @@ refresh().then(function () {
   (function tick() {
     setTimeout(function () {
       var next = function () { tick(); };
-      if (!S.editing && !S.modal && !document.hidden) refresh().then(next, next); else next();
+      if (!S.editing && !S.modal && !document.hidden && !tableBusy()) refresh().then(next, next); else next();
     }, (S.data && S.data.offline ? Math.min(8, secs) : secs) * 1000);
   })();
   document.addEventListener('visibilitychange', function () { if (!document.hidden && !S.editing && !S.modal) refresh(); });  // back on the tab: read now, not at the next tick

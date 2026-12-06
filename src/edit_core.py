@@ -138,7 +138,14 @@ def map_layout(cam):
                         "w": round(abs(x2 - x1)), "h": round(abs(y2 - y1))})
         except (KeyError, TypeError, ValueError):
             continue
-    return {"rooms": out}
+    layout = {"rooms": out}
+    try:  # where the robot icon sits in the image, so the page can animate its sleep marks there
+        vp = cam["vacuum_position"]
+        rx, ry = to_px(vp["x"], vp["y"])
+        layout["robot"] = {"x": round(rx), "y": round(ry)}
+    except (KeyError, TypeError, ValueError):
+        pass
+    return layout
 
 
 def plan_edit(attrs, week=None, settings=None):
