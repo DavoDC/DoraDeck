@@ -46,9 +46,11 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .tag .bdg[data-f=cycles][data-v='1']{background:var(--cy1)}.tag .bdg[data-f=cycles][data-v='2']{background:var(--cy2)}.tag .bdg[data-f=cycles][data-v='3']{background:var(--cy3)}
 .mapwrap.own .room[aria-pressed=true] .tag{background:var(--signal);color:var(--on-signal)}
 /* mode chips: Vac is a quiet slate broom, any mop mode is a signal-coloured droplet or pair */
-.tag .bdg.mode{background:#3b4650;color:#fff}
+.tag .bdg{flex:none}
+.tag .bdg.mode{width:auto;min-width:22px;padding:0 8px;border-radius:11px;font-size:12px;white-space:nowrap;background:#2f7d57;color:#fff}
 .tag .bdg.mode[data-m='1'],.tag .bdg.mode[data-m='2'],.tag .bdg.mode[data-m='3']{background:var(--signal);color:var(--on-signal)}
-.mapwrap.own .room[aria-pressed=true] .tag .bdg.mode{background:var(--on-signal);color:var(--signal)}
+.tag .bdg.mode[data-m='?']{background:transparent;color:#c9d2da;box-shadow:inset 0 0 0 1.5px #8a97a3}
+.mapwrap.own .room[aria-pressed=true] .tag .bdg.mode{box-shadow:inset 0 0 0 1.5px var(--on-signal)}
 .modewarn{margin:0 0 12px;color:var(--signal);font-weight:600}
 .halink{display:inline-block;white-space:nowrap;margin:4px 0 14px;padding:8px 14px;border:1px solid var(--rule);border-radius:8px;background:var(--card);color:inherit;font-weight:600;text-decoration:none}
 .halink:hover{background:var(--accent,#f5c518);color:#111}
@@ -126,6 +128,7 @@ select[data-f=suction][data-v='0'],select[data-f=suction][data-v='1'],select[dat
 .roomtab th{position:sticky;top:-14px;background:var(--paper);text-align:right;font-weight:600;font-size:13px;color:var(--mute);padding:4px 6px;border-bottom:1px solid var(--rule)}
 .roomtab td{text-align:right;padding:3px 6px;border-bottom:1px solid var(--rule)}
 .roomtab th:first-child,.roomtab td:first-child{text-align:left;padding-left:0;width:26%}
+.roomtab select[data-m='1'],.roomtab select[data-m='2'],.roomtab select[data-m='3']{color:var(--signal);font-weight:600}
 .roomtab td[data-m='1'],.roomtab td[data-m='2'],.roomtab td[data-m='3']{color:var(--signal);font-weight:600}
 .roomtab td.dash{color:var(--mute)}
 .roomtab th button::after{content:'\21C5';font-size:11px;opacity:.45}
@@ -359,9 +362,10 @@ window.addEventListener('error', function (ev) { logError(String(ev.message || '
 window.addEventListener('unhandledrejection', function (ev) { logError(String(ev.reason || 'request failed')); });
 
 function roomName(id) {
+  if (S.mapNames && S.mapNames[id]) return S.mapNames[id];  // the floor on screen wins: another floor's plan can reuse the same room id
   var rs = (S.data && S.data.rooms) || [];
   for (var i = 0; i < rs.length; i++) if (rs[i].id === id) return rs[i].name;
-  return (S.mapNames && S.mapNames[id]) || 'Room ' + id;  // the map knows names even while the robot is offline
+  return 'Room ' + id;
 }
 function pickerRooms() {
   var rs = (S.data && S.data.rooms) || [];
@@ -1146,7 +1150,21 @@ function roomTable(rows) {
       r.order = v; totals();
       setTimeout(loadMap, 3000); setTimeout(loadMap, 9000);  // the robot takes a few seconds to draw its new numbers
     });
-    var md = h('td'); paintModeCell(md, r.mode);  // read only here: the mode is set from the setup panel
+    var md = h('td', {class: 'pick'});  // a dropdown like Suction; only Vac can be picked, the mop modes stay greyed
+    var msel = h('select', {'aria-label': 'mode for ' + r.name, disabled: offline, title: offline ? 'Robot offline: the mode cannot be changed' : ''});
+    msel.appendChild(h('option', {value: '', text: 'Unknown', disabled: true}));
+    MODE_NAMES.forEach(function (n, i) { msel.appendChild(h('option', {value: String(i), text: n, disabled: i !== 0, title: i !== 0 ? NO_MOP_TITLE : ''})); });
+    md.appendChild(msel); paintModeCell(md, r.mode);
+    msel.addEventListener('change', function () {
+      if (msel.value !== '0') { paintModeCell(md, r.mode); return; }
+      msel.disabled = true; md.className = 'pick'; status.textContent = 'Saving ' + r.name + '...'; S.saving = (S.saving || 0) + 1;
+      api('/api/room-edit', {room: r.name, field: 'mode', value: 0}).then(function (res) {
+        S.saving = Math.max(0, (S.saving || 1) - 1); msel.disabled = offline;
+        if (!res.ok) { paintModeCell(md, r.mode); md.className = 'pick bad'; status.textContent = (res.json && res.json.error) || 'Could not save that change.'; return; }
+        var got = modeNum(res.json && res.json.mode); r.mode = got == null ? 0 : got; r.mode_name = MODE_NAMES[r.mode];
+        paintModeCell(md, r.mode); md.className = 'pick saved'; status.textContent = r.name + ' set to Vac and sent to the robot.'; markRooms();
+      });
+    });
     tr.appendChild(md); tr.appendChild(cells.su); tr.appendChild(cells.cy); tr.appendChild(cells.wk); tr.appendChild(cells.or);
     tr._row = r; tr._modeCell = md;
     body.appendChild(tr);
@@ -1217,6 +1235,7 @@ var MODE_ICON = [  // broom, droplet, then broom and droplet for both mop modes
   'M12 3c3 4.2 5.5 7.4 5.5 10.3a5.5 5.5 0 0 1-11 0C6.5 10.4 9 7.2 12 3z',
   'M3 12.5h6l1 6.5H2zM7 12.5L10 4.5M18 4c2.2 3 4 5.4 4 7.6a4 4 0 0 1-8 0C14 9.4 15.8 7 18 4z',
   'M3 12.5h6l1 6.5H2zM7 12.5L10 4.5M18 4c2.2 3 4 5.4 4 7.6a4 4 0 0 1-8 0C14 9.4 15.8 7 18 4z'];
+var MODE_SHORT = ['Vac', 'Mop', 'Vac+Mop', 'Mop>Vac'];
 var NO_MOP_TITLE = 'Dora has no mop pad, so DoraDeck only moves rooms toward Vac';
 function modeNum(v) { return [0, 1, 2, 3].indexOf(v) >= 0 ? v : null; }  // anything else (absent, unknown) is null
 function modeOf(name) {  // the live floor reads the table rows the edits change; a saved floor reads its own rooms
@@ -1228,9 +1247,8 @@ function modeOf(name) {  // the live floor reads the table rows the edits change
 }
 function paintModeCell(td, mode) {
   var v = modeNum(mode);
-  td.textContent = v == null ? 'Unknown' : MODE_NAMES[v];
-  td.className = v == null ? 'dash' : '';
-  if (v == null) td.removeAttribute('data-m'); else td.setAttribute('data-m', String(v));
+  var sel = td.querySelector('select');
+  if (sel) { sel.value = v == null ? '' : String(v); if (v == null) sel.removeAttribute('data-m'); else sel.setAttribute('data-m', String(v)); }
 }
 function paintModeWarn() {
   var el = $('modewarn'); if (!el) return;
@@ -1248,7 +1266,7 @@ function paintSettings() {  // like the Dreame app: every map label carries mode
     if (!tag) return;
     var old = tag.querySelector('.set'); if (old) tag.removeChild(old);
     var chips = [], mode = modeOf(name);
-    if (mode != null) chips.push(h('span', {class: 'bdg mode', 'data-m': String(mode), title: MODE_NAMES[mode]}, svgIcon(MODE_ICON[mode])));
+    chips.push(h('span', {class: 'bdg mode', 'data-m': mode == null ? '?' : String(mode), title: mode == null ? 'Mode unknown: re-apply this floor in the Dreame app' : MODE_NAMES[mode], text: mode == null ? 'Mode ?' : MODE_SHORT[mode]}));  // words, not icons: Vac, Mop, V+M, M>V
     var r = S.readonlyMap ? null : byName[name];  // a saved floor shows mode only, never the live floor's suction and passes
     if (r) {
       var su = r.suction_id == null ? 1 : r.suction_id, cy = r.cycles == null ? 1 : r.cycles;
@@ -1297,7 +1315,15 @@ function renderSetup() {
     var modeNote = !known ? 'Unknown' : !same ? 'Mixed' : shown == null ? MODE_NAMES[pv[0]] : '';
     if (modeNote) box.appendChild(h('p', {class: 'mapnote', role: 'status', text: modeNote}));
   }
-  if (!picked.length) { box.appendChild(h('p', {class: 'mapnote', text: 'Click a room on the map to see and change its suction and cleaning passes.'})); return; }
+  if (!picked.length) {
+    box.appendChild(h('p', {class: 'mapnote', text: 'Click a room on the map to see and change its mode, suction and cleaning passes.'}));
+    if (!offline && !S.readonlyMap && (S.rows || []).length) box.appendChild(h('button', {type: 'button', text: 'Select all rooms, then press Vac', click: function () {
+      S.mapSel = S.rows.map(function (r) { return r.id; });
+      Array.prototype.forEach.call(document.querySelectorAll('.mapwrap .room'), function (b) { b.setAttribute('aria-pressed', 'true'); });
+      renderSetup(); markRooms();
+    }}));
+    return;
+  }
   box.appendChild(h('p', {text: 'Rooms: ' + picked.map(function (r) { return r.name; }).join(', ')}));
   var note2 = h('p', {class: 'mapnote', role: 'status'});
   function sendVac() {  // Vac is the only mode Dora can take; each picked room gets its own room-edit, one after another

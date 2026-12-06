@@ -407,15 +407,33 @@ class EditHandler(BaseHTTPRequestHandler):
             raise UnknownFloor(key)
         return lambda: self.saved_source(key)
 
+    floor_seen = {"name": None}
+
+    def _floor_check(self, maps):
+        """A floor switch drops the cached live map at once, so a floor's name never sits over the other floor's picture."""
+        name = maps[0]["name"] if maps else None
+        seen = self.floor_seen
+        if seen["name"] is not None and name != seen["name"]:
+            reset = getattr(self.map_source, "reset", None)
+            if reset:
+                reset()
+        seen["name"] = name
+
     def _maps(self):
         try:
             maps = self._maps_list()
+            self._floor_check(maps)
         except Exception as e:  # the page then shows the live floor alone
             sys.stderr.write(f"{datetime.now():%H:%M:%S} floor list unavailable: {type(e).__name__}: {e}\n")
             maps = [{"key": CURRENT_KEY, "name": CURRENT_NAME, "active": True}]
         self._json(200, {"maps": maps})
 
     def _map(self, path, key):
+        if key == CURRENT_KEY and path != "/api/map.png":
+            try:
+                self._floor_check(self._maps_list())
+            except Exception as e:  # the floor list is a guard only; the map still loads
+                sys.stderr.write(f"{datetime.now():%H:%M:%S} floor check skipped: {type(e).__name__}: {e}\n")
         try:
             got = self._source(key)()
             cam, png = got[0], got[1]
