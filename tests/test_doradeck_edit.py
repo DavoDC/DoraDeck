@@ -919,3 +919,17 @@ def test_map_switch_sends_the_floors_own_map_id_only_when_docked_and_logs_it(tmp
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_editor_script_has_no_syntax_error(tmp_path):
+    """A stray raw newline inside a JS string blanked the whole page once; parse the script with node."""
+    import re, shutil, subprocess
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node not installed")
+    ui = (Path(__file__).resolve().parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    js = max(re.findall(r"<script[^>]*>(.*?)</script>", ui, re.S), key=len)
+    f = tmp_path / "ui.js"
+    f.write_text(js, encoding="utf-8")
+    r = subprocess.run([node, "--check", str(f)], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr

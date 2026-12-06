@@ -1001,9 +1001,7 @@ function renderMap(m, floor) {  // floor: null for the live floor, else the save
     var docked = S.data && S.data.robot && S.data.robot.state === 'docked';
     var act = (S.maps.filter(function (f) { return f.active; })[0] || {}).name || 'the other floor';
     var sw = h('button', {type: 'button', class: 'switchfloor', disabled: !docked, text: 'Make ' + floor.name + ' active', click: function () {
-      if (!window.confirm('Switch Dora to ' + floor.name + '?
-
-She stays docked and nothing starts cleaning. Her schedule and settings are not changed.')) return;
+      if (!window.confirm('Switch Dora to ' + floor.name + '?\n\nShe stays docked and nothing starts cleaning. Her schedule and settings are not changed.')) return;
       sw.disabled = true;
       api('/api/map-switch', {key: floor.key}).then(function (res) {
         if (res.ok) { S.floor = 'current'; S.mapSel = []; loadMap(); return; }
