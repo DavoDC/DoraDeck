@@ -50,7 +50,7 @@ Rooms in a multi-room task showed byte 3 as a count in an earlier reading (11242
 
 Several rooms are packed as one integer per room, in cleaning order, each with its own settings. A live two-room task (rooms 2 and 11 give 1124208898 and 1124208907) rebuilds exactly with the same Intense x1 settings on both. Rebuilding those two strings and a live single-room string from room ids reproduces them exactly (see the tests). Three or more rooms are not yet confirmed on a live task.
 
-Confirmed 2026-12-05 from app tasks read back (TV Room Max x2, Master Bathroom Intense x1): every suction 0 to 3 and cycles 1 to 3 now has a live sample, so the decode is enough to write from. Room ids seen: 2 Kitchen, 3 TV Room, 4 Wash house, 7 Office, 10 Dining Table, 11 Entrance, 12 Master Bathroom.
+Confirmed 2026-12-05 from app tasks read back (a Max x2 task and an Intense x1 task): every suction 0 to 3 and cycles 1 to 3 now has a live sample, so the decode is enough to write from. Room ids are small integers assigned by the robot per map.
 
 ## Reading the schedule over the Home Assistant REST API
 
