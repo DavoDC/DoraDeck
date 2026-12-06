@@ -24,7 +24,7 @@ The Dreame app uses a warm sand accent on light grey. Here that becomes one ambe
 
 Bahnschrift (falls back to Segoe UI, then system-ui), one family, weights 400 and 700. Sentence case everywhere, no all-caps labels. Base 15px, line height 1.4, headings 20px. Task strings in review use the system monospace.
 
-Form controls (button, select, input, textarea) inherit the app font and the select is restyled; never leave a browser default font on any control (David, 2026-12-05). A test guards it.
+Form controls (button, select, input, textarea) inherit the app font and the select is restyled; never leave a browser default font on any control (the owner, 2026-12-05). A test guards it.
 
 ## Layout
 
@@ -64,7 +64,7 @@ The robot's own map as the home screen, with rooms you click to set up, and an a
 2. Map pane read-only, then the right-hand setup panel on it.
 3. Icon rows for suction and cycles.
 4. Settings pane, history, device status.
-5. Map buttons (Start, Dock, Zone): confirm dialog, vacuum only, David clicks.
+5. Map buttons (Start, Dock, Zone): confirm dialog, vacuum only, the owner clicks.
 
 ## Map labels and the Map table
 

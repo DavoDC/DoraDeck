@@ -16,7 +16,7 @@ A Python CLI plus ONE local web page (port 8478) for a Dreame L40 Plus robot vac
 
 - `src/dreame_sched.py`: the CLI (parse, read, check, build dry run).
 - `src/doradeck_web.py`: data layer (reads HA, builds the payload; no server). `src/doradeck_edit.py`: the one web server, launcher verbs and tray host.
-- `src/edit_core.py`: draft, review and rebuild of schedule strings. `src/dreame_write.py`: gated writer (David approves each send in the editor).
+- `src/edit_core.py`: draft, review and rebuild of schedule strings. `src/dreame_write.py`: gated writer (the owner approves each send in the editor).
 - `src/planner.py`: room areas from the map image and the balanced weekly plan (config `config/planner.json`, docs `docs/AreaPlanner.md`). `plan_week` is an exact branch and bound (longest day first, then evenness) that stops at `NODE_BUDGET` and then flags `exact: false`; reviewed 2026-12-06 and accepted, so do not hand-tune the plan. The real error is the minutes per room (map areas), not the arrangement; splitting rooms is rejected because the robot holds 10 tasks and the plan uses 8.
 - UI gotcha: `h()` takes children as extra args or arrays (arrays fixed 3aae584); a bare list used to throw an `appendChild` error.
 - `src/launcher.py`, `src/tray.py`, `src/app_icon.py`: windowless launch, tray icon, shared icon.
@@ -53,4 +53,4 @@ The meaning of byte 2 (0x11) in room options. See `docs/ScheduleFormat.md` and `
 - Every send writes one detailed line to `data/logs/send-log.log` (before, sent, read-back, missing, unexpected).
 - Every room change (mode, suction, cycles, per week, order), ok or failed, writes one line to `data/logs/room-log.log`: room name and id, field, value, the exact service body, HTTP status, HA reply text and seconds. A guard test counts the `_room_log` calls, so a new change path must log. Failures also go to `send-errors.log`.
 - HA error 500 on a room write means the Tasshack integration holds no saved settings for that room (the same missing `cleanset` that shows mode Unknown); re-apply the floor in the Dreame app.
-- After every change to src, run `python src/doradeck_edit.py --launch` (hot reload) before the final reply and say so; a stale server showed old behaviour (David 2026-12-06).
+- After every change to src, run `python src/doradeck_edit.py --launch` (hot reload) before the final reply and say so; a stale server showed old behaviour (owner, 2026-12-06).

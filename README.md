@@ -57,7 +57,7 @@ Run the tests with `python -m pytest -q`.
 
 ## Reminders
 
-Optional: a `reminders` list in `config/config.json` shows read-only reminders on the week view, such as the upstairs clean every 14 days. Nothing is written to the robot, and the page has no "mark done" button: update `last_done` in the config after each run. Each entry has:
+Optional: a `reminders` list in `config/config.json` shows read-only reminders on the week view, such as a clean of another floor every 14 days. Nothing is written to the robot, and the page has no "mark done" button: update `last_done` in the config after each run. Each entry has:
 
 - `id` and `name`: the id, and the label shown on the page. `name` is required.
 - `every_days`: whole days between runs, 1 to 365. Required.
