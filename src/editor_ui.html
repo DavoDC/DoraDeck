@@ -1155,7 +1155,7 @@ function roomTable(rows) {
     var md = h('td', {class: 'pick'});  // a dropdown like Suction; only Vac can be picked, the mop modes stay greyed
     var msel = h('select', {'aria-label': 'mode for ' + r.name, disabled: offline, title: offline ? 'Robot offline: the mode cannot be changed' : ''});
     msel.appendChild(h('option', {value: '', text: 'Unknown', disabled: true}));
-    MODE_NAMES.forEach(function (n, i) { msel.appendChild(h('option', {value: String(i), text: n, disabled: i !== 0, title: i !== 0 ? NO_MOP_TITLE : ''})); });
+    MODE_NAMES.forEach(function (n, i) { if (i > 2) return; msel.appendChild(h('option', {value: String(i), text: n, disabled: i !== 0, title: i !== 0 ? NO_MOP_TITLE : ''})); });
     md.appendChild(msel); paintModeCell(md, r.mode);
     msel.addEventListener('change', function () {
       if (msel.value !== '0') { paintModeCell(md, r.mode); return; }
@@ -1367,7 +1367,7 @@ function renderSetup() {
   var msel = h('select', {id: 'setup-mode', 'aria-label': 'Cleaning mode', disabled: offline || S.readonlyMap, title: offline ? 'Robot offline: the mode cannot be changed' : ''});
   if (!known) msel.appendChild(h('option', {value: '', text: 'Unknown', disabled: true}));
   if (known && !same) msel.appendChild(h('option', {value: 'mixed', text: 'Mixed', disabled: true}));
-  MODE_NAMES.forEach(function (n, i) { msel.appendChild(h('option', {value: String(i), text: n, disabled: i !== 0, title: i !== 0 ? NO_MOP_TITLE : ''})); });
+  MODE_NAMES.forEach(function (n, i) { if (i > 2) return; msel.appendChild(h('option', {value: String(i), text: n, disabled: i !== 0, title: i !== 0 ? NO_MOP_TITLE : ''})); });
   msel.value = !known ? '' : same ? String(pv[0]) : 'mixed';
   if (known && same) msel.setAttribute('data-m', String(pv[0]));
   msel.addEventListener('change', function () { if (msel.value === '0') sendVac(); });
