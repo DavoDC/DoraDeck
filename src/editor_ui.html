@@ -38,7 +38,12 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .tag .set{display:flex;gap:4px;align-items:center;justify-content:center;margin:0 0 3px}
 .tag .bdg{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;font:800 11px/1 system-ui,sans-serif;color:#fff}
 .tag .bdg svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.tag .bdg.mode{background:#c79a3b}.tag .bdg.su{background:#3f78d8}.tag .bdg.cy{background:#1f9d85}
+/* one ramp for selects and map badges: pale = low, deep = high; ink flips to white on the deep steps */
+:root{--su0:#d6e4ff;--su1:#9bbcf4;--su2:#4a82e0;--su3:#1a3f94;--cy1:#c6ece2;--cy2:#62c8ab;--cy3:#0f7a65;--wk1:#e3d6fb;--wk2:#ad84ea;--wk7:#5a2fa8;--ink-lo:#0f1a24;--ink-hi:#fff}
+.tag .bdg[data-f=suction][data-v='0'],.tag .bdg[data-f=suction][data-v='1'],.tag .bdg[data-f=cycles][data-v='1'],.tag .bdg[data-f=cycles][data-v='2']{color:var(--ink-lo)}
+.tag .bdg[data-f=suction][data-v='2'],.tag .bdg[data-f=suction][data-v='3'],.tag .bdg[data-f=cycles][data-v='3']{color:var(--ink-hi)}
+.tag .bdg[data-f=suction][data-v='0']{background:var(--su0)}.tag .bdg[data-f=suction][data-v='1']{background:var(--su1)}.tag .bdg[data-f=suction][data-v='2']{background:var(--su2)}.tag .bdg[data-f=suction][data-v='3']{background:var(--su3)}
+.tag .bdg[data-f=cycles][data-v='1']{background:var(--cy1)}.tag .bdg[data-f=cycles][data-v='2']{background:var(--cy2)}.tag .bdg[data-f=cycles][data-v='3']{background:var(--cy3)}
 .mapwrap.own .room[aria-pressed=true] .tag{background:var(--signal);color:var(--on-signal)}
 .halink{display:inline-block;white-space:nowrap;margin:4px 0 14px;padding:8px 14px;border:1px solid var(--rule);border-radius:8px;background:var(--card);color:inherit;font-weight:600;text-decoration:none}
 .halink:hover{background:var(--accent,#f5c518);color:#111}
@@ -72,9 +77,10 @@ body[data-tab=map]{overflow:hidden}
 .roominfo ul{margin:0 0 12px;padding-left:18px;display:grid;gap:6px}
 .roominfo b{color:var(--ink)}
 .roomwarn{margin:0 0 12px;padding:8px 10px;border-left:3px solid var(--signal);background:var(--card);color:var(--ink)}
-select[data-f=weekly][data-v='1']{background-color:rgba(180,130,255,.20)}
-select[data-f=weekly][data-v='2']{background-color:rgba(180,130,255,.50)}
-select[data-f=weekly][data-v='7']{background-color:rgba(180,130,255,.75)}
+select[data-f=weekly][data-v='1']{background-color:var(--wk1);color:var(--ink-lo)}
+select[data-f=weekly][data-v='2']{background-color:var(--wk2);color:var(--ink-lo)}
+select[data-f=weekly][data-v='7']{background-color:var(--wk7);color:var(--ink-hi)}
+select option{background:#1B2126;color:#E7EBED}
 @media (max-width:1000px){.roominfo{border-left:0;padding:0}}
 .roomtab select{width:100%;min-width:92px;padding:4px 26px 4px 8px;border:1px solid var(--rule);border-radius:6px;text-align:left}
 .roomtab select:disabled{opacity:.5;cursor:not-allowed}
@@ -99,13 +105,14 @@ select[data-f=weekly][data-v='7']{background-color:rgba(180,130,255,.75)}
 .roomtab th[aria-sort=ascending] button::after{content:'\25B2';font-size:9px}
 .roomtab th[aria-sort=descending] button::after{content:'\25BC';font-size:9px}
 .roomtab tbody tr:hover td{background:rgba(255,255,255,.04)}
-select[data-f=suction][data-v='0']{background-color:rgba(80,150,255,.14)}
-select[data-f=suction][data-v='1']{background-color:rgba(80,150,255,.30)}
-select[data-f=suction][data-v='2']{background-color:rgba(80,150,255,.50)}
-select[data-f=suction][data-v='3']{background-color:rgba(80,150,255,.72)}
-select[data-f=cycles][data-v='1']{background-color:rgba(40,205,170,.20)}
-select[data-f=cycles][data-v='2']{background-color:rgba(40,205,170,.44)}
-select[data-f=cycles][data-v='3']{background-color:rgba(40,205,170,.70)}
+select[data-f=suction][data-v='0']{background-color:var(--su0);color:var(--ink-lo)}
+select[data-f=suction][data-v='1']{background-color:var(--su1);color:var(--ink-lo)}
+select[data-f=suction][data-v='2']{background-color:var(--su2);color:var(--ink-hi)}
+select[data-f=suction][data-v='3']{background-color:var(--su3);color:var(--ink-hi)}
+select[data-f=cycles][data-v='1']{background-color:var(--cy1);color:var(--ink-lo)}
+select[data-f=cycles][data-v='2']{background-color:var(--cy2);color:var(--ink-lo)}
+select[data-f=cycles][data-v='3']{background-color:var(--cy3);color:var(--ink-hi)}
+select[data-f=suction][data-v='0'],select[data-f=suction][data-v='1'],select[data-f=cycles][data-v='1'],select[data-f=cycles][data-v='2'],select[data-f=weekly][data-v='1'],select[data-f=weekly][data-v='2']{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9'%3E%3Cpath d='M1 1.5l6 6 6-6' fill='none' stroke='%230f1a24' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
 .roomtab h3{margin:0 0 10px;font-size:15px}
 .roomtab table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .roomtab th{position:sticky;top:-14px;background:var(--paper);text-align:right;font-weight:600;color:var(--mute);padding:4px 8px;border-bottom:1px solid var(--rule)}
@@ -1021,8 +1028,8 @@ function paintSettings() {  // like the Dreame app: every map label carries mode
     if (!r || !tag) return;
     var old = tag.querySelector('.set'); if (old) tag.removeChild(old);
     var su = r.suction_id == null ? 1 : r.suction_id, cy = r.cycles == null ? 1 : r.cycles;
-    var sb = h('span', {class: 'bdg su', title: 'Suction ' + SUCTION[su]}); sb.appendChild(svgIcon(SU_ICON[su]));
-    tag.insertBefore(h('span', {class: 'set'}, sb, h('span', {class: 'bdg cy', title: cy + (cy === 1 ? ' pass' : ' passes'), text: 'x' + cy})), tag.firstChild);
+    var sb = h('span', {class: 'bdg su', 'data-f': 'suction', 'data-v': String(su), title: 'Suction ' + SUCTION[su]}); sb.appendChild(svgIcon(SU_ICON[su]));
+    tag.insertBefore(h('span', {class: 'set'}, sb, h('span', {class: 'bdg cy', 'data-f': 'cycles', 'data-v': String(cy), title: cy + (cy === 1 ? ' pass' : ' passes'), text: 'x' + cy})), tag.firstChild);
   });
 }
 function markRooms() {
