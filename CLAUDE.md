@@ -17,7 +17,8 @@ A Python CLI plus ONE local web page (port 8478) for a Dreame L40 Plus robot vac
 - `src/dreame_sched.py`: the CLI (parse, read, check, build dry run).
 - `src/doradeck_web.py`: data layer (reads HA, builds the payload; no server). `src/doradeck_edit.py`: the one web server, launcher verbs and tray host.
 - `src/edit_core.py`: draft, review and rebuild of schedule strings. `src/dreame_write.py`: gated writer (David approves each send in the editor).
-- `src/planner.py`: room areas from the map image and the balanced weekly plan (config `config/planner.json`, docs `docs/AreaPlanner.md`).
+- `src/planner.py`: room areas from the map image and the balanced weekly plan (config `config/planner.json`, docs `docs/AreaPlanner.md`). `plan_week` is an exact branch and bound (longest day first, then evenness) that stops at `NODE_BUDGET` and then flags `exact: false`; reviewed 2026-12-06 and accepted, so do not hand-tune the plan. The real error is the minutes per room (map areas), not the arrangement; splitting rooms is rejected because the robot holds 10 tasks and the plan uses 8.
+- UI gotcha: `h()` takes children as extra args or arrays (arrays fixed 3aae584); a bare list used to throw an `appendChild` error.
 - `src/launcher.py`, `src/tray.py`, `src/app_icon.py`: windowless launch, tray icon, shared icon.
 - `scripts/DoraDeck.bat` (launcher), `scripts/ui_check.py` (browser check against the offline fixture).
 - `tests/`: offline tests with synthetic fixtures.
