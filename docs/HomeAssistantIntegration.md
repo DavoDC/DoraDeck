@@ -59,6 +59,13 @@ Local mode is the only route that talks to the robot on the LAN without the vend
 - NOT found in the service list: split (divide) a room, merge rooms, hide a room, or draw No-Go zones and virtual walls. Those edits stay in the vendor app.
 - So a DoraDeck map feature can switch maps and rename rooms, but not partition them.
 
+## Saved floor maps (read only, not yet checked on a real robot)
+
+- The integration may expose each saved, non-active map as an extra camera entity named "Saved Map <name>". The live map camera is the active floor. Like the live map camera, these may be disabled by default, so enable them in Home Assistant first.
+- DoraDeck lists the floors with one read of `/api/states`. The Map tab shows a floor switcher only when more than one floor exists, and `/api/map?map=<key>` and `/api/map.png?map=<key>` draw a saved floor. Any key that the listing did not return gets a 404, so DoraDeck never asks Home Assistant for an entity it did not list.
+- A saved floor is read only. DoraDeck makes GET requests for its attributes and picture, makes no robot or service call for it, and shows its rooms as labels with no room selection, setup panel or room table. Switch floors in the Dreame app.
+- Unverified assumptions, to check on a real install: the entity id contains `saved_map`; the floor name is the friendly name with the `Saved Map ` prefix removed (or a `map_name` attribute); the active floor is the vacuum's `selected_map` attribute; the saved camera's attributes carry rooms like the live map camera.
+
 ## Open items
 
 - Start, pause and dock from the Home Assistant dashboard were not recorded as verified in this note.

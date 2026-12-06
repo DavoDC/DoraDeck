@@ -232,6 +232,12 @@ input[type=time],input[type=text]{border:2px solid var(--mute);background:var(--
 .seg button{border:0;background:var(--raise);padding:4px 10px;font-weight:700;color:var(--mute);border-right:1px solid var(--rule)}
 .seg button:last-child{border-right:0}
 .seg button[aria-checked=true]{background:var(--signal);color:var(--on-signal)}
+.floorbar{margin:0 0 12px}
+.floorbar:empty{display:none}
+.floorbar .seg button{padding:6px 14px;white-space:nowrap;flex:none}
+.floorbar .seg button[aria-pressed=true]{background:var(--signal);color:var(--on-signal)}
+.floorbar .seg button:focus-visible{outline:3px solid var(--ink);outline-offset:-3px}
+.floorbar .floormark{margin-left:8px;font-size:12px;font-weight:600;opacity:.85;white-space:nowrap}
 .order li{flex-wrap:wrap}
 .modes{display:flex;gap:8px;margin-bottom:4px}
 .mode{border:1px solid var(--rule);border-radius:10px;padding:8px 14px;background:var(--raise);font-weight:700}
@@ -265,7 +271,7 @@ footer{padding:10px 20px;color:var(--mute);font-size:13px}
 <header id="top"><img src="/icon.png" alt=""><h1>DoraDeck</h1></header>
 <div id="banners"></div>
 <main id="week" class="week" aria-label="Weekly schedule, Monday first"><div class="loading" role="status">Reading the robot schedule...</div></main>
-<section id="pane-map" class="pane mappane" aria-label="Map"><h2>Map</h2><div id="mapbox"><div class="loading" role="status">Loading the robot map...</div></div></section>
+<section id="pane-map" class="pane mappane" aria-label="Map"><h2>Map</h2><div id="floors" class="floorbar"></div><div id="mapbox"><div class="loading" role="status">Loading the robot map...</div></div></section>
 <section id="pane-table" class="pane" aria-label="Map table"><h2>Map table</h2><div id="tablebox"><div class="loading" role="status">Loading the rooms...</div></div></section>
 <section id="pane-settings" class="pane" aria-label="Settings"><h2>Settings</h2><p class="mapnote">How the robot is set up, as Home Assistant reports it. View only here; change them in the Dreame app or Home Assistant.</p><div id="settings-body"></div></section>
 <footer id="foot"></footer>
@@ -277,7 +283,8 @@ footer{padding:10px 20px;color:var(--mute);font-size:13px}
 var CSRF = document.querySelector('meta[name="csrf"]').content;
 var PALETTE = ['#3F6F8F', '#7A5C99', '#5C8A4E', '#A8683A', '#2F8A86', '#8C5A6B', '#6B7A3A', '#566C99'];
 var S = {data: null, err: null, stale: false, boot: null, seq: 0, note: '', noteTimer: 0,
-         draft: {adds: [], edits: {}, deletes: []}, editing: null, modal: null};
+         draft: {adds: [], edits: {}, deletes: []}, editing: null, modal: null,
+         maps: null, floor: null, floorSig: '', floorBtns: {}, mapReq: 0, readonlyMap: false};
 
 function h(tag, props) {
   var e = document.createElement(tag);
@@ -839,7 +846,9 @@ function renderSettings() {
   });
   if (!shown) box.appendChild(h('p', {class: 'mapnote', text: d && d.offline && !d.stale ? 'Settings unknown while the robot is offline.' : 'No settings read yet.'}));
 }
-function renderMap(m) {
+function renderMap(m, floor) {  // floor: null for the live floor, else the saved floor's {key, name, active}; saved floors are read only
+  var ro = !!floor;
+  S.readonlyMap = ro;
   var box = clear($('mapbox')), tbox = clear($('tablebox'));
   if (!m || !m.available) {
     var msg = (m && m.message) || 'The robot map is not available right now.';
@@ -847,28 +856,34 @@ function renderMap(m) {
     tbox.appendChild(h('p', {class: 'mapnote', role: 'status', text: msg}));
     return;
   }
-  S.rows = m.table || [];  // the same row objects the table edits, so the setup panel always reads the current values
+  S.rows = ro ? [] : (m.table || []);  // the same row objects the table edits, so the setup panel always reads the current values
+  if (ro) S.mapSel = [];
   var offline = !!(S.data && S.data.offline);  // a saved map is for looking at, so nothing on it can be picked
-  var wrap = h('div', {class: 'mapwrap'}, h('img', {src: '/api/map.png?t=' + Date.now(), alt: 'Robot map', draggable: 'false', width: String(m.w), height: String(m.h)}));
+  var wrap = h('div', {class: 'mapwrap'}, h('img', {src: '/api/map.png?t=' + Date.now() + (ro ? '&map=' + encodeURIComponent(floor.key) : ''), alt: 'Robot map', draggable: 'false', width: String(m.w), height: String(m.h)}));
   var note = h('p', {class: 'mapnote', role: 'status'});
   var img = wrap.firstChild, drawn = false;
   img.addEventListener('load', function () { drawn = true; wrap.classList.add('ready'); say(); });  // hidden until fully loaded, so a half-drawn PNG never shows blurry
   function say() {
     if (!drawn) { note.textContent = 'Drawing the map. The robot can take a few seconds.'; return; }
-    var old = m.stale_at ? 'Last saved map from ' + String(m.stale_at).replace('T', ' ') + ' (robot offline). ' : '';
-    note.textContent = old + (S.mapSel.length ? 'Selected: ' + S.mapSel.map(roomName).join(', ') + '. Starting a clean from here comes later.' : '' + (offline ? 'Robot offline: the map is view only.' : 'Click rooms on the map to select them.'));
+    if (ro) {
+      note.textContent = 'Viewing ' + floor.name + '. Not the active floor, read only. Switch floors in the Dreame app.';
+    } else {
+      var old = m.stale_at ? 'Last saved map from ' + String(m.stale_at).replace('T', ' ') + ' (robot offline). ' : '';
+      note.textContent = old + (S.mapSel.length ? 'Selected: ' + S.mapSel.map(roomName).join(', ') + '. Starting a clean from here comes later.' : '' + (offline ? 'Robot offline: the map is view only.' : 'Click rooms on the map to select them.'));
+    }
     renderSetup(); markRooms(); layoutTags();
   }
-  if (m.robot && S.data && S.data.robot && S.data.robot.state === 'docked') {  // sleeping at the dock: our own rising z z z over the robot icon
+  if (!ro && m.robot && S.data && S.data.robot && S.data.robot.state === 'docked') {  // sleeping at the dock: our own rising z z z over the robot icon
     wrap.appendChild(h('div', {class: 'zzz', 'aria-hidden': 'true', style: 'left:' + (m.robot.x / m.w * 100) + '%;top:' + (m.robot.y / m.h * 100) + '%'},
       h('i', {text: 'z'}), h('i', {text: 'z'}), h('i', {text: 'Z'})));
   }
   S.mapNames = {};
   m.rooms.forEach(function (r) { S.mapNames[r.id] = r.name; });
   m.rooms.forEach(function (r) {
-    var b = h('button', {class: 'room', type: 'button', title: r.name, 'aria-pressed': String(S.mapSel.indexOf(r.id) >= 0), disabled: offline,
+    var b = h('button', {class: 'room', type: 'button', title: r.name, 'aria-pressed': String(S.mapSel.indexOf(r.id) >= 0), disabled: offline || ro,
       style: 'left:' + (r.x / m.w * 100) + '%;top:' + (r.y / m.h * 100) + '%;width:' + (r.w / m.w * 100) + '%;height:' + (r.h / m.h * 100) + '%',
       click: function () {
+        if (ro) return;  // a saved floor shows labels only
         var i = S.mapSel.indexOf(r.id);
         if (i >= 0) S.mapSel.splice(i, 1); else S.mapSel.push(r.id);
         b.setAttribute('aria-pressed', String(i < 0)); say();
@@ -940,9 +955,11 @@ function renderMap(m) {
   window.addEventListener('resize', apply);
   apply();
   var left = h('div', {class: 'mapleft'}, view);
-  box.appendChild(h('div', {class: 'mapcols'}, left, h('div', {class: 'mapside'}, h('aside', {id: 'setup', class: 'setup', 'aria-label': 'Cleaning setup'}))));
+  var side = ro ? [] : [h('div', {class: 'mapside'}, h('aside', {id: 'setup', class: 'setup', 'aria-label': 'Cleaning setup'}))];  // no setup panel to write to on a saved floor
+  box.appendChild(h('div', {class: 'mapcols'}, left, side));
   box.appendChild(h('div', {class: 'mapfoot'}, note));
-  tbox.appendChild(roomTable(m.table));
+  if (ro) tbox.appendChild(h('p', {class: 'mapnote', role: 'status', text: 'Room settings are for the active floor. Select the active floor on the Map tab to see and change them.'}));
+  else tbox.appendChild(roomTable(m.table));
   say();
 }
 function orderPanel(rows) {
@@ -1073,6 +1090,7 @@ function svgIcon(d) {
   s.setAttribute('viewBox', '0 0 24 24'); p.setAttribute('d', d); s.appendChild(p); return s;
 }
 function paintSettings() {  // like the Dreame app: every map label carries mode, suction and passes badges
+  if (S.readonlyMap) return;  // a saved floor shows its name labels only, never the live floor's settings
   var byName = {};
   (S.rows || []).forEach(function (r) { byName[r.name] = r; });
   Array.prototype.forEach.call(document.querySelectorAll('.mapwrap .room'), function (b) {
@@ -1148,10 +1166,55 @@ function renderSetup() {
 }
 function renderSetupKeep(msg) { renderSetup(); var n = document.querySelector('#setup [role=status]'); if (n) n.textContent = msg; }
 function tableBusy() { var a = document.activeElement; return S.saving > 0 || !!(a && a.tagName === 'SELECT' && $('tablebox').contains(a)); }
+try {  // the floor picked last time; storage can be blocked, then the live floor shows
+  S.floor = localStorage.getItem('doradeck.floor');
+} catch (e) { S.floor = null; }
+function floorList() { return S.maps || []; }
+function floorKey() {  // the remembered floor while it still exists, else the live floor
+  var list = floorList(), keys = list.map(function (f) { return f.key; });
+  if (S.floor && keys.indexOf(S.floor) >= 0) return S.floor;
+  var live = list.filter(function (f) { return f.active; })[0];
+  return live ? live.key : 'current';
+}
+function floorInfo(key) { return floorList().filter(function (f) { return f.key === key; })[0] || null; }
+function paintFloors() {
+  var cur = floorKey();
+  Object.keys(S.floorBtns).forEach(function (k) { S.floorBtns[k].setAttribute('aria-pressed', String(k === cur)); });
+}
+function renderFloors() {
+  var sig = JSON.stringify(floorList());
+  if (sig === S.floorSig) { paintFloors(); return; }  // same list: keep the buttons, so keyboard focus stays put
+  S.floorSig = sig;
+  var box = clear($('floors'));
+  S.floorBtns = {};
+  if (floorList().length < 2) return;  // one floor: no switcher, the page is exactly as before
+  var seg = h('div', {class: 'seg', role: 'group', 'aria-label': 'Floor'});
+  floorList().forEach(function (f) {
+    var b = h('button', {type: 'button', 'aria-pressed': 'false', click: function () { pickFloor(f.key); }},
+      f.name, f.active ? h('span', {class: 'floormark', text: 'Active'}) : '');
+    S.floorBtns[f.key] = b; seg.appendChild(b);
+  });
+  box.appendChild(seg);
+  paintFloors();
+}
+function pickFloor(key) {
+  S.floor = key;
+  try { localStorage.setItem('doradeck.floor', key); } catch (e) { /* storage blocked */ }
+  paintFloors(); drawFloor();
+}
+function drawFloor() {
+  var key = floorKey(), mine = ++S.mapReq, live = key === 'current', fl = live ? null : floorInfo(key);
+  fetch(live ? '/api/map' : '/api/map?map=' + encodeURIComponent(key)).then(function (r) { return r.json(); }).then(function (m) {
+    if (mine === S.mapReq) renderMap(m, fl);  // a slower earlier pick never overwrites a later one
+  }).catch(function () {
+    if (mine === S.mapReq) renderMap({available: false, message: live ? 'Cannot reach the editor to load the map.' : "That floor's map is not available right now."}, fl);
+  });
+}
 function loadMap() {
   if (tableBusy()) { setTimeout(loadMap, 1000); return; }  // never redraw the table under a dropdown being used
-  fetch('/api/map').then(function (r) { return r.json(); }).then(renderMap).catch(function () {
-    renderMap({available: false, message: 'Cannot reach the editor to load the map.'});
+  fetch('/api/maps').then(function (r) { return r.json(); }).catch(function () { return {maps: []}; }).then(function (j) {
+    S.maps = (j && j.maps) || [];
+    renderFloors(); drawFloor();
   });
 }
 try {  // remember the last tab; storage can be blocked, then the page simply opens on Schedule

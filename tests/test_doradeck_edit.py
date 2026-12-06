@@ -471,3 +471,210 @@ def test_watch_source_fires_once_when_a_source_file_changes(tmp_path):
     assert not hit.wait(0.3)
     os.utime(tmp_path / "a.py", ns=(1, 1))
     assert hit.wait(2)
+
+
+# --- read-only multi-floor viewer: every saved floor camera, GET only -------------------------------------------
+
+MAPS_STATES = [
+    {"entity_id": "vacuum.dora_l40", "state": "docked", "attributes": {"selected_map": "MapA"}},
+    {"entity_id": "camera.dora_l40_map", "state": "2026-12-06T10:00:00", "attributes": {"friendly_name": "Dora L40 Map"}},
+    {"entity_id": "camera.dora_l40_saved_map_upstairs", "state": "2026-11-01T09:00:00",
+     "attributes": {"friendly_name": "Saved Map Upstairs"}},
+    {"entity_id": "camera.dora_l40_saved_map_annex", "state": "2026-10-02T09:00:00",
+     "attributes": {"friendly_name": "Saved Map Annex"}},
+]
+SAVED_KEY = "camera.dora_l40_saved_map_upstairs"
+MAPS = [{"key": "current", "name": "MapA", "active": True}, {"key": SAVED_KEY, "name": "Upstairs", "active": False}]
+
+
+def start_maps(tmp_path, maps_source, saved_source, map_source=None):
+    srv = ed.make_server("127.0.0.1", 0, SETTINGS, None, transport=FakeTransport(False), snapshot_dir=tmp_path,
+                         loader=lambda: json.loads(FIXTURE.read_text("utf-8")), log_dir=tmp_path,
+                         map_source=map_source or (lambda: (CAMERA, PNG)), maps_source=maps_source,
+                         saved_source=saved_source)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def fetch_bytes(s, path):
+    port = s.server_address[1]
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", headers={"Host": f"localhost:{port}"})
+    with urllib.request.urlopen(req, timeout=5) as r:
+        return r.status, r.headers["Content-Type"], r.read()
+
+
+def test_list_maps_is_the_active_floor_plus_each_saved_floor_from_one_get(monkeypatch):
+    calls = []
+    monkeypatch.setattr(ed.ds, "ha_get", lambda path, settings: calls.append(path) or MAPS_STATES)
+    assert ed.list_maps(SETTINGS) == [
+        {"key": "current", "name": "MapA", "active": True},
+        {"key": "camera.dora_l40_saved_map_annex", "name": "Annex", "active": False},
+        {"key": "camera.dora_l40_saved_map_upstairs", "name": "Upstairs", "active": False}]
+    assert calls == ["/api/states"]
+
+
+def test_a_saved_floor_named_like_the_active_one_is_dropped(monkeypatch):
+    extra = {"entity_id": "camera.dora_l40_saved_map_copy", "state": "2026-09-01T09:00:00",
+             "attributes": {"friendly_name": "Saved Map MapA"}}
+    monkeypatch.setattr(ed.ds, "ha_get", lambda path, settings: MAPS_STATES + [extra])
+    names = [m["name"] for m in ed.list_maps(SETTINGS)]
+    assert names == ["MapA", "Annex", "Upstairs"]
+
+
+def test_no_saved_cameras_means_only_the_current_floor(monkeypatch):
+    states = [s for s in MAPS_STATES if "saved_map" not in s["entity_id"]]
+    states.append({"entity_id": "sensor.saved_map_count", "state": "2", "attributes": {"friendly_name": "Saved Map Count"}})
+    monkeypatch.setattr(ed.ds, "ha_get", lambda path, settings: states)
+    assert ed.list_maps(SETTINGS) == [{"key": "current", "name": "MapA", "active": True}]
+    no_selection = [{"entity_id": "vacuum.dora_l40", "state": "docked", "attributes": {}}]
+    monkeypatch.setattr(ed.ds, "ha_get", lambda path, settings: no_selection)
+    assert ed.list_maps(SETTINGS) == [{"key": "current", "name": "Current map", "active": True}]
+
+
+def test_api_maps_lists_every_floor(tmp_path):
+    s = start_maps(tmp_path, lambda: MAPS, lambda k: (CAMERA, PNG))
+    try:
+        status, _, body = call(s, "GET", "/api/maps")
+        assert status == 200 and json.loads(body) == {"maps": MAPS}
+        assert SETTINGS["token"] not in body
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_api_maps_in_fixture_mode_lists_only_the_current_floor(srv):
+    d = json.loads(call(srv, "GET", "/api/maps")[2])
+    assert [m["key"] for m in d["maps"]] == ["current"] and d["maps"][0]["active"] is True
+
+
+def test_api_maps_falls_back_to_the_current_floor_when_home_assistant_fails(tmp_path):
+    def boom():
+        raise OSError("connection refused")
+    s = start_maps(tmp_path, boom, lambda k: (CAMERA, PNG))
+    try:
+        status, _, body = call(s, "GET", "/api/maps")
+        assert status == 200 and [m["key"] for m in json.loads(body)["maps"]] == ["current"]
+        assert "connection refused" not in body
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_a_floor_key_nobody_listed_is_refused_with_404(tmp_path):
+    seen = []
+
+    def saved(k):
+        seen.append(k)
+        return CAMERA, PNG
+    s = start_maps(tmp_path, lambda: MAPS, saved)
+    try:
+        for bad in ("camera.dora_l40_map", "camera.dora_l40_saved_map_annex", "sensor.anything"):
+            assert call(s, "GET", "/api/map?map=" + bad)[0] == 404
+            assert call(s, "GET", "/api/map.png?map=" + bad)[0] == 404
+        assert seen == []  # never asked Home Assistant for an entity nobody listed
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_key_current_is_exactly_todays_map(tmp_path):
+    seen = []
+    s = start_maps(tmp_path, lambda: MAPS, lambda k: seen.append(k) or (CAMERA, PNG))
+    try:
+        plain = call(s, "GET", "/api/map")
+        keyed = call(s, "GET", "/api/map?map=current")
+        assert plain[0] == keyed[0] == 200 and plain[2] == keyed[2]
+        assert seen == []
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_a_listed_saved_floor_gives_its_rooms_and_its_own_png(tmp_path):
+    seen = []
+
+    def saved(k):
+        seen.append(k)
+        return CAMERA, PNG
+    s = start_maps(tmp_path, lambda: MAPS, saved)
+    try:
+        m = json.loads(call(s, "GET", "/api/map?map=" + SAVED_KEY)[2])
+        assert m["available"] and m["rooms"][0]["name"] == "Kitchen" and (m["w"], m["h"]) == (900, 700)
+        status, ctype, png = fetch_bytes(s, "/api/map.png?map=" + SAVED_KEY)
+        assert status == 200 and ctype == "image/png" and png == PNG
+        assert set(seen) == {SAVED_KEY}
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_a_saved_floor_that_fails_reads_plain_and_names_the_floor(tmp_path):
+    def boom(k):
+        raise OSError("connection refused")
+    s = start_maps(tmp_path, lambda: MAPS, boom)
+    try:
+        status, _, body = call(s, "GET", "/api/map?map=" + SAVED_KEY)
+        m = json.loads(body)
+        assert status == 200 and m["available"] is False
+        assert m["message"] == "That floor's map is not available right now."
+        assert "connection refused" not in body
+        assert call(s, "GET", "/api/map.png?map=" + SAVED_KEY)[0] == 404
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_posts_ignore_a_floor_key_and_never_touch_a_saved_floor(tmp_path):
+    seen = []
+    s = start_maps(tmp_path, lambda: MAPS, lambda k: seen.append(k) or (CAMERA, PNG))
+    try:
+        tok = csrf_of(s)
+        status, _, out = call(s, "POST", "/api/preview?map=" + SAVED_KEY, DRAFT, {"X-CSRF": tok})
+        assert status == 200 and json.loads(out)["ok"] is True
+        status, _, _ = call(s, "POST", "/api/apply?map=" + SAVED_KEY, dict(DRAFT, confirm=True, plan_id="x" * 32),
+                            {"X-CSRF": tok})
+        assert status == 403 and s.RequestHandlerClass.transport.sent == []
+        assert seen == []
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_saved_floor_reads_are_cached_per_key_and_failures_are_not(tmp_path):
+    calls = []
+    flaky = [OSError("down")]
+
+    def src(key):
+        calls.append(key)
+        if flaky:
+            raise flaky.pop()
+        return CAMERA, PNG
+    get = ed.keyed_cached(src, ttl=60)
+    with pytest.raises(OSError):
+        get("a")  # the failure is raised and not cached
+    get("a")  # so the retry reads again
+    get("a")  # now cached for this key
+    get("b")  # another key is its own read
+    assert calls == ["a", "a", "b"]
+
+
+def test_page_scripts_and_styles_all_carry_the_nonce_placeholder():
+    ui = ed.UI_FILE.read_text("utf-8")
+    tags = [m.group(0) for m in re.finditer(r"<(script|style)\b[^>]*>", ui)]
+    assert len(tags) == 2 and all('nonce="{{NONCE}}"' in t for t in tags)
+
+
+def test_page_has_the_floor_switcher_wording_and_asks_for_the_map_key():
+    ui = ed.UI_FILE.read_text("utf-8")
+    assert "Not the active floor, read only. Switch floors in the Dreame app." in ui
+    assert "That floor's map is not available right now." in ui
+    assert "/api/maps" in ui and "encodeURIComponent(key)" in ui
+
+
+def test_floor_buttons_size_to_their_text_so_the_active_marker_is_not_clipped():
+    # the desktop capture showed "Active" cut off by the next button until the label stopped wrapping
+    ui = ed.UI_FILE.read_text("utf-8")
+    rule = re.search(r"\.floorbar \.seg button\{([^}]*)\}", ui)
+    assert rule and "white-space:nowrap" in rule.group(1) and "flex:none" in rule.group(1)
+    # the marker must not reuse .live, the 10px status dot, which crushed the word to 10px wide
+    assert "class: 'floormark'" in ui and "class: 'live', text: 'Active'" not in ui

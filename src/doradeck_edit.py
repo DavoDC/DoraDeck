@@ -17,6 +17,7 @@ Usage: python src/doradeck_edit.py [--fixture FILE] [--port 8478] [--no-browser]
 import argparse
 import hashlib
 import json
+import re
 import secrets
 import subprocess
 import sys
@@ -27,6 +28,7 @@ import uuid
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import app_icon  # noqa: E402
@@ -69,14 +71,79 @@ def write_block(handler):
     return None
 
 
-def ha_map(settings):
-    """Read-only: the map camera's attributes and PNG from Home Assistant (two GETs, nothing is sent to the robot)."""
-    cam = "camera." + settings["entity"].split(".", 1)[1] + "_map"
+def camera_map(settings, cam):
+    """Read-only: one map camera's attributes and PNG from Home Assistant (two GETs, nothing is sent to the robot)."""
     attrs = ds.ha_get("/api/states/" + cam, settings).get("attributes", {})
     req = urllib.request.Request(settings["url"] + "/api/camera_proxy/" + cam,
                                  headers={"Authorization": "Bearer " + settings["token"]})
     with urllib.request.urlopen(req, timeout=15) as r:
         return attrs, r.read()
+
+
+def ha_map(settings):
+    """Read-only: the live floor's map camera."""
+    return camera_map(settings, "camera." + settings["entity"].split(".", 1)[1] + "_map")
+
+
+CURRENT_KEY = "current"
+CURRENT_NAME = "Current map"
+SAVED_PREFIX = re.compile(r"^saved map(\s+|$)", re.IGNORECASE)
+MAP_TTL = 30
+
+
+def active_floor_name(attrs):
+    return (attrs or {}).get("selected_map") or CURRENT_NAME
+
+
+def _saved_name(camera):
+    """The floor's name from its camera: the friendly name with 'Saved Map ' stripped, else a map_name attribute."""
+    attrs = camera.get("attributes") or {}
+    for raw in (attrs.get("friendly_name"), attrs.get("map_name")):
+        name = SAVED_PREFIX.sub("", str(raw or "")).strip()
+        if name:
+            return name
+    return ""
+
+
+def map_entries(states, entity):
+    """The floor list from a /api/states reply: the live floor first, then each saved floor camera by name."""
+    vac = next((s for s in states if s.get("entity_id") == entity), {})
+    active = active_floor_name(vac.get("attributes"))
+    found = []
+    for s in states:
+        eid = str(s.get("entity_id", ""))
+        if not (eid.startswith("camera.") and "saved_map" in eid):
+            continue
+        name = _saved_name(s)
+        if name and name.casefold() != active.casefold():  # a saved copy of the live floor is the same floor
+            found.append({"key": eid, "name": name, "active": False})
+    found.sort(key=lambda m: (m["name"].casefold(), m["key"]))
+    return [{"key": CURRENT_KEY, "name": active, "active": True}] + found
+
+
+def list_maps(settings):
+    """Read-only, ONE GET of /api/states: the live floor and each saved floor the integration exposes as a camera."""
+    return map_entries(ds.ha_get("/api/states", settings), settings["entity"])
+
+
+class UnknownFloor(Exception):
+    """A map key that /api/maps did not list. Never turned into a request to Home Assistant."""
+
+
+def keyed_cached(source, ttl=MAP_TTL):
+    """Like cached(), with one slot per key so one saved floor never evicts another. Failures are not cached."""
+    slots = {}
+    lock = threading.Lock()
+
+    def get(key=None):
+        with lock:
+            at, val = slots.get(key, (0.0, None))
+            if val is not None and time.monotonic() - at < ttl:
+                return val
+            val = source(key)
+            slots[key] = (time.monotonic(), val)
+            return val
+    return get
 
 
 def cached(source, ttl=30):
@@ -174,6 +241,8 @@ def no_map():
 
 class EditHandler(BaseHTTPRequestHandler):
     map_source = None
+    maps_source = None
+    saved_source = None
     settings = None
     fixture = None
     transport = None
@@ -244,18 +313,43 @@ class EditHandler(BaseHTTPRequestHandler):
         p["build"] = self.build
         return p
 
-    def _map(self, path):
+    def _maps_list(self):
+        if self.fixture:  # no Home Assistant in fixture mode: the one floor the fixture shows
+            return [{"key": CURRENT_KEY, "name": active_floor_name((self._state() or {}).get("attributes")), "active": True}]
+        return self.maps_source()
+
+    def _source(self, key):
+        """The map for a key: the live floor for 'current'; any other key only if /api/maps listed it as a saved floor."""
+        if key == CURRENT_KEY:
+            return self.map_source
+        if not any(m["key"] == key and not m["active"] for m in self._maps_list()):
+            raise UnknownFloor(key)
+        return lambda: self.saved_source(key)
+
+    def _maps(self):
         try:
-            got = self.map_source()
+            maps = self._maps_list()
+        except Exception as e:  # the page then shows the live floor alone
+            sys.stderr.write(f"{datetime.now():%H:%M:%S} floor list unavailable: {type(e).__name__}: {e}\n")
+            maps = [{"key": CURRENT_KEY, "name": CURRENT_NAME, "active": True}]
+        self._json(200, {"maps": maps})
+
+    def _map(self, path, key):
+        try:
+            got = self._source(key)()
             cam, png = got[0], got[1]
             stale_at = got[2] if len(got) > 2 else None
+        except UnknownFloor:
+            self._send(404, "text/plain; charset=utf-8", "no such floor\n")
+            return
         except Exception as e:  # plain words for the page, the detail goes to the log
             sys.stderr.write(f"{datetime.now():%H:%M:%S} map unavailable: {type(e).__name__}: {e}\n")
             if path == "/api/map.png":
                 self._send(404, "text/plain; charset=utf-8", "no map\n")
             else:
-                self._json(200, {"available": False, "rooms": [],
-                                 "message": "The robot map is not available right now. Check the robot is online."})
+                msg = ("The robot map is not available right now. Check the robot is online." if key == CURRENT_KEY
+                       else "That floor's map is not available right now.")
+                self._json(200, {"available": False, "rooms": [], "message": msg})
             return
         if path == "/api/map.png":
             self._send(200, "image/png", png)
@@ -303,7 +397,9 @@ class EditHandler(BaseHTTPRequestHandler):
         elif path == "/api/build":
             self._json(200, self.build)
         elif path in ("/api/map", "/api/map.png"):
-            self._map(path)
+            self._map(path, parse_qs(urlsplit(self.path).query).get("map", [CURRENT_KEY])[0])
+        elif path == "/api/maps":
+            self._maps()
         elif path in ("/api/state", "/api/plan"):
             saved = saved_state(self.cache_dir)
             try:
@@ -613,7 +709,7 @@ class QuietServer(ThreadingHTTPServer):
 
 
 def make_server(host, port, settings, fixture, transport=None, snapshot_dir=None, loader=None, log_dir=None,
-                map_source=None, cache_dir=None):
+                map_source=None, cache_dir=None, maps_source=None, saved_source=None):
     """Loopback server. Port 0 asks the OS for a free port (tests)."""
     if host != "127.0.0.1":
         raise ValueError("doradeck_edit binds 127.0.0.1 only")
@@ -622,6 +718,8 @@ def make_server(host, port, settings, fixture, transport=None, snapshot_dir=None
         "settings": settings, "fixture": fixture, "snapshot_dir": snapshot_dir,
         "map_source": staticmethod(map_source or (no_map if fixture else cached(
             remembered(lambda: ha_map(settings), cache_dir) if cache_dir else (lambda: ha_map(settings))))),
+        "maps_source": staticmethod(maps_source or keyed_cached(lambda _k: list_maps(settings))),
+        "saved_source": staticmethod(saved_source or keyed_cached(lambda k: camera_map(settings, k))),
         "cache_dir": cache_dir,
         "loader": staticmethod(loader) if loader else None,  # a bare function would bind as a method
         "transport": transport if transport is not None else dw.ContainerTransport(),
