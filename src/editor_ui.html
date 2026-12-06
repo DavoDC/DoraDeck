@@ -993,7 +993,18 @@ function renderMap(m, floor) {  // floor: null for the live floor, else the save
   function say() {
     if (!drawn) { note.textContent = 'Drawing the map. The robot can take a few seconds.'; return; }
     if (ro) {
-      note.textContent = 'Viewing ' + floor.name + '. Not the active floor, read only. Switch floors in the Dreame app.';
+      note.textContent = 'Viewing ' + floor.name + '. Not the active floor, read only. ';
+      var docked = S.data && S.data.robot && S.data.robot.state === 'docked';
+      var sw = h('button', {type: 'button', class: 'switchfloor', disabled: !docked, title: docked ? '' : 'Dora must be docked to switch floors', text: 'Switch Dora to ' + floor.name, click: function () {
+        if (!window.confirm('Switch Dora to ' + floor.name + '?\n\nShe stays docked and nothing starts cleaning. Her schedule and settings are not changed.')) return;
+        sw.disabled = true;
+        api('/api/map-switch', {key: floor.key}).then(function (res) {
+          if (res.ok) { S.floor = 'current'; S.mapSel = []; loadMap(); return; }
+          note.textContent = (res.json && res.json.error) || 'Dora did not switch floors. See the log for details.';
+          sw.disabled = false;
+        });
+      }});
+      note.appendChild(sw);
     } else {
       var old = m.stale_at ? 'Last saved map from ' + String(m.stale_at).replace('T', ' ') + ' (robot offline). ' : '';
       note.textContent = old + (S.mapSel.length ? 'Selected: ' + S.mapSel.map(roomName).join(', ') + '. Starting a clean from here comes later.' : '' + (offline ? 'Robot offline: the map is view only.' : 'Click rooms on the map to select them.'));

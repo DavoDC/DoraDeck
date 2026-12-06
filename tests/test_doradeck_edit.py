@@ -593,8 +593,8 @@ def test_list_maps_is_the_active_floor_plus_each_saved_floor_from_one_get(monkey
     monkeypatch.setattr(ed.ds, "ha_get", lambda path, settings: calls.append(path) or MAPS_STATES)
     assert ed.list_maps(SETTINGS) == [
         {"key": "current", "name": "MapA", "active": True},
-        {"key": "camera.dora_l40_saved_map_annex", "name": "Annex", "active": False},
-        {"key": "camera.dora_l40_saved_map_upstairs", "name": "Upstairs", "active": False}]
+        {"key": "camera.dora_l40_saved_map_annex", "name": "Annex", "active": False, "map_id": None},
+        {"key": "camera.dora_l40_saved_map_upstairs", "name": "Upstairs", "active": False, "map_id": None}]
     assert calls == ["/api/states"]
 
 
@@ -751,7 +751,7 @@ def test_page_scripts_and_styles_all_carry_the_nonce_placeholder():
 
 def test_page_has_the_floor_switcher_wording_and_asks_for_the_map_key():
     ui = ed.UI_FILE.read_text("utf-8")
-    assert "Not the active floor, read only. Switch floors in the Dreame app." in ui
+    assert "Not the active floor, read only. " in ui and "/api/map-switch" in ui and "window.confirm" in ui
     assert "That floor's map is not available right now." in ui
     assert "/api/maps" in ui and "encodeURIComponent(key)" in ui
 
@@ -792,7 +792,7 @@ def test_offline_the_last_applied_floor_is_the_active_tab_with_no_current_copy(t
         assert status == 200
         assert json.loads(body) == {"maps": [
             {"key": "current", "name": "DownstairsMap", "active": True},
-            {"key": "camera.dora_l40_map_2", "name": "UpstairsMap", "active": False}]}
+            {"key": "camera.dora_l40_map_2", "name": "UpstairsMap", "active": False, "map_id": None}]}
     finally:
         s.shutdown()
         s.server_close()
@@ -890,3 +890,32 @@ def test_state_carries_reminders_read_fresh_and_never_the_token(tmp_path, monkey
     finally:
         s.shutdown()
         s.server_close()
+
+
+def test_map_switch_sends_the_floors_own_map_id_only_when_docked_and_logs_it(tmp_path):
+    floors = [{"key": "current", "name": "Down", "active": True}, {"key": SAVED_KEY, "name": "Up", "active": False, "map_id": 13}]
+    state = json.loads(FIXTURE.read_text("utf-8"))
+    state["state"] = "docked"
+    srv = ed.make_server("127.0.0.1", 0, SETTINGS, None, transport=FakeTransport(True), snapshot_dir=tmp_path,
+                         loader=lambda: state, log_dir=tmp_path, map_source=lambda: (CAMERA, PNG),
+                         maps_source=lambda: floors, saved_source=lambda k: (CAMERA, PNG))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    posted = []
+    srv.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append((p, b)))
+    try:
+        tok = csrf_of(srv)
+        status, _, _ = call(srv, "POST", "/api/map-switch", {"key": "current"}, {"X-CSRF": tok})
+        assert status == 400 and posted == []
+        status, _, _ = call(srv, "POST", "/api/map-switch", {"key": "camera.nope"}, {"X-CSRF": tok})
+        assert status == 400 and posted == []
+        status, _, out = call(srv, "POST", "/api/map-switch", {"key": SAVED_KEY}, {"X-CSRF": tok})
+        assert status == 200 and json.loads(out)["floor"] == "Up"
+        assert posted == [(ed.dw.SELECT_MAP_SERVICE, {"entity_id": "vacuum.dora_l40", "map_id": 13})]
+        line = (tmp_path / "room-log.log").read_text("utf-8")
+        assert "ok" in line and "field=floor" in line and "'map_id': 13" in line
+        state["state"] = "cleaning"
+        status, _, _ = call(srv, "POST", "/api/map-switch", {"key": SAVED_KEY}, {"X-CSRF": tok})
+        assert status == 409 and len(posted) == 1
+    finally:
+        srv.shutdown()
+        srv.server_close()

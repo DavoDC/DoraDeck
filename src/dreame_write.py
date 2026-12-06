@@ -226,6 +226,38 @@ def set_room_cleaning(settings, room_id, suction=None, cycles=None, post=None, c
     return {"sent": True, "status": status, "body": body}
 
 
+SELECT_MAP_SERVICE = "/api/services/dreame_vacuum/vacuum_select_map"  # fields: map_id (positive int), from services.yaml
+
+
+def select_map(settings, map_id, post=None):
+    """Switch the robot to another saved floor (one Home Assistant service call, nothing is cleaned or edited).
+
+    map_id is the floor camera's own `map_id` attribute, which is NOT its _map_<n> suffix (Upstairs is 13 on this install)."""
+    import json
+    import urllib.request
+    if isinstance(map_id, bool) or not isinstance(map_id, int) or map_id < 1:
+        raise WriteRefused("That floor has no map id, so Dora was not switched.")
+    body = {"entity_id": settings["entity"], "map_id": map_id}
+
+    def real_post(path, payload):
+        req = urllib.request.Request(settings["url"] + path, data=json.dumps(payload).encode(), method="POST",
+                                     headers={"Authorization": "Bearer " + settings["token"], "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status
+    try:
+        status = (post or real_post)(SELECT_MAP_SERVICE, body)
+    except Exception as e:
+        resp = ""
+        try:
+            resp = e.read().decode("utf-8", "replace")[:300]
+        except Exception:
+            pass
+        err = WriteRefused("Dora did not switch floors. Make sure she is docked and not mapping, then try again.")
+        err.detail = f"floor switch failed: {type(e).__name__}: {e} | http: {getattr(e, 'code', None)} | reply: {resp or 'none'} | sent: {body}"
+        raise err from e
+    return {"sent": True, "status": status, "body": body}
+
+
 def clear_cleaning_order(settings, previous, snapshot_dir=SNAPSHOT_DIR, post=None):
     """Turn the custom room cleaning order off (an empty list)."""
     return set_cleaning_sequence(settings, [], previous, snapshot_dir=snapshot_dir, post=post)

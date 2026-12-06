@@ -79,3 +79,10 @@ Local mode is the only route that talks to the robot on the LAN without the vend
 - Start, pause and dock from the Home Assistant dashboard were not recorded as verified in this note.
 - Second-account sharing (a separate vendor account that only holds shared access to the robot) was not found in the integration's docs.
 - The region list and the L40 Plus model string should be re-checked after any integration update.
+
+## Switching floors from DoraDeck
+
+- Service `dreame_vacuum.vacuum_select_map` takes one field, `map_id` (positive integer). It switches the active floor and starts nothing; the integration refuses it while the robot is cleaning or mapping.
+- The map id is the saved floor camera's own `map_id` attribute, NOT its `_map_<n>` suffix: read on 2026-12-06, DownstairsMap is id 1 and UpstairsMap is id 13 while its camera is `_map_2`.
+- DoraDeck's `POST /api/map-switch {key}` accepts only a floor that `/api/maps` listed, only while the robot is docked and online, takes the write lock, sends that one call and logs one line to `room-log.log` (field=floor, body, HTTP status, reply). The Map tab shows "Switch Dora to <floor>" on a saved floor, behind a confirm dialog.
+- Unverified until David uses it once on the real robot: the success path. Claude does not test it on Dora.

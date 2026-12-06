@@ -196,7 +196,9 @@ def map_entries(states, entity):
             continue
         name = _saved_name(s)
         if name and name.casefold() != active.casefold():  # a saved copy of the live floor is the same floor
-            found.append({"key": eid, "name": name, "active": False})
+            mid = (s.get("attributes") or {}).get("map_id")
+            found.append({"key": eid, "name": name, "active": False,
+                          "map_id": int(mid) if isinstance(mid, (int, str)) and str(mid).isdigit() else None})
     found.sort(key=lambda m: (m["name"].casefold(), m["key"]))
     return [{"key": CURRENT_KEY, "name": active, "active": True}] + found
 
@@ -554,7 +556,7 @@ class EditHandler(BaseHTTPRequestHandler):
             self._send(403, "text/plain; charset=utf-8", "missing or wrong CSRF token\n")
             return
         path = self.path.split("?")[0]
-        if path not in ("/api/preview", "/api/apply", "/api/clear-order", "/api/room-edit", "/__log"):
+        if path not in ("/api/preview", "/api/apply", "/api/clear-order", "/api/room-edit", "/api/map-switch", "/__log"):
             self._send(404, "text/plain; charset=utf-8", "not found\n")
             return
         d = self._body()
@@ -574,6 +576,9 @@ class EditHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/room-edit":
             self._room_edit(d, state)
+            return
+        if path == "/api/map-switch":
+            self._map_switch(d, state)
             return
         attrs = state.get("attributes", {}) or {}
         adds, edits, deletes = self._draft(d)
@@ -828,6 +833,46 @@ class EditHandler(BaseHTTPRequestHandler):
                          f"changed={r.get('changed')}" + chr(10))
         except OSError:
             pass  # logging must never hide the real answer from the person
+
+    def _map_switch(self, d, state):
+        """Switch Dora to a saved floor. Only a floor /api/maps listed, only while she is docked, one service call, logged."""
+        key = d.get("key")
+        block = write_block(self)
+        if block:
+            self._json(403, {"ok": False, "error": block})
+            return
+        try:
+            floors = self._maps_list()
+        except Exception:
+            floors = []
+        fl = next((m for m in floors if m["key"] == key and not m["active"]), None)
+        if fl is None:
+            self._json(400, {"ok": False, "error": "That floor is not on the robot, or it is already active."})
+            return
+        p = self._payload(state)
+        if p["offline"] or (p.get("robot") or {}).get("state") != "docked":
+            self._json(409, {"ok": False, "error": "Dora must be docked to switch floors. Nothing was changed."})
+            return
+        if not self.write_lock.acquire(blocking=False):
+            self._json(409, {"ok": False, "error": "Another write is running. Wait for it to finish."})
+            return
+        try:
+            t0 = time.time()
+            try:
+                res = dw.select_map(self.settings, fl.get("map_id"), post=getattr(self, "order_post", None))
+            except dw.WriteRefused as e:
+                self._room_log(fl["name"], fl.get("map_id"), "floor", fl.get("map_id"), "FAILED", getattr(e, "detail", "") or str(e))
+                self._send_log(e, {"new_tasks": [], "edits": [], "deletes": []})
+                self._json(409, {"ok": False, "error": str(e)})
+                return
+            self._room_log(fl["name"], fl.get("map_id"), "floor", fl.get("map_id"), "ok",
+                           f"{res.get('body')} status {res.get('status')} in {time.time() - t0:.1f}s (was {[m['name'] for m in floors if m['active']]})")
+            reset = getattr(self.map_source, "reset", None)
+            if reset:
+                reset()
+            self._json(200, {"ok": True, "floor": fl["name"]})
+        finally:
+            self.write_lock.release()
 
     def _room_log(self, name, rid, field, value, outcome, detail):
         """One detailed line per room write to the robot: who, what, the exact service body, HTTP status and reply."""
