@@ -93,7 +93,9 @@ select option{background:#1B2126;color:#E7EBED}
 .order li{display:flex;gap:10px;align-items:center}
 .order li b{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--signal);color:var(--on-signal);font-size:13px}
 .order a{color:var(--signal)}
-.sgrp{margin:18px 0 0;max-width:620px}
+#settings-body{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:4px 44px;align-items:start}
+#settings-body .halink,#settings-body .mapnote{grid-column:1/-1;justify-self:start}
+.sgrp{margin:14px 0 0;min-width:0}
 .sgrp h3{margin:0 0 6px;font-size:15px}
 .sgrp dl{margin:0;display:grid;grid-template-columns:minmax(180px,auto) 1fr;border-top:1px solid var(--rule)}
 .sgrp dt,.sgrp dd{margin:0;padding:7px 0;border-bottom:1px solid var(--rule)}
@@ -262,7 +264,7 @@ input[type=time],input[type=text]{border:2px solid var(--mute);background:var(--
 .loading{grid-column:1/-1;padding:48px 20px;color:var(--mute);text-align:center}
 details{margin-top:10px;color:var(--mute);font-size:13px}
 details code{display:block;word-break:break-all;margin:4px 0}
-footer{padding:10px 20px;color:var(--mute);font-size:13px}
+.stamp{margin-left:auto;color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:default}
 @media (max-width:700px){.wgrid,.waddrow{grid-template-columns:repeat(7,200px)}.header{flex-wrap:wrap}}
 @media (prefers-reduced-motion:no-preference){.modal{animation:pop .12s ease-out}@keyframes pop{from{opacity:.3;transform:translateX(-50%) translateY(8px)}}}
 </style>
@@ -274,7 +276,6 @@ footer{padding:10px 20px;color:var(--mute);font-size:13px}
 <section id="pane-map" class="pane mappane" aria-label="Map"><h2>Map</h2><div id="floors" class="floorbar"></div><div id="mapbox"><div class="loading" role="status">Loading the robot map...</div></div></section>
 <section id="pane-table" class="pane" aria-label="Map table"><h2>Map table</h2><div id="tablebox"><div class="loading" role="status">Loading the rooms...</div></div></section>
 <section id="pane-settings" class="pane" aria-label="Settings"><h2>Settings</h2><p class="mapnote">How the robot is set up, as Home Assistant reports it. View only here; change them in the Dreame app or Home Assistant.</p><div id="settings-body"></div></section>
-<footer id="foot"></footer>
 <div id="bar" class="bar"></div>
 <div id="overlay"></div>
 <script nonce="{{NONCE}}">
@@ -428,6 +429,8 @@ function renderTop() {
     if (d.source === 'fixture') chips.appendChild(h('span', {class: 'pill', text: 'Saved data'}));
   }
   top.appendChild(chips);
+  top.appendChild(h('span', {id: 'stamp', class: 'stamp'}));
+  renderFoot();
 }
 
 function renderBanners() {
@@ -509,10 +512,19 @@ function renderBar() {
   }
 }
 
-function renderFoot() {
-  var b = (S.data && S.data.build) || {};
-  $('foot').textContent = (b.repo || 'DoraDeck') + ' ' + (b.sha || 'unknown') + (b.dirty ? '*' : '') + ' ' + (b.date || '') +
-    (b.boot_id ? ' boot ' + b.boot_id : '') + (S.data && S.data.generated_at ? ' updated ' + S.data.generated_at : '');
+function stampTime(iso) {  // "1:15am", with the date in front only when it is not today
+  var d = new Date(iso);
+  if (isNaN(d)) return '';
+  var hr = d.getHours() % 12 || 12, mm = ('0' + d.getMinutes()).slice(-2);
+  var t = hr + ':' + mm + (d.getHours() < 12 ? 'am' : 'pm');
+  return d.toDateString() === new Date().toDateString() ? t : d.getDate() + ' ' + d.toLocaleString('en', {month: 'short'}) + ' ' + t;
+}
+function renderFoot() {  // the build stamp: sha (* = uncommitted edits) and when this code was loaded, top right on every tab
+  var b = (S.data && S.data.build) || {}, el = $('stamp');
+  if (!el) return;
+  el.textContent = (b.sha || 'unknown') + (b.dirty ? '*' : '') + ' ' + stampTime(b.started_at || (S.data && S.data.generated_at));
+  el.title = (b.repo || 'DoraDeck') + ' commit ' + (b.sha || 'unknown') + (b.dirty ? ' plus uncommitted edits' : '') + ', committed ' + (b.date || 'unknown') +
+    (b.boot_id ? '; boot ' + b.boot_id : '') + (S.data && S.data.generated_at ? '; data read ' + S.data.generated_at : '');
 }
 
 function closeOverlay() { S.editing = null; S.modal = null; clear($('overlay')); }
