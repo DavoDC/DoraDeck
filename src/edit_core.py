@@ -247,3 +247,43 @@ def sequence_after(orders, room_id, new_order):
     if new_order:
         ids.insert(min(max(int(new_order), 1) - 1, len(ids)), int(room_id))
     return ids
+
+
+def crop_map(png, layout, pad=10, tol=12):
+    """The map image without its empty border, and the layout shifted to match.
+
+    The background is the colour of the image corners; the crop box holds every pixel that differs from it plus
+    every room box and the robot, so nothing the page draws is ever cut. Returns (png, layout); any problem
+    (not a PNG, nothing drawn, no gain) returns the inputs unchanged."""
+    import io
+
+    import numpy as np
+    from PIL import Image
+    try:
+        im = Image.open(io.BytesIO(png)).convert("RGBA")
+        a = np.asarray(im).astype(int)
+        h, w = a.shape[:2]
+        corners = [a[0, 0], a[0, -1], a[-1, 0], a[-1, -1]]
+        bg = max(corners, key=lambda c: sum(int((c == d).all()) for d in corners))
+        diff = (np.abs(a - bg).max(axis=2) > tol)
+        if not diff.any():
+            return png, layout
+        ys, xs = np.where(diff)
+        x0, x1, y0, y1 = int(xs.min()), int(xs.max()) + 1, int(ys.min()), int(ys.max()) + 1
+        for r in layout.get("rooms", []):
+            x0, y0 = min(x0, r["x"]), min(y0, r["y"])
+            x1, y1 = max(x1, r["x"] + r["w"]), max(y1, r["y"] + r["h"])
+        rb = layout.get("robot")
+        if rb:
+            x0, y0, x1, y1 = min(x0, rb["x"] - 12), min(y0, rb["y"] - 12), max(x1, rb["x"] + 12), max(y1, rb["y"] + 12)
+        x0, y0, x1, y1 = max(0, x0 - pad), max(0, y0 - pad), min(w, x1 + pad), min(h, y1 + pad)
+        if (x1 - x0) * (y1 - y0) >= 0.9 * w * h:
+            return png, layout
+        buf = io.BytesIO()
+        im.crop((x0, y0, x1, y1)).save(buf, "PNG")
+    except Exception:
+        return png, layout
+    moved = dict(layout, rooms=[dict(r, x=r["x"] - x0, y=r["y"] - y0) for r in layout.get("rooms", [])])
+    if layout.get("robot"):
+        moved["robot"] = {"x": layout["robot"]["x"] - x0, "y": layout["robot"]["y"] - y0}
+    return buf.getvalue(), moved

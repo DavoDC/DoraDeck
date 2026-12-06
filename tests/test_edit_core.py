@@ -587,3 +587,33 @@ def test_every_room_change_path_writes_a_room_log_line():
     src = open("src/doradeck_edit.py", encoding="utf-8").read()
     assert src.count("self._room_log(") >= 8  # weekly, suction/cycles local, robot ok/fail, mode ok/fail, order ok/fail
     assert "room-log.log" in src
+
+
+def _bordered_png():
+    import io
+    from PIL import Image
+    im = Image.new("RGBA", (200, 100), (213, 221, 224, 255))
+    for x in range(60, 120):
+        for y in range(30, 70):
+            im.putpixel((x, y), (250, 220, 120, 255))
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def test_crop_map_trims_the_empty_border_and_shifts_rooms_and_robot():
+    import io
+    from PIL import Image
+    layout = {"rooms": [{"id": 1, "name": "A", "x": 70, "y": 40, "w": 20, "h": 10}], "robot": {"x": 80, "y": 50}}
+    png, out = ec.crop_map(_bordered_png(), layout)
+    w, h = Image.open(io.BytesIO(png)).size
+    assert (w, h) == (80, 60)  # 60x40 map plus the 10px pad each side
+    assert out["rooms"][0]["x"] == 70 - 50 and out["rooms"][0]["y"] == 40 - 20
+    assert out["robot"] == {"x": 30, "y": 30}
+
+
+def test_crop_map_never_cuts_a_room_box_and_leaves_bad_input_alone():
+    layout = {"rooms": [{"id": 1, "name": "A", "x": 5, "y": 5, "w": 190, "h": 90}]}
+    png = _bordered_png()
+    assert ec.crop_map(png, layout) == (png, layout)  # the room fills the image, no gain
+    assert ec.crop_map(b"not a png", {"rooms": []}) == (b"not a png", {"rooms": []})

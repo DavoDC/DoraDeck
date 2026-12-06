@@ -452,11 +452,12 @@ class EditHandler(BaseHTTPRequestHandler):
                        else "That floor's map is not available right now.")
                 self._json(200, {"available": False, "rooms": [], "message": msg})
             return
+        shown_png, shown = ec.crop_map(png, ec.map_layout(cam))  # the page sees the map without its empty border
         if path == "/api/map.png":
-            self._send(200, "image/png", png)
+            self._send(200, "image/png", shown_png)
             return
-        w, h = png_size(png)
-        out = dict(ec.map_layout(cam), available=True, w=w, h=h)
+        w, h = png_size(shown_png)
+        out = dict(shown, available=True, w=w, h=h)
         try:  # the room table is a bonus: a planner or config problem must never hide the map
             cfg = planner.load_config()
             out["table"] = ec.room_table(cam, planner.analyse(cam, png, cfg), cfg["room_settings"], cfg["cleans_per_week"], cfg["daily_base"])
