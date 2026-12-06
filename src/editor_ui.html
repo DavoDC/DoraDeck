@@ -199,6 +199,7 @@ body[data-tab=schedule] .pane,body:not([data-tab=map]) #pane-map,body:not([data-
 .remind{margin:-4px 0 10px;color:var(--mute);font-size:13px;overflow-wrap:anywhere}
 .remind.due{color:var(--signal);font-weight:700}
 .task .sub{font-size:13px;color:var(--mute);margin-top:4px}
+.modal .muted{font-size:13px;color:var(--mute);margin:8px 0}
 .task.span .rooms{margin-top:4px}
 .task{display:block;width:100%;text-align:left;background:var(--raise);border:1px solid var(--rule);border-left:6px solid var(--mute);padding:8px 10px}
 .task:hover{border-color:var(--mute)}
@@ -887,6 +888,7 @@ function renderModal() {
     box.appendChild(h('p', {class: 'err', text: pv.error || 'The server could not check this draft.'}));
   } else {
     reviewRows(pv).forEach(function (r) { box.appendChild(r); });
+    box.appendChild(h('p', {class: 'muted', text: 'Dora stores the whole schedule as one value, so sending replaces her full list with the existing tasks plus these changes.'}));
     if (pv.warnings && pv.warnings.length) {
       var w = h('ul', {class: 'ul warn'});
       pv.warnings.forEach(function (x) { w.appendChild(h('li', {text: x})); });
