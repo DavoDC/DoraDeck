@@ -75,6 +75,7 @@ def test_launch_replaces_own_instance_spawns_windowless_and_opens_localhost(tmp_
     cmd, flags = calls["spawned"][0]
     assert Path(cmd[0]).name.lower() in ("pythonw.exe", Path(sys.executable).name.lower())
     assert "--no-browser" in cmd and "--port" in cmd and "8478" in cmd
+    assert "--watch" in cmd  # BL-2: a launched server restarts itself when the source changes
     assert flags & subprocess.CREATE_NO_WINDOW
     assert calls["opened"] == ["http://localhost:8478/"]
 
