@@ -534,7 +534,7 @@ function reminderStatus(r, today) {  // the day, the next date on it (on or afte
   for (var i = 0; i < 7 && REM_WEEK[next.getDay()] !== day; i++) next.setDate(next.getDate() + 1);
   return {day: day, next: next, daysLeft: Math.round((next - today) / 864e5)};
 }
-function reminderLine(r, st, today) {  // 'Upstairs: last Sun 6 Dec, next Sat 26 Dec, in 20 d'
+function reminderLine(r, st, today) {  // 'Reminder: last Sun 6 Dec, next Sat 26 Dec, in 20 d'
   var last = r.last_done ? 'last ' + dayLabel(fromIso(r.last_done), today, true) : 'last never';
   var when = st.daysLeft > 0 ? 'in ' + st.daysLeft + ' d' : st.daysLeft === 0 ? 'due today' : 'overdue by ' + (-st.daysLeft) + ' d';
   return r.name + ': ' + last + ', next ' + dayLabel(st.next, today, true) + ', ' + when;

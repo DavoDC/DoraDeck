@@ -232,7 +232,7 @@ SELECT_MAP_SERVICE = "/api/services/dreame_vacuum/vacuum_select_map"  # fields: 
 def select_map(settings, map_id, post=None):
     """Switch the robot to another saved floor (one Home Assistant service call, nothing is cleaned or edited).
 
-    map_id is the floor camera's own `map_id` attribute, which is NOT its _map_<n> suffix (Upstairs is 13 on this install)."""
+    map_id is the floor camera's own `map_id` attribute, which is NOT its _map_<n> suffix (for example 13 on one install)."""
     import json
     import urllib.request
     if isinstance(map_id, bool) or not isinstance(map_id, int) or map_id < 1:
@@ -268,7 +268,7 @@ class ContainerTransport:
 
     Flipping ENABLED is a reviewed code change, not a runtime switch. The probe passed on 2026-12-05.
     """
-    ENABLED = True  # flipped 2026-12-05 on David's explicit OK after the read-only probe passed
+    ENABLED = True  # flipped 2026-12-05 on the owner's explicit OK after the read-only probe passed
     CONTAINER = "homeassistant"
     SCRIPT = ds.REPO_ROOT / "scripts" / "ha_container_write.py"
 

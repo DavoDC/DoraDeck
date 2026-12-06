@@ -26,7 +26,7 @@ READY_SECONDS = 15
 
 
 def url_for(port):
-    """The one place a David-facing URL is made (WS-007): localhost, never the IP literal."""
+    """The one place a user-facing URL is made (WS-007): localhost, never the IP literal."""
     return f"http://localhost:{port}/"
 
 
