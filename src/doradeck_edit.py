@@ -641,8 +641,8 @@ class EditHandler(BaseHTTPRequestHandler):
         """One cell of the Map table. Suction and cycles are the plan's own settings (a local file, no robot call).
         Order is the robot's custom cleaning order: one Home Assistant service call with the same gates as a send."""
         name, field, value = d.get("room"), d.get("field"), d.get("value")
-        if not isinstance(name, str) or not name or len(name) > 60 or field not in ("suction", "cycles", "order", "weekly"):
-            self._json(400, {"ok": False, "error": "room and field (suction, cycles or order) are needed"})
+        if not isinstance(name, str) or not name or len(name) > 60 or field not in ("suction", "cycles", "order", "weekly", "mode"):
+            self._json(400, {"ok": False, "error": "room and field (suction, cycles, order, weekly or mode) are needed"})
             return
         if value is not None and (isinstance(value, bool) or not isinstance(value, int)):
             self._json(400, {"ok": False, "error": "value must be a whole number or null"})
@@ -659,6 +659,50 @@ class EditHandler(BaseHTTPRequestHandler):
                 self._json(500, {"ok": False, "error": "The setting could not be saved. See the log for details."})
                 return
             self._json(200, {"ok": True, "room": name, "weekly": saved.get(name, 1)})
+            return
+        if field == "mode":  # one-way: DoraDeck only moves a room to Vac. Not stored locally; the robot holds the mode.
+            if value != 0:
+                self._json(400, {"ok": False, "error": "DoraDeck can only set a room to Vac."})
+                return
+            if parse_qs(urlsplit(self.path).query).get("map", [CURRENT_KEY])[0] != CURRENT_KEY:
+                self._json(409, {"ok": False, "error": "Only the floor on the robot can be set to Vac."})
+                return
+            block = write_block(self)
+            if block:
+                self._json(403, {"ok": False, "error": block})
+                return
+            if self._payload(state)["offline"]:
+                self._json(409, {"ok": False, "error": "The robot is offline, so nothing was changed."})
+                return
+            if not self.write_lock.acquire(blocking=False):
+                self._json(409, {"ok": False, "error": "Another write is running. Wait for it to finish."})
+                return
+            try:
+                try:
+                    rooms = (self.map_source()[0] or {}).get("rooms", {})
+                except Exception:
+                    rooms = {}
+                ids = [str(k) for k, v in rooms.items() if v.get("name") == name]
+                if len(ids) != 1:
+                    self._json(400, {"ok": False, "error": "That room is not on the robot map."})
+                    return
+                try:
+                    su, cy = planner.load_config()["room_settings"].get(name, (None, None))  # the robot needs both values every call
+                    dw.set_room_cleaning(self.settings, ids[0], su, cy, post=getattr(self, "order_post", None), cleaning_mode=0)
+                except dw.WriteRefused as e:
+                    self._send_log(e, {"new_tasks": [], "edits": [], "deletes": []})
+                    self._json(409, {"ok": False, "error": str(e)})
+                    return
+                except Exception as e:
+                    sys.stderr.write(f"{datetime.now():%H:%M:%S} room mode write failed: {type(e).__name__}: {e}\n")
+                    self._json(500, {"ok": False, "error": "The robot could not be updated. See the log for details."})
+                    return
+                reset = getattr(self.map_source, "reset", None)
+                if reset:
+                    reset()
+                self._json(200, {"ok": True, "room": name, "mode": 0, "mode_name": ec.MODE_NAMES[0], "robot": True})
+            finally:
+                self.write_lock.release()
             return
         if field != "order":
             try:

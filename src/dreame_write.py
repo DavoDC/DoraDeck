@@ -183,18 +183,27 @@ def set_cleaning_sequence(settings, ids, previous, snapshot_dir=SNAPSHOT_DIR, po
 ROOM_SERVICE = "/api/services/dreame_vacuum/vacuum_set_custom_cleaning"  # fields seen via GET /api/services on this install
 
 
-def set_room_cleaning(settings, room_id, suction=None, cycles=None, post=None):
+def set_room_cleaning(settings, room_id, suction=None, cycles=None, post=None, cleaning_mode=None):
     """Set one room's suction (0-3) and cleaning passes (1-3) ON THE ROBOT, so the Dreame app shows the same values.
 
-    One Home Assistant service call; only the values given are sent. `post(path, body)` is injectable for tests."""
+    One Home Assistant service call; only the values given are sent. `post(path, body)` is injectable for tests.
+    cleaning_mode is the one-way door: the only value ever sent is 0 (Vac). Any other mode is refused before any post,
+    and a mode is never sent with a guessed suction or passes (the service needs both, so the caller passes the room's own)."""
     import json
     import urllib.request
+    if cleaning_mode is not None:
+        if not (isinstance(cleaning_mode, int) and not isinstance(cleaning_mode, bool) and cleaning_mode == 0):
+            raise WriteRefused("DoraDeck only moves rooms toward Vac.")
+        if suction is None or cycles is None:
+            raise WriteRefused("Current suction and passes are unknown, so the mode was not sent.")
     if suction is None and cycles is None:
         return {"sent": False}
     # the service requires suction_level AND repeats on every call (HTTP 400 otherwise), so fill the missing one
     body = {"entity_id": settings["entity"], "segment_id": [int(room_id)],
             "suction_level": [int(1 if suction is None else suction)],
             "repeats": [int(1 if cycles is None else cycles)]}
+    if cleaning_mode is not None:
+        body["cleaning_mode"] = [0]
 
     def real_post(path, payload):
         req = urllib.request.Request(settings["url"] + path, data=json.dumps(payload).encode(), method="POST",

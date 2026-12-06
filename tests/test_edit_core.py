@@ -542,6 +542,26 @@ def test_map_layout_places_the_robot_in_image_pixels_when_known():
     assert "robot" not in ec.map_layout(CAM)
 
 
+def test_room_mode_names_each_code_and_treats_anything_else_as_unknown():
+    names = {0: "Vac", 1: "Mop", 2: "Vac & Mop", 3: "Mop after vac"}
+    for code, name in names.items():
+        assert ec.room_mode({"cleaning_mode": code}) == code
+        assert ec.MODE_NAMES[code] == name
+    for junk in ({}, {"cleaning_mode": None}, {"cleaning_mode": "0"}, {"cleaning_mode": True}, {"cleaning_mode": 4}, {"cleaning_mode": 1.0}):
+        assert ec.room_mode(junk) is None
+    cam = {"rooms": {"1": {"room_id": 1, "name": "Den", "cleaning_mode": 2, "visibility": "Visible"},
+                     "2": {"room_id": 2, "name": "Hall", "visibility": "Visible"}}}
+    rows = {r["name"]: r for r in ec.room_table(cam)}
+    assert (rows["Den"]["mode"], rows["Den"]["mode_name"]) == (2, "Vac & Mop")
+    assert (rows["Hall"]["mode"], rows["Hall"]["mode_name"]) == (None, None)
+
+
+def test_saved_floor_map_rooms_expose_mode_and_mode_name_too():
+    cam = dict(CAM, rooms={"2": dict(CAM["rooms"]["2"], cleaning_mode=3)})
+    room = ec.map_layout(cam)["rooms"][0]
+    assert (room["mode"], room["mode_name"]) == (3, "Mop after vac")
+
+
 def test_plan_edit_leaves_tasks_the_robot_already_holds_alone():
     attrs = dict(ATTRS)
     names = list(dict.fromkeys(ec.ds.BASE_ROOMS + [n for ex in ec.ds.WEEK_EXTRAS.values() for n in ex]))

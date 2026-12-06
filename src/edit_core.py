@@ -134,8 +134,9 @@ def map_layout(cam):
             continue
         try:
             (x1, y1), (x2, y2) = to_px(r["x0"], r["y0"]), to_px(r["x1"], r["y1"])
+            mode = room_mode(r)
             out.append({"id": int(r["room_id"]), "name": r["name"], "x": round(min(x1, x2)), "y": round(min(y1, y2)),
-                        "w": round(abs(x2 - x1)), "h": round(abs(y2 - y1))})
+                        "w": round(abs(x2 - x1)), "h": round(abs(y2 - y1)), "mode": mode, "mode_name": MODE_NAMES.get(mode)})
         except (KeyError, TypeError, ValueError):
             continue
     layout = {"rooms": out}
@@ -192,6 +193,13 @@ def plan_edit(attrs, week=None, settings=None):
 
 
 SUCTION_NAMES = ("Quiet", "Standard", "Intense", "Max")
+MODE_NAMES = {0: "Vac", 1: "Mop", 2: "Vac & Mop", 3: "Mop after vac"}  # the map camera's cleaning_mode codes
+
+
+def room_mode(r):
+    """A room's cleaning mode (0 to 3) from its map camera entry, or None. The live floor often has no cleaning_mode key."""
+    m = (r or {}).get("cleaning_mode")
+    return m if isinstance(m, int) and not isinstance(m, bool) and m in MODE_NAMES else None
 
 
 def room_table(cam, analysis=None, settings=None, weekly=None, daily=()):
@@ -217,10 +225,12 @@ def room_table(cam, analysis=None, settings=None, weekly=None, daily=()):
             rid = int(r.get("room_id", key))
         except (TypeError, ValueError):
             rid = None
+        mode = room_mode(r)
         rows.append({"id": rid, "suction_id": su, "name": name, "m2": (areas.get(name) or {}).get("m2"), "rough": bool((areas.get(name) or {}).get("rough")),
                      "minutes": mins.get(name), "suction": SUCTION_NAMES[su] if su is not None else None,
                      "cycles": cy, "order": order or None,
-                     "weekly": 7 if name in daily else int(weekly.get(name, 1)), "daily": name in daily})
+                     "weekly": 7 if name in daily else int(weekly.get(name, 1)), "daily": name in daily,
+                     "mode": mode, "mode_name": MODE_NAMES.get(mode)})
     rows.sort(key=lambda x: str(x["name"]))
     return rows
 

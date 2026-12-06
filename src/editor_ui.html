@@ -45,6 +45,11 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .tag .bdg[data-f=suction][data-v='0']{background:var(--su0)}.tag .bdg[data-f=suction][data-v='1']{background:var(--su1)}.tag .bdg[data-f=suction][data-v='2']{background:var(--su2)}.tag .bdg[data-f=suction][data-v='3']{background:var(--su3)}
 .tag .bdg[data-f=cycles][data-v='1']{background:var(--cy1)}.tag .bdg[data-f=cycles][data-v='2']{background:var(--cy2)}.tag .bdg[data-f=cycles][data-v='3']{background:var(--cy3)}
 .mapwrap.own .room[aria-pressed=true] .tag{background:var(--signal);color:var(--on-signal)}
+/* mode chips: Vac is a quiet slate broom, any mop mode is a signal-coloured droplet or pair */
+.tag .bdg.mode{background:#3b4650;color:#fff}
+.tag .bdg.mode[data-m='1'],.tag .bdg.mode[data-m='2'],.tag .bdg.mode[data-m='3']{background:var(--signal);color:var(--on-signal)}
+.mapwrap.own .room[aria-pressed=true] .tag .bdg.mode{background:var(--on-signal);color:var(--signal)}
+.modewarn{margin:0 0 12px;color:var(--signal);font-weight:600}
 .halink{display:inline-block;white-space:nowrap;margin:4px 0 14px;padding:8px 14px;border:1px solid var(--rule);border-radius:8px;background:var(--card);color:inherit;font-weight:600;text-decoration:none}
 .halink:hover{background:var(--accent,#f5c518);color:#111}
 .stbl{border-collapse:collapse;min-width:420px}
@@ -69,7 +74,8 @@ body[data-tab=map]{overflow:hidden}
 @media (min-width:1200px){.mapcols{grid-template-columns:auto minmax(340px,1fr)}}
 .mapside{height:0;min-height:100%;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .mapside .setup{min-width:0;overflow:auto}
-.roomtab{border:1px solid var(--rule);padding:14px;max-width:none}
+.roomtab{border:0;padding:0;max-width:none}  /* flush with the page margin, so the table text lines up with the Map table heading */
+.tabcols>*{min-width:0}
 .tabcols{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:28px;align-items:start}
 @media (max-width:1000px){.tabcols{grid-template-columns:minmax(0,1fr)}}
 .roominfo{border-left:1px solid var(--rule);padding:0 0 0 20px;color:var(--mute)}
@@ -82,7 +88,7 @@ select[data-f=weekly][data-v='2']{background-color:var(--wk2);color:var(--ink-lo
 select[data-f=weekly][data-v='7']{background-color:var(--wk7);color:var(--ink-hi)}
 select option{background:#1B2126;color:#E7EBED}
 @media (max-width:1000px){.roominfo{border-left:0;padding:0}}
-.roomtab select{width:100%;min-width:92px;padding:4px 26px 4px 8px;border:1px solid var(--rule);border-radius:6px;text-align:left}
+.roomtab select{width:100%;min-width:0;max-width:112px;padding:3px 22px 3px 6px;font-size:14px;border:1px solid var(--rule);border-radius:6px;text-align:left}
 .roomtab select:disabled{opacity:.5;cursor:not-allowed}
 .roomtab td.pick{padding:3px 6px}
 .roomtab td.saved select{border-color:var(--add)}
@@ -117,9 +123,10 @@ select[data-f=cycles][data-v='3']{background-color:var(--cy3);color:var(--ink-hi
 select[data-f=suction][data-v='0'],select[data-f=suction][data-v='1'],select[data-f=cycles][data-v='1'],select[data-f=cycles][data-v='2'],select[data-f=weekly][data-v='1'],select[data-f=weekly][data-v='2']{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9'%3E%3Cpath d='M1 1.5l6 6 6-6' fill='none' stroke='%230f1a24' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
 .roomtab h3{margin:0 0 10px;font-size:15px}
 .roomtab table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
-.roomtab th{position:sticky;top:-14px;background:var(--paper);text-align:right;font-weight:600;color:var(--mute);padding:4px 8px;border-bottom:1px solid var(--rule)}
-.roomtab td{text-align:right;padding:3px 8px;border-bottom:1px solid var(--rule)}
-.roomtab th:first-child,.roomtab td:first-child{text-align:left}
+.roomtab th{position:sticky;top:-14px;background:var(--paper);text-align:right;font-weight:600;font-size:13px;color:var(--mute);padding:4px 6px;border-bottom:1px solid var(--rule)}
+.roomtab td{text-align:right;padding:3px 6px;border-bottom:1px solid var(--rule)}
+.roomtab th:first-child,.roomtab td:first-child{text-align:left;padding-left:0;width:26%}
+.roomtab td[data-m='1'],.roomtab td[data-m='2'],.roomtab td[data-m='3']{color:var(--signal);font-weight:600}
 .roomtab td.dash{color:var(--mute)}
 .roomtab th button::after{content:'\21C5';font-size:11px;opacity:.45}
 .roomtab tfoot td{font-weight:600;border-bottom:0}
@@ -285,7 +292,7 @@ details code{display:block;word-break:break-all;margin:4px 0}
 <header id="top"><img src="/icon.png" alt=""><h1>DoraDeck</h1></header>
 <div id="banners"></div>
 <main id="week" class="week" aria-label="Weekly schedule, Monday first"><div class="loading" role="status">Reading the robot schedule...</div></main>
-<section id="pane-map" class="pane mappane" aria-label="Map"><h2>Map</h2><div id="floors" class="floorbar"></div><div id="mapbox"><div class="loading" role="status">Loading the robot map...</div></div></section>
+<section id="pane-map" class="pane mappane" aria-label="Map"><h2>Map</h2><div id="floors" class="floorbar"></div><p id="modewarn" class="modewarn" role="status" hidden></p><div id="mapbox"><div class="loading" role="status">Loading the robot map...</div></div></section>
 <section id="pane-table" class="pane" aria-label="Map table"><h2>Map table</h2><div id="tablebox"><div class="loading" role="status">Loading the rooms...</div></div></section>
 <section id="pane-settings" class="pane" aria-label="Settings"><h2>Settings</h2><p class="mapnote">How the robot is set up, as Home Assistant reports it. View only here; change them in the Dreame app or Home Assistant.</p><div id="settings-body"></div></section>
 <div id="bar" class="bar"></div>
@@ -947,6 +954,7 @@ function renderSettings() {
 function renderMap(m, floor) {  // floor: null for the live floor, else the saved floor's {key, name, active}; saved floors are read only
   var ro = !!floor;
   S.readonlyMap = ro;
+  S.modeOf = {}; paintModeWarn();  // rebuilt below from this floor's rooms; a failed load shows no warning
   var box = clear($('mapbox')), tbox = clear($('tablebox'));
   if (!m || !m.available) {
     var msg = (m && m.message) || 'The robot map is not available right now.';
@@ -955,6 +963,8 @@ function renderMap(m, floor) {  // floor: null for the live floor, else the save
     return;
   }
   S.rows = ro ? [] : (m.table || []);  // the same row objects the table edits, so the setup panel always reads the current values
+  m.rooms.forEach(function (r) { S.modeOf[r.name] = modeNum(r.mode); });
+  paintModeWarn();
   if (ro) S.mapSel = [];
   var offline = !!(S.data && S.data.offline);  // a saved map is for looking at, so nothing on it can be picked
   var wrap = h('div', {class: 'mapwrap'}, h('img', {src: '/api/map.png?t=' + Date.now() + (ro ? '&map=' + encodeURIComponent(floor.key) : ''), alt: 'Robot map', draggable: 'false', width: String(m.w), height: String(m.h)}));
@@ -1077,7 +1087,7 @@ function roomTable(rows) {
   if (!rows || !rows.length) return h('span');
   var offline = !!(S.data && S.data.offline);
   var status = h('p', {class: 'mapnote', role: 'status'});
-  var COLS = [['Room', 'name'], ['m\u00b2', 'm2'], ['Min', 'minutes'], ['Suction', 'suction_id'], ['Cycles', 'cycles'], ['Per week', 'weekly'], ['Order', 'order']];
+  var COLS = [['Room', 'name'], ['m\u00b2', 'm2'], ['Min', 'minutes'], ['Suction', 'suction_id'], ['Cycles', 'cycles'], ['Mode', 'mode'], ['Per week', 'weekly'], ['Order', 'order']];
   var body = h('tbody');
   var tm = 0;
   function pickCell(r, field, opts, cur, onDone) {
@@ -1124,8 +1134,9 @@ function roomTable(rows) {
       r.order = v; totals();
       setTimeout(loadMap, 3000); setTimeout(loadMap, 9000);  // the robot takes a few seconds to draw its new numbers
     });
-    tr.appendChild(cells.su); tr.appendChild(cells.cy); tr.appendChild(cells.wk); tr.appendChild(cells.or);
-    tr._row = r;
+    var md = h('td'); paintModeCell(md, r.mode);  // read only here: the mode is set from the setup panel
+    tr.appendChild(cells.su); tr.appendChild(cells.cy); tr.appendChild(md); tr.appendChild(cells.wk); tr.appendChild(cells.or);
+    tr._row = r; tr._modeCell = md;
     body.appendChild(tr);
   });
   var heads = COLS.map(function (c) {
@@ -1151,7 +1162,7 @@ function roomTable(rows) {
   }
   var headRow = h('tr');
   heads.forEach(function (th) { headRow.appendChild(th); });
-  var tot = {m2: h('td'), min: h('td'), su: h('td'), cy: h('td'), wk: h('td'), ord: h('td')};
+  var tot = {m2: h('td'), min: h('td'), su: h('td'), cy: h('td'), mode: h('td'), wk: h('td'), ord: h('td')};
   var wkInfo = h('p', {class: 'mapnote'});
   function totals() {
     var m2 = 0, min = 0, su = 0, cy = 0, wk = 0, ord = 0, wmin = 0;
@@ -1173,7 +1184,7 @@ function roomTable(rows) {
       h('li', {text: 'Darker means more. ~ means partly hidden on the map.'})),
     wkInfo);
   var tbl = h('table', {}, h('thead', {}, headRow), body,
-    h('tfoot', {}, h('tr', {}, h('td', {text: 'Totals'}), tot.m2, tot.min, tot.su, tot.cy, tot.wk, tot.ord)));
+    h('tfoot', {}, h('tr', {}, h('td', {text: 'Totals'}), tot.m2, tot.min, tot.su, tot.cy, tot.mode, tot.wk, tot.ord)));
   totals(); setTimeout(sortBody, 0);
   return h('section', {class: 'roomtab', id: 'roomtab', 'aria-label': 'Rooms'}, h('h3', {text: 'Rooms'}), status, h('div', {class: 'tabcols'}, tbl, info),
     h('span'));
@@ -1187,18 +1198,56 @@ function svgIcon(d) {
   var ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path');
   s.setAttribute('viewBox', '0 0 24 24'); p.setAttribute('d', d); s.appendChild(p); return s;
 }
+var MODE_NAMES = ['Vac', 'Mop', 'Vac & Mop', 'Mop after vac'];  // Dora's mode values 0 to 3
+var MODE_ICON = [  // broom, droplet, then broom and droplet for both mop modes
+  'M5.5 12.5h8l1.5 7.5h-11zM12 12.5L17.5 3',
+  'M12 3c3 4.2 5.5 7.4 5.5 10.3a5.5 5.5 0 0 1-11 0C6.5 10.4 9 7.2 12 3z',
+  'M3 12.5h6l1 6.5H2zM7 12.5L10 4.5M18 4c2.2 3 4 5.4 4 7.6a4 4 0 0 1-8 0C14 9.4 15.8 7 18 4z',
+  'M3 12.5h6l1 6.5H2zM7 12.5L10 4.5M18 4c2.2 3 4 5.4 4 7.6a4 4 0 0 1-8 0C14 9.4 15.8 7 18 4z'];
+var NO_MOP_TITLE = 'Dora has no mop pad, so DoraDeck only moves rooms toward Vac';
+function modeNum(v) { return [0, 1, 2, 3].indexOf(v) >= 0 ? v : null; }  // anything else (absent, unknown) is null
+function modeOf(name) {  // the live floor reads the table rows the edits change; a saved floor reads its own rooms
+  if (!S.readonlyMap) {
+    var row = (S.rows || []).filter(function (r) { return r.name === name; })[0];
+    if (row) return modeNum(row.mode);
+  }
+  return S.modeOf && S.modeOf.hasOwnProperty(name) ? S.modeOf[name] : null;
+}
+function paintModeCell(td, mode) {
+  var v = modeNum(mode);
+  td.textContent = v == null ? 'Unknown' : MODE_NAMES[v];
+  td.className = v == null ? 'dash' : '';
+  if (v == null) td.removeAttribute('data-m'); else td.setAttribute('data-m', String(v));
+}
+function paintModeWarn() {
+  var el = $('modewarn'); if (!el) return;
+  var names = Object.keys(S.modeOf || {});
+  if (!S.readonlyMap) (S.rows || []).forEach(function (r) { if (names.indexOf(r.name) < 0) names.push(r.name); });
+  var n = names.filter(function (name) { var v = modeOf(name); return v != null && v !== 0; }).length;
+  el.hidden = !n;
+  el.textContent = n === 1 ? '1 room is set to mop or Vac & Mop. Dora has no mop pad.' : n + ' rooms are set to mop or Vac & Mop. Dora has no mop pad.';
+}
 function paintSettings() {  // like the Dreame app: every map label carries mode, suction and passes badges
-  if (S.readonlyMap) return;  // a saved floor shows its name labels only, never the live floor's settings
   var byName = {};
   (S.rows || []).forEach(function (r) { byName[r.name] = r; });
   Array.prototype.forEach.call(document.querySelectorAll('.mapwrap .room'), function (b) {
-    var r = byName[b.getAttribute('title')], tag = b.querySelector('.tag');
-    if (!r || !tag) return;
+    var name = b.getAttribute('title'), tag = b.querySelector('.tag');
+    if (!tag) return;
     var old = tag.querySelector('.set'); if (old) tag.removeChild(old);
-    var su = r.suction_id == null ? 1 : r.suction_id, cy = r.cycles == null ? 1 : r.cycles;
-    var sb = h('span', {class: 'bdg su', 'data-f': 'suction', 'data-v': String(su), title: 'Suction ' + SUCTION[su]}); sb.appendChild(svgIcon(SU_ICON[su]));
-    tag.insertBefore(h('span', {class: 'set'}, sb, h('span', {class: 'bdg cy', 'data-f': 'cycles', 'data-v': String(cy), title: cy + (cy === 1 ? ' pass' : ' passes'), text: 'x' + cy})), tag.firstChild);
+    var chips = [], mode = modeOf(name);
+    if (mode != null) chips.push(h('span', {class: 'bdg mode', 'data-m': String(mode), title: MODE_NAMES[mode]}, svgIcon(MODE_ICON[mode])));
+    var r = S.readonlyMap ? null : byName[name];  // a saved floor shows mode only, never the live floor's suction and passes
+    if (r) {
+      var su = r.suction_id == null ? 1 : r.suction_id, cy = r.cycles == null ? 1 : r.cycles;
+      var sb = h('span', {class: 'bdg su', 'data-f': 'suction', 'data-v': String(su), title: 'Suction ' + SUCTION[su]}); sb.appendChild(svgIcon(SU_ICON[su]));
+      chips.push(sb, h('span', {class: 'bdg cy', 'data-f': 'cycles', 'data-v': String(cy), title: cy + (cy === 1 ? ' pass' : ' passes'), text: 'x' + cy}));
+    }
+    if (chips.length) tag.insertBefore(h('span', {class: 'set'}, chips), tag.firstChild);
   });
+  Array.prototype.forEach.call(document.querySelectorAll('#roomtab tbody tr'), function (tr) {
+    if (tr._modeCell && tr._row) paintModeCell(tr._modeCell, tr._row.mode);
+  });
+  paintModeWarn();
 }
 function markRooms() {
   paintSettings();
@@ -1222,13 +1271,38 @@ function renderSetup() {
   clear(box);
   var picked = selRows(), offline = !!(S.data && S.data.offline);
   box.appendChild(h('h3', {text: 'Room setup'}));
+  var pv = picked.map(function (r) { return modeNum(r.mode); });
+  var known = pv.every(function (v) { return v != null; }), same = pv.every(function (v) { return v === pv[0]; });
+  var shown = picked.length && known && same ? pv[0] : null;  // the mode the picked rooms all share, else none pressed
+  var canEdit = !offline && !S.readonlyMap && picked.length > 0;
+  var vacBtn = h('button', {type: 'button', 'aria-pressed': String(shown === 0), disabled: !canEdit, text: 'Vac', click: function () { sendVac(); }});
   box.appendChild(h('div', {class: 'modes'},
-    h('button', {type: 'button', 'aria-pressed': 'true', text: 'Vac'}),
-    h('button', {type: 'button', disabled: 'disabled', title: 'Dora vacuums only', text: 'Mop'}),
-    h('button', {type: 'button', disabled: 'disabled', title: 'Dora vacuums only', text: 'Vac & Mop'})));
+    vacBtn,
+    h('button', {type: 'button', 'aria-pressed': String(shown === 1), disabled: true, title: NO_MOP_TITLE, text: 'Mop'}),
+    h('button', {type: 'button', 'aria-pressed': String(shown === 2), disabled: true, title: NO_MOP_TITLE, text: 'Vac & Mop'})));
+  if (picked.length) {
+    var modeNote = !known ? 'Unknown' : !same ? 'Mixed' : shown == null ? MODE_NAMES[pv[0]] : '';
+    if (modeNote) box.appendChild(h('p', {class: 'mapnote', role: 'status', text: modeNote}));
+  }
   if (!picked.length) { box.appendChild(h('p', {class: 'mapnote', text: 'Click a room on the map to see and change its suction and cleaning passes.'})); return; }
   box.appendChild(h('p', {text: 'Rooms: ' + picked.map(function (r) { return r.name; }).join(', ')}));
   var note2 = h('p', {class: 'mapnote', role: 'status'});
+  function sendVac() {  // Vac is the only mode Dora can take; each picked room gets its own room-edit, one after another
+    var todo = picked.filter(function (r) { return modeNum(r.mode) !== 0; });
+    if (!todo.length) return;  // already Vac: the button simply shows as pressed
+    vacBtn.disabled = true; note2.textContent = 'Saving...';
+    var chain = Promise.resolve(true);
+    todo.forEach(function (r) {
+      chain = chain.then(function (ok) {
+        if (!ok) return false;
+        return api('/api/room-edit', {room: r.name, field: 'mode', value: 0}).then(function (res) {
+          if (res.ok) { var got = modeNum(res.json && res.json.mode); r.mode = got == null ? 0 : got; r.mode_name = MODE_NAMES[r.mode]; return true; }
+          note2.textContent = (res.json && res.json.error) || 'Could not save that change.'; return false;
+        });
+      });
+    });
+    chain.then(function (ok) { if (ok) note2.textContent = 'Set to Vac: ' + todo.map(function (r) { return r.name; }).join(', ') + '.'; renderSetupKeep(note2.textContent); });
+  }
   function field(label, id, key, opts) {
     var vals = picked.map(function (r) { return r[key]; });
     var same = vals.every(function (v) { return v === vals[0]; });

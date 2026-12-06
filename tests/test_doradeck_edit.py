@@ -448,6 +448,90 @@ def test_set_room_cleaning_sends_only_the_given_values_and_reports_a_refusal():
         assert "Saved in DoraDeck" in str(e) and "OSError" in e.detail
 
 
+def test_set_room_cleaning_refuses_every_mode_but_vac_before_any_post():
+    import dreame_write as dw
+    sent = []
+    cfg = {"entity": "vacuum.dora_l40"}
+    for bad in (1, 2, 3, -1, 4, True, False, "0", 0.0):
+        with pytest.raises(dw.WriteRefused, match="DoraDeck only moves rooms toward Vac."):
+            dw.set_room_cleaning(cfg, 7, suction=1, cycles=1, post=lambda p, b: sent.append(b), cleaning_mode=bad)
+    assert sent == []
+
+
+def test_set_room_cleaning_mode_zero_sends_vac_with_the_given_suction_and_passes():
+    import dreame_write as dw
+    sent = []
+    cfg = {"entity": "vacuum.dora_l40"}
+    assert dw.set_room_cleaning(cfg, 7, suction=2, cycles=3, post=lambda p, b: sent.append((p, b)), cleaning_mode=0) == {"sent": True}
+    assert sent == [(dw.ROOM_SERVICE, {"entity_id": "vacuum.dora_l40", "segment_id": [7], "suction_level": [2],
+                                       "repeats": [3], "cleaning_mode": [0]})]
+
+
+def test_set_room_cleaning_mode_is_refused_when_suction_or_passes_are_unknown():
+    import dreame_write as dw
+    sent = []
+    cfg = {"entity": "vacuum.dora_l40"}
+    for su, cy in ((None, 1), (1, None), (None, None)):
+        with pytest.raises(dw.WriteRefused, match="Current suction and passes are unknown, so the mode was not sent."):
+            dw.set_room_cleaning(cfg, 7, su, cy, post=lambda p, b: sent.append(b), cleaning_mode=0)
+    assert sent == []
+
+
+def start_mode(tmp_path, monkeypatch, offline=False, settings_pair=(2, 1)):
+    import planner
+    monkeypatch.setattr(planner, "load_config", lambda *a, **k: {"room_settings": {"Kitchen": settings_pair}})
+    state = json.loads(FIXTURE.read_text("utf-8"))
+    if offline:
+        state["state"] = "unavailable"
+    srv = ed.make_server("127.0.0.1", 0, SETTINGS, None, transport=FakeTransport(True), snapshot_dir=tmp_path,
+                         loader=lambda: state, log_dir=tmp_path, map_source=lambda: (CAMERA, PNG))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def test_room_edit_mode_accepts_only_vac_and_sends_one_call_with_the_saved_values(tmp_path, monkeypatch):
+    s = start_mode(tmp_path, monkeypatch)
+    posted = []
+    s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append((p, b)))
+    try:
+        tok = csrf_of(s)
+        for bad in (1, 2, 3, None):
+            status, _, out = call(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "mode", "value": bad}, {"X-CSRF": tok})
+            assert status == 400 and json.loads(out)["error"] == "DoraDeck can only set a room to Vac."
+        assert posted == []
+        status, _, out = call(s, "POST", "/api/room-edit?map=" + SAVED_KEY, {"room": "Kitchen", "field": "mode", "value": 0}, {"X-CSRF": tok})
+        assert status == 409 and posted == []
+        status, _, out = call(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "mode", "value": 0}, {"X-CSRF": tok})
+        assert status == 200 and json.loads(out)["mode"] == 0
+        assert posted == [(ed.dw.ROOM_SERVICE, {"entity_id": "vacuum.dora_l40", "segment_id": [2], "suction_level": [2],
+                                                "repeats": [1], "cleaning_mode": [0]})]
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_room_edit_mode_refused_when_offline_or_passes_unknown(tmp_path, monkeypatch):
+    s = start_mode(tmp_path, monkeypatch, offline=True)
+    posted = []
+    s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append(b))
+    try:
+        tok = csrf_of(s)
+        status, _, out = call(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "mode", "value": 0}, {"X-CSRF": tok})
+        assert status == 409 and "offline" in json.loads(out)["error"] and posted == []
+    finally:
+        s.shutdown()
+        s.server_close()
+    s = start_mode(tmp_path, monkeypatch, settings_pair=(None, None))
+    s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append(b))
+    try:
+        tok = csrf_of(s)
+        status, _, out = call(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "mode", "value": 0}, {"X-CSRF": tok})
+        assert status == 409 and "Current suction and passes are unknown" in json.loads(out)["error"] and posted == []
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
 def test_room_table_rows_carry_area_minutes_plan_settings_and_map_order():
     import edit_core as ec
     cam = {"rooms": {"1": {"name": "Kitchen", "order": 3, "visibility": "Visible"},

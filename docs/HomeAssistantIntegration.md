@@ -66,6 +66,14 @@ Local mode is the only route that talks to the robot on the LAN without the vend
 - A saved floor is read only. DoraDeck makes GET requests for its attributes and picture, makes no robot or service call for it, and shows its rooms as labels with no room selection, setup panel or room table. Switch floors in the Dreame app.
 - Unverified assumptions, to check on a real install: the entity id contains `saved_map`; the floor name is the friendly name with the `Saved Map ` prefix removed (or a `map_name` attribute); the active floor is the vacuum's `selected_map` attribute; the saved camera's attributes carry rooms like the live map camera.
 
+## Room cleaning mode
+
+- Each room object in the map camera attributes can carry an integer `cleaning_mode`: 0 Sweeping (Vac), 1 Mopping, 2 Sweeping and mopping, 3 Mopping after sweeping. Saved (non active) floor cameras carry it. The camera for the floor you applied often has no `cleaning_mode` key, so DoraDeck shows the mode as unknown there.
+- Why it is missing (read from the integration source): the per-room values come only from a `cleanset` field inside the robot's map frame. The integration keeps it when a frame carries it (a freshly created or edited map does) and blanks suction, passes and mode when it never saw one. The Dreame app reads the same settings straight from the cloud, so it can show a mode the integration has not received. The schedule room options carry no mode (the flag byte is always 0x1), so they are no fallback. Applying the floor's map again, or any map edit, makes the robot send a new frame; until then Unknown is the honest answer.
+- The service `dreame_vacuum.vacuum_set_custom_cleaning` takes lists `segment_id`, `suction_level` and `repeats` (all required) and an optional `cleaning_mode` list, for example `[0]`.
+- One-way rule: DoraDeck only moves a room to Vac (0). `set_room_cleaning` in `src/dreame_write.py` refuses every other value before any send, and the room-edit endpoint accepts only 0. A mode is never sent with a guessed suction or pass count; the room's own saved values go with it.
+- The robot is the only store for the mode. DoraDeck keeps no local copy.
+
 ## Open items
 
 - Start, pause and dock from the Home Assistant dashboard were not recorded as verified in this note.
