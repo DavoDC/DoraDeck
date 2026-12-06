@@ -401,3 +401,27 @@ def test_map_falls_back_to_the_last_saved_map_when_the_robot_gives_no_layout(tmp
     finally:
         s.shutdown()
         s.server_close()
+
+
+def test_clear_order_is_refused_while_writes_are_disabled_and_needs_csrf_and_confirm(tmp_path):
+    s = start(tmp_path, transport=FakeTransport(False))
+    try:
+        tok = csrf_of(s)
+        assert call(s, "POST", "/api/clear-order", {"confirm": True})[0] == 403                      # no csrf
+        assert call(s, "POST", "/api/clear-order", {"confirm": True}, {"X-CSRF": tok})[0] == 403     # writes off
+    finally:
+        s.shutdown()
+        s.server_close()
+    s = start(tmp_path, transport=FakeTransport(True))
+    posted = []
+    s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append(b))
+    try:
+        tok = csrf_of(s)
+        assert call(s, "POST", "/api/clear-order", {}, {"X-CSRF": tok})[0] == 400                    # no confirm
+        assert posted == []
+        status, _, out = call(s, "POST", "/api/clear-order", {"confirm": True}, {"X-CSRF": tok})
+        assert status == 200 and json.loads(out)["cleared"] is True
+        assert posted == [{"entity_id": "vacuum.dora_l40", "cleaning_sequence": []}]
+    finally:
+        s.shutdown()
+        s.server_close()

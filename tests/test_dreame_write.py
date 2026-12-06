@@ -267,3 +267,21 @@ def test_build_task_never_builds_a_water_setting():
     with pytest.raises(ValueError, match="vacuum only"):
         w.ds.build_task(20, "13:00", ["Mon"], [4], 1, water=2)
     assert w.ds.build_task(20, "13:00", ["Mon"], [4], 1).split("-")[7] == "0"
+
+
+def test_clear_cleaning_order_saves_the_old_order_then_posts_an_empty_sequence(tmp_path):
+    calls = []
+    s = {"url": "http://x", "token": "t", "entity": "vacuum.dora_l40"}
+    r = w.clear_cleaning_order(s, {"2": 1, "11": 2}, snapshot_dir=tmp_path, post=lambda p, b: calls.append((p, b)))
+    assert r == {"cleared": True}
+    assert calls == [(w.SEQUENCE_SERVICE, {"entity_id": "vacuum.dora_l40", "cleaning_sequence": []})]
+    saved = list(tmp_path.glob("order-*.json"))
+    assert len(saved) == 1 and '"11": 2' in saved[0].read_text(encoding="utf-8")
+
+
+def test_clear_cleaning_order_failure_is_refused_in_plain_words(tmp_path):
+    def boom(p, b):
+        raise OSError("down")
+    with pytest.raises(w.WriteRefused) as e:
+        w.clear_cleaning_order({"url": "http://x", "token": "t", "entity": "vacuum.d"}, {}, snapshot_dir=tmp_path, post=boom)
+    assert "Nothing was changed" in str(e.value) and "OSError" in e.value.detail

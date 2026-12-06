@@ -345,7 +345,7 @@ class EditHandler(BaseHTTPRequestHandler):
             self._send(403, "text/plain; charset=utf-8", "missing or wrong CSRF token\n")
             return
         path = self.path.split("?")[0]
-        if path not in ("/api/preview", "/api/apply", "/__log"):
+        if path not in ("/api/preview", "/api/apply", "/api/clear-order", "/__log"):
             self._send(404, "text/plain; charset=utf-8", "not found\n")
             return
         d = self._body()
@@ -359,6 +359,9 @@ class EditHandler(BaseHTTPRequestHandler):
             state = self._state()
         except Exception as e:
             self._json(503, {"ok": False, "error": f"cannot read the robot ({type(e).__name__})"})
+            return
+        if path == "/api/clear-order":
+            self._clear_order(d, state)
             return
         attrs = state.get("attributes", {}) or {}
         adds, edits, deletes = self._draft(d)
@@ -408,6 +411,38 @@ class EditHandler(BaseHTTPRequestHandler):
                                      replace_tasks=[e["string"] for e in pv["edits"]], delete_mode="omit")
             except dw.WriteRefused as e:
                 self._send_log(e, pv)
+                self._json(409, {"ok": False, "error": str(e)})
+                return
+            self._json(200, {"ok": True, **r})
+        finally:
+            self.write_lock.release()
+
+    def _clear_order(self, d, state):
+        """Turn the custom cleaning order off so the map shows no numbered badges. Same gates as a send."""
+        block = write_block(self)
+        if block:
+            self._json(403, {"ok": False, "error": block})
+            return
+        if d.get("confirm") is not True:
+            self._json(400, {"ok": False, "error": "confirm is required"})
+            return
+        if self._payload(state)["offline"]:
+            self._json(409, {"ok": False, "error": "The robot is offline, so nothing was changed."})
+            return
+        if not self.write_lock.acquire(blocking=False):
+            self._json(409, {"ok": False, "error": "Another write is running. Wait for it to finish."})
+            return
+        try:
+            try:
+                rooms = (self.map_source()[0] or {}).get("rooms", {})
+                previous = {str(k): v.get("order", 0) for k, v in rooms.items()}
+            except Exception:
+                previous = {}
+            try:
+                r = dw.clear_cleaning_order(self.settings, previous, snapshot_dir=self.snapshot_dir or dw.SNAPSHOT_DIR,
+                                            post=getattr(self, "order_post", None))
+            except dw.WriteRefused as e:
+                self._send_log(e, {"new_tasks": [], "edits": [], "deletes": []})
                 self._json(409, {"ok": False, "error": str(e)})
                 return
             self._json(200, {"ok": True, **r})

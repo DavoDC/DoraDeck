@@ -143,6 +143,37 @@ def apply_changes(new_tasks, delete_ids, existing_raw, transport, snapshot_dir=S
     return {"verified": _norm(after) == expected, "read_back": after, "expected": sorted(expected)}
 
 
+SEQUENCE_SERVICE = "/api/services/dreame_vacuum/vacuum_set_cleaning_sequence"  # Tasshack docs: an empty list turns the custom order off
+
+
+def clear_cleaning_order(settings, previous, snapshot_dir=SNAPSHOT_DIR, post=None):
+    """Turn the custom room cleaning order off (the numbered badges on the map). One Home Assistant service call.
+
+    `previous` is {room id: order} as read from the map; it is saved first as the undo record (set the order again in
+    the Dreame app). `post(path, body)` is injectable for tests. The service name is from the integration docs and is
+    unverified on this install.
+    """
+    import json
+    import urllib.request
+    snap = Path(snapshot_dir)
+    snap.mkdir(parents=True, exist_ok=True)
+    (snap / f"order-{time.strftime('%Y%m%d-%H%M%S')}.json").write_text(json.dumps(previous, sort_keys=True) + "\n", encoding="utf-8")
+    body = {"entity_id": settings["entity"], "cleaning_sequence": []}
+
+    def real_post(path, payload):
+        req = urllib.request.Request(settings["url"] + path, data=json.dumps(payload).encode(), method="POST",
+                                     headers={"Authorization": "Bearer " + settings["token"], "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return r.status
+    try:
+        (post or real_post)(SEQUENCE_SERVICE, body)
+    except Exception as e:
+        err = WriteRefused("Home Assistant did not accept the change. Nothing was changed; see the log for details.")
+        err.detail = f"clear order failed after the snapshot: {type(e).__name__}: {e}"
+        raise err from e
+    return {"cleared": True}
+
+
 class ContainerTransport:
     """Runs scripts/ha_container_write.py inside the HA container (it holds the Dreame login).
 

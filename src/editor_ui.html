@@ -767,7 +767,15 @@ function renderMap(m) {
   view.addEventListener('click', function (ev) { if (moved) { ev.stopPropagation(); ev.preventDefault(); moved = false; } }, true);  // a drag is a pan, never a room pick
   window.addEventListener('resize', apply);
   apply();
-  var left = h('div', {class: 'mapleft'}, view, note);
+  var orderBtn = h('button', {class: 'btn quiet', type: 'button', text: 'Remove cleaning order numbers', disabled: offline,
+    title: 'Turns the custom room order off so the map shows no numbered badges. Sent to the robot.',
+    click: function () {
+      if (!window.confirm('Turn the custom room cleaning order off? The numbered badges leave the map. The old order is saved.')) return;
+      api('/api/clear-order', {confirm: true}).then(function (r) {
+        note.textContent = r.ok ? 'Cleaning order turned off. The map redraws in a few seconds.' : ((r.json && r.json.error) || 'Could not change the cleaning order.');
+      });
+    }});
+  var left = h('div', {class: 'mapleft'}, view, note, orderBtn);
   box.appendChild(h('div', {class: 'mapcols'}, left, h('aside', {id: 'setup', class: 'setup', 'aria-label': 'Cleaning setup'})));
   say();
 }
