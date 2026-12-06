@@ -40,6 +40,13 @@ These facts come from the manufacturer's user manual for the L40 Plus (robot mod
 - No separate warranty registration is needed: Dreame Support states on its official forum that the warranty is activated automatically once you receive the product, and that service is based on the invoice and order information (reply dated 2026-08-21, https://forum.dreametech.com/forum.php?mod=viewthread&tid=1966). The Australian "Register Your Machine" page showed "Coming Soon" on 2026-12-05.
 - Keep the purchase document. Opening the robot, rooting its firmware or fitting non-approved hardware can void the warranty.
 
+## Multi-floor houses (app FAQ, not the printed manual)
+
+- The robot keeps one saved map per floor. To clean another floor, move the robot there and select that floor's map in the app.
+- A floor cleaned for the first time needs its map created first: Map Management > Create > Save on the plugin homepage.
+- The self-cleaning function only works if the base station (or self-wash base) is on the same floor as the robot. Otherwise turn self-cleaning off for that floor.
+- Per the printed manual, moving the robot unexpectedly can make it re-position, and it recreates a map if re-positioning fails.
+
 ## Not in the manual
 
 - Behaviour when offline in every case (only the button cases above are covered).
