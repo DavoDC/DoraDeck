@@ -136,7 +136,8 @@ def map_layout(cam):
             (x1, y1), (x2, y2) = to_px(r["x0"], r["y0"]), to_px(r["x1"], r["y1"])
             mode = room_mode(r)
             out.append({"id": int(r["room_id"]), "name": r["name"], "x": round(min(x1, x2)), "y": round(min(y1, y2)),
-                        "w": round(abs(x2 - x1)), "h": round(abs(y2 - y1)), "mode": mode, "mode_name": MODE_NAMES.get(mode)})
+                        "w": round(abs(x2 - x1)), "h": round(abs(y2 - y1)), "mode": mode, "mode_name": MODE_NAMES.get(mode),
+                        "color": ROOM_COLORS.get(r.get("color_index"))})
         except (KeyError, TypeError, ValueError):
             continue
     layout = {"rooms": out}
@@ -193,6 +194,7 @@ def plan_edit(attrs, week=None, settings=None):
 
 
 SUCTION_NAMES = ("Quiet", "Standard", "Intense", "Max")
+ROOM_COLORS = {0: "blue", 1: "yellow", 2: "lightblue", 3: "green"}  # the map camera's color_index, same table as planner.py
 MODE_NAMES = {0: "Vac", 1: "Mop", 2: "Vac & Mop", 3: "Mop after vac"}  # the map camera's cleaning_mode codes
 
 

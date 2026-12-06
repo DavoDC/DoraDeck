@@ -143,6 +143,8 @@ select[data-f=suction][data-v='0'],select[data-f=suction][data-v='1'],select[dat
 .setup{flex:0 0 300px;border:1px solid var(--rule);padding:14px}
 .setup h3{margin:0 0 10px;font-size:15px}
 .setup .roomname{font-size:20px;font-weight:800;line-height:1.2}
+[data-c=yellow]{color:#f2c94c}[data-c=green]{color:#8fd16a}[data-c=lightblue]{color:#7fd0f0}[data-c=blue]{color:#7aa2ff}  /* the room's own map colour, bright enough for the dark theme */
+.mapwrap.own .room[aria-pressed=true] .tag[data-c]{color:var(--on-signal)}
 .setup select[data-m='1'],.setup select[data-m='2'],.setup select[data-m='3']{color:var(--signal);font-weight:600}
 .setup .modes{display:flex;gap:8px;margin-bottom:12px}
 .setup .modes button{flex:1 1 auto;white-space:nowrap;padding-left:10px;padding-right:10px}
@@ -1002,8 +1004,8 @@ function renderMap(m, floor) {  // floor: null for the live floor, else the save
     wrap.appendChild(h('div', {class: 'zzz', 'aria-hidden': 'true', style: 'left:' + (m.robot.x / m.w * 100) + '%;top:' + (m.robot.y / m.h * 100) + '%'},
       h('i', {text: 'z'}), h('i', {text: 'z'}), h('i', {text: 'Z'})));
   }
-  S.mapNames = {};
-  m.rooms.forEach(function (r) { S.mapNames[r.id] = r.name; });
+  S.mapNames = {}; S.colorOf = {};
+  m.rooms.forEach(function (r) { S.mapNames[r.id] = r.name; S.colorOf[r.name] = r.color || ''; });
   m.rooms.forEach(function (r) {
     var b = h('button', {class: 'room', type: 'button', title: r.name, 'aria-pressed': String(S.mapSel.indexOf(r.id) >= 0), disabled: offline || ro,
       style: 'left:' + (r.x / m.w * 100) + '%;top:' + (r.y / m.h * 100) + '%;width:' + (r.w / m.w * 100) + '%;height:' + (r.h / m.h * 100) + '%',
@@ -1013,7 +1015,7 @@ function renderMap(m, floor) {  // floor: null for the live floor, else the save
         if (i >= 0) S.mapSel.splice(i, 1); else S.mapSel.push(r.id);
         b.setAttribute('aria-pressed', String(i < 0)); say();
       }});
-    b.appendChild(h('span', {class: 'tag', text: r.name}));  // our own label, shown only when the image carries none
+    b.appendChild(h('span', {class: 'tag', 'data-c': r.color || '', text: r.name}));  // our own label, shown only when the image carries none
     wrap.appendChild(b);
   });
   function layoutTags() {
@@ -1135,7 +1137,7 @@ function roomTable(rows) {
   rows.forEach(function (r) {
     if (r.minutes != null) tm += r.minutes;
     var cells = {};
-    var tr = h('tr', {'data-room': r.name}, h('td', {text: r.name}),
+    var tr = h('tr', {'data-room': r.name}, h('td', {'data-c': (S.colorOf && S.colorOf[r.name]) || '', text: r.name}),
       r.m2 == null ? h('td', {class: 'dash', text: '\u2013'}) : h('td', {text: (r.rough ? '~' : '') + r.m2.toFixed(1)}),
       r.minutes == null ? h('td', {class: 'dash', text: '\u2013'}) : h('td', {text: String(Math.round(r.minutes))}));
     function both(j) {
@@ -1314,7 +1316,7 @@ function renderSetup() {
     }}));
     return;
   }
-  box.appendChild(h('div', {class: 'field'}, h('span', {class: 'lbl', text: picked.length > 1 ? 'Rooms' : 'Room'}), h('div', {class: 'roomname', text: picked.map(function (r) { return r.name; }).join(', ')})));
+  box.appendChild(h('div', {class: 'field'}, h('span', {class: 'lbl', text: picked.length > 1 ? 'Rooms' : 'Room'}), h('div', {class: 'roomname', 'data-c': picked.length === 1 ? (S.colorOf && S.colorOf[picked[0].name]) || '' : '', text: picked.map(function (r) { return r.name; }).join(', ')})));
   var note2 = h('p', {class: 'mapnote', role: 'status'});
   function sendVac() {  // Vac is the only mode Dora can take; each picked room gets its own room-edit, one after another
     var todo = picked.filter(function (r) { return modeNum(r.mode) !== 0; });

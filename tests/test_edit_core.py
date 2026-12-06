@@ -575,3 +575,9 @@ def test_plan_edit_leaves_tasks_the_robot_already_holds_alone():
     attrs["schedule"] = ";".join(strings[1:])  # one planned task missing: only that one is added
     one = ec.plan_edit(attrs)
     assert len(one["adds"]) == 1 and one["deletes"] == []
+
+
+def test_layout_rooms_carry_their_map_colour_name():
+    assert ec.ROOM_COLORS == {0: "blue", 1: "yellow", 2: "lightblue", 3: "green"}
+    html = open("src/editor_ui.html", encoding="utf-8").read()
+    assert "S.colorOf[r.name] = r.color" in html and "[data-c=yellow]" in html
