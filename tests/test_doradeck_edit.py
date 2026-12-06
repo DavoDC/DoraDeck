@@ -1104,3 +1104,27 @@ def test_room_edit_robot_failure_keeps_the_local_save_warns_logs_and_frees_the_l
     finally:
         s.shutdown()
         s.server_close()
+
+
+def test_map_switch_robot_failure_answers_409_logs_failed_and_frees_the_lock(tmp_path):
+    floors = [{"key": "current", "name": "Down", "active": True}, {"key": SAVED_KEY, "name": "Up", "active": False, "map_id": 13}]
+    state = json.loads(FIXTURE.read_text("utf-8"))
+    state["state"] = "docked"
+    srv = ed.make_server("127.0.0.1", 0, SETTINGS, None, transport=FakeTransport(True), snapshot_dir=tmp_path,
+                         loader=lambda: state, log_dir=tmp_path, map_source=lambda: (CAMERA, PNG),
+                         maps_source=lambda: floors, saved_source=lambda k: (CAMERA, PNG))
+    threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+
+    def boom(path, body):
+        raise ed.dw.WriteRefused("Dora refused the floor change")
+    srv.RequestHandlerClass.order_post = staticmethod(boom)
+    try:
+        tok = csrf_of(srv)
+        status, _, out = call(srv, "POST", "/api/map-switch", {"key": SAVED_KEY}, {"X-CSRF": tok})
+        assert status == 409 and json.loads(out)["ok"] is False
+        assert "FAILED" in (tmp_path / "room-log.log").read_text("utf-8")
+        assert srv.RequestHandlerClass.write_lock.acquire(blocking=False)
+        srv.RequestHandlerClass.write_lock.release()
+    finally:
+        srv.shutdown()
+        srv.server_close()
