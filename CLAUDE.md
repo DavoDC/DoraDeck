@@ -16,7 +16,7 @@ A Python CLI plus ONE local web page (port 8478) for a Dreame L40 Plus robot vac
 
 - `src/dreame_sched.py`: the CLI (parse, read, check, build dry run).
 - `src/doradeck_web.py`: data layer (reads HA, builds the payload; no server). `src/doradeck_edit.py`: the one web server, launcher verbs and tray host.
-- `src/edit_core.py`: draft, review and rebuild of schedule strings. `src/dreame_write.py`: gated writer, disabled.
+- `src/edit_core.py`: draft, review and rebuild of schedule strings. `src/dreame_write.py`: gated writer (David approves each send in the editor).
 - `src/planner.py`: room areas from the map image and the balanced weekly plan (config `config/planner.json`, docs `docs/AreaPlanner.md`).
 - `src/launcher.py`, `src/tray.py`, `src/app_icon.py`: windowless launch, tray icon, shared icon.
 - `scripts/DoraDeck.bat` (launcher), `scripts/ui_check.py` (browser check against the offline fixture).
@@ -41,5 +41,13 @@ A Python CLI plus ONE local web page (port 8478) for a Dreame L40 Plus robot vac
 
 ## Open unknowns
 
-The meaning of byte 2 (0x11) in room options, the robot's delete action (unverified), and the write route into Home Assistant (no schedule write service exists). See `docs/ScheduleFormat.md` and `docs/HomeAssistantIntegration.md`.
+The meaning of byte 2 (0x11) in room options. See `docs/ScheduleFormat.md` and `docs/HomeAssistantIntegration.md`.
+
+## Robot facts (verified live 2026-12-06)
+
+- The robot holds at most 10 tasks. Omitting a task from the written list does NOT delete it, and a write over the cap silently drops the new tasks.
+- Delete is action siid 8 aiid 1, piid 3, and the task id MUST be a string: an int answers code 0 and deletes nothing. DoraDeck deletes first, then writes.
+- Task ids come from a robot counter and are never reused, so they only climb.
+- The HA `schedule` attribute lags the robot. Ground truth is the container script `read` mode (see `docs/HomeAssistantIntegration.md`). Every login costs seconds, so batch work into one call.
+- Every send writes one detailed line to `data/logs/send-log.log` (before, sent, read-back, missing, unexpected).
 - After every change to src, run `python src/doradeck_edit.py --launch` (hot reload) before the final reply and say so; a stale server showed old behaviour (David 2026-12-06).
