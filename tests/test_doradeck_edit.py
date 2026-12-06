@@ -678,3 +678,16 @@ def test_floor_buttons_size_to_their_text_so_the_active_marker_is_not_clipped():
     assert rule and "white-space:nowrap" in rule.group(1) and "flex:none" in rule.group(1)
     # the marker must not reuse .live, the 10px status dot, which crushed the word to 10px wide
     assert "class: 'floormark'" in ui and "class: 'live', text: 'Active'" not in ui
+
+
+def test_numbered_saved_map_cameras_are_listed_and_the_live_floor_copy_is_dropped():
+    """Real integration ids are camera.<device>_map_<n>, with the floor name in the friendly name."""
+    states = [
+        {"entity_id": "vacuum.dora_l40", "state": "docked", "attributes": {"selected_map": "DownstairsMap"}},
+        {"entity_id": "camera.dora_l40_map", "state": "2026-12-06T20:19:15", "attributes": {"friendly_name": "Dora L40+ Current Map"}},
+        {"entity_id": "camera.dora_l40_map_1", "state": "2026-12-06T20:18:59", "attributes": {"friendly_name": "Dora L40+ Saved Map Downstairsmap", "map_name": "DownstairsMap"}},
+        {"entity_id": "camera.dora_l40_map_2", "state": "2026-12-06T16:47:48", "attributes": {"friendly_name": "Dora L40+ Saved Map Upstairsmap", "map_name": "UpstairsMap"}},
+    ]
+    got = ed.map_entries(states, "vacuum.dora_l40")
+    assert [m["key"] for m in got] == ["current", "camera.dora_l40_map_2"]
+    assert got[1]["active"] is False

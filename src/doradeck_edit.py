@@ -87,7 +87,7 @@ def ha_map(settings):
 
 CURRENT_KEY = "current"
 CURRENT_NAME = "Current map"
-SAVED_PREFIX = re.compile(r"^saved map(\s+|$)", re.IGNORECASE)
+SAVED_PREFIX = re.compile(r"^(?:.*?saved map)?\s*", re.IGNORECASE)  # drops "<device> Saved Map " too
 MAP_TTL = 30
 
 
@@ -98,7 +98,7 @@ def active_floor_name(attrs):
 def _saved_name(camera):
     """The floor's name from its camera: the friendly name with 'Saved Map ' stripped, else a map_name attribute."""
     attrs = camera.get("attributes") or {}
-    for raw in (attrs.get("friendly_name"), attrs.get("map_name")):
+    for raw in (attrs.get("map_name"), attrs.get("friendly_name")):
         name = SAVED_PREFIX.sub("", str(raw or "")).strip()
         if name:
             return name
@@ -110,9 +110,11 @@ def map_entries(states, entity):
     vac = next((s for s in states if s.get("entity_id") == entity), {})
     active = active_floor_name(vac.get("attributes"))
     found = []
+    dev = re.escape(entity.split(".", 1)[-1])
+    numbered = re.compile(r"^camera\." + dev + r"_map_\d+$")  # the integration's real ids: camera.<device>_map_<n>
     for s in states:
         eid = str(s.get("entity_id", ""))
-        if not (eid.startswith("camera.") and "saved_map" in eid):
+        if not (eid.startswith("camera.") and ("saved_map" in eid or numbered.match(eid))):
             continue
         name = _saved_name(s)
         if name and name.casefold() != active.casefold():  # a saved copy of the live floor is the same floor
