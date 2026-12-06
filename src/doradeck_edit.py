@@ -593,6 +593,22 @@ def make_server(host, port, settings, fixture, transport=None, snapshot_dir=None
     return QuietServer((host, port), handler)
 
 
+def source_snapshot(src_dir=None):
+    """mtime of every served source file; two different snapshots mean the code changed."""
+    d = Path(src_dir) if src_dir else Path(__file__).resolve().parent
+    return {f.name: f.stat().st_mtime_ns for f in d.iterdir() if f.suffix in (".py", ".html")}
+
+
+def watch_source(on_change, interval=1.0, src_dir=None, stop=None):
+    """Poll the source files; call on_change once when any file is added, removed or edited (BL-2 hot reload)."""
+    stop = stop or threading.Event()
+    base = source_snapshot(src_dir)
+    while not stop.wait(interval):
+        if source_snapshot(src_dir) != base:
+            on_change()
+            return
+
+
 def main(argv):
     t0 = time.time()
     ap = argparse.ArgumentParser(description="DoraDeck schedule editor")
@@ -600,6 +616,7 @@ def main(argv):
     ap.add_argument("--fixture", help="saved HA state JSON (offline, sending always refused)")
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--no-pause", action="store_true", help="launcher flag; ignored here")
+    ap.add_argument("--watch", action="store_true", help="dev: restart on the latest code when a source file changes (page reloads itself)")
     ap.add_argument("--no-tray", action="store_true", help="no tray icon (also DORADECK_NO_TRAY=1)")
     verbs = ap.add_mutually_exclusive_group()
     verbs.add_argument("--launch", action="store_true", help="start windowless, replace an earlier DoraDeck, open the page")
@@ -638,11 +655,13 @@ def main(argv):
     if not args.no_browser:
         import webbrowser
         webbrowser.open(url)
+    def reload_self():  # the launcher replaces this process with a fresh one on the latest code
+        subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--launch", "--no-browser", "--port", str(args.port)],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if args.watch:
+        threading.Thread(target=watch_source, args=(reload_self,), daemon=True).start()
     if not args.no_tray and tray.requested():
-        def reload_self():  # the launcher replaces this process with a fresh one on the latest code
-            subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--launch", "--no-browser", "--port", str(args.port)],
-                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         tray.start(args.port, on_quit=lambda: threading.Thread(target=srv.shutdown, daemon=True).start(), on_reload=reload_self)
     try:
         srv.serve_forever()
