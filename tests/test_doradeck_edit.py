@@ -751,7 +751,7 @@ def test_page_scripts_and_styles_all_carry_the_nonce_placeholder():
 
 def test_page_has_the_floor_switcher_wording_and_asks_for_the_map_key():
     ui = ed.UI_FILE.read_text("utf-8")
-    assert "Not the active floor, read only. " in ui and "/api/map-switch" in ui and "window.confirm" in ui
+    assert "read only." in ui and "floorswitch" in ui and "/api/map-switch" in ui and "window.confirm" in ui
     assert "That floor's map is not available right now." in ui
     assert "/api/maps" in ui and "encodeURIComponent(key)" in ui
 

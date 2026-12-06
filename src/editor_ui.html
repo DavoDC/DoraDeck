@@ -261,6 +261,12 @@ input[type=time],input[type=text]{border:2px solid var(--mute);background:var(--
 .seg button[aria-checked=true]{background:var(--signal);color:var(--on-signal)}
 .floorbar{margin:0 0 12px}
 .floorbar:empty{display:none}
+.floorswitch{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:-4px 0 12px;padding:8px 12px;border-left:4px solid var(--signal);background:var(--panel,rgba(255,255,255,.04));border-radius:6px}
+.floorswitch[hidden]{display:none}
+.floorswitch .why{flex:1 1 220px;color:var(--mute)}
+.floorswitch .switchfloor{padding:8px 16px;font-weight:700;background:var(--signal);color:var(--on-signal);border:0;border-radius:6px;cursor:pointer}
+.floorswitch .switchfloor:disabled{opacity:.45;cursor:not-allowed}
+.floorswitch .switchfloor:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .floorbar .seg button{padding:6px 14px;white-space:nowrap;flex:none}
 .floorbar .seg button[aria-pressed=true]{background:var(--signal);color:var(--on-signal)}
 .floorbar .seg button:focus-visible{outline:3px solid var(--ink);outline-offset:-3px}
@@ -299,7 +305,7 @@ details code{display:block;word-break:break-all;margin:4px 0}
 <header id="top"><img src="/icon.png" alt=""><h1>DoraDeck</h1></header>
 <div id="banners"></div>
 <main id="week" class="week" aria-label="Weekly schedule, Monday first"><div class="loading" role="status">Reading the robot schedule...</div></main>
-<section id="pane-map" class="pane mappane" aria-label="Map"><h2>Map</h2><div id="floors" class="floorbar"></div><p id="modewarn" class="modewarn" role="status" hidden></p><div id="mapbox"><div class="loading" role="status">Loading the robot map...</div></div></section>
+<section id="pane-map" class="pane mappane" aria-label="Map"><h2>Map</h2><div id="floors" class="floorbar"></div><div id="floorswitch" class="floorswitch" hidden></div><p id="modewarn" class="modewarn" role="status" hidden></p><div id="mapbox"><div class="loading" role="status">Loading the robot map...</div></div></section>
 <section id="pane-table" class="pane" aria-label="Map table"><h2>Map table</h2><div id="tablebox"><div class="loading" role="status">Loading the rooms...</div></div></section>
 <section id="pane-settings" class="pane" aria-label="Settings"><h2>Settings</h2><p class="mapnote">How the robot is set up, as Home Assistant reports it. View only here; change them in the Dreame app or Home Assistant.</p><div id="settings-body"></div></section>
 <div id="bar" class="bar"></div>
@@ -988,23 +994,33 @@ function renderMap(m, floor) {  // floor: null for the live floor, else the save
   var offline = !!(S.data && S.data.offline);  // a saved map is for looking at, so nothing on it can be picked
   var wrap = h('div', {class: 'mapwrap'}, h('img', {src: '/api/map.png?t=' + Date.now() + (ro ? '&map=' + encodeURIComponent(floor.key) : ''), alt: 'Robot map', draggable: 'false', width: String(m.w), height: String(m.h)}));
   var note = h('p', {class: 'mapnote', role: 'status'});
+  var swbox = $('floorswitch');
+  swbox.hidden = !ro; clear(swbox);
+  function paintSwitch(note) {  // the switch lives under the floor tabs, where the floor is chosen, never below the map
+    if (!ro) return;
+    var docked = S.data && S.data.robot && S.data.robot.state === 'docked';
+    var act = (S.maps.filter(function (f) { return f.active; })[0] || {}).name || 'the other floor';
+    var sw = h('button', {type: 'button', class: 'switchfloor', disabled: !docked, text: 'Make ' + floor.name + ' active', click: function () {
+      if (!window.confirm('Switch Dora to ' + floor.name + '?
+
+She stays docked and nothing starts cleaning. Her schedule and settings are not changed.')) return;
+      sw.disabled = true;
+      api('/api/map-switch', {key: floor.key}).then(function (res) {
+        if (res.ok) { S.floor = 'current'; S.mapSel = []; loadMap(); return; }
+        why.textContent = (res.json && res.json.error) || 'Dora did not switch floors. See the log for details.';
+        sw.disabled = false;
+      });
+    }});
+    var why = h('span', {class: 'why', role: 'status', text: docked ? 'Dora is on ' + act + '. Nothing starts cleaning.' : 'Dora must be docked to switch floors.'});
+    clear(swbox); swbox.appendChild(why); swbox.appendChild(sw);
+  }
   var img = wrap.firstChild, drawn = false;
   img.addEventListener('load', function () { drawn = true; wrap.classList.add('ready'); say(); });  // hidden until fully loaded, so a half-drawn PNG never shows blurry
   function say() {
     if (!drawn) { note.textContent = 'Drawing the map. The robot can take a few seconds.'; return; }
     if (ro) {
-      note.textContent = 'Viewing ' + floor.name + '. Not the active floor, read only. ';
-      var docked = S.data && S.data.robot && S.data.robot.state === 'docked';
-      var sw = h('button', {type: 'button', class: 'switchfloor', disabled: !docked, title: docked ? '' : 'Dora must be docked to switch floors', text: 'Switch Dora to ' + floor.name, click: function () {
-        if (!window.confirm('Switch Dora to ' + floor.name + '?\n\nShe stays docked and nothing starts cleaning. Her schedule and settings are not changed.')) return;
-        sw.disabled = true;
-        api('/api/map-switch', {key: floor.key}).then(function (res) {
-          if (res.ok) { S.floor = 'current'; S.mapSel = []; loadMap(); return; }
-          note.textContent = (res.json && res.json.error) || 'Dora did not switch floors. See the log for details.';
-          sw.disabled = false;
-        });
-      }});
-      note.appendChild(sw);
+      note.textContent = 'Viewing ' + floor.name + ', read only.';
+      paintSwitch(note);
     } else {
       var old = m.stale_at ? 'Last saved map from ' + String(m.stale_at).replace('T', ' ') + ' (robot offline). ' : '';
       note.textContent = old + (S.mapSel.length ? 'Selected: ' + S.mapSel.map(roomName).join(', ') + '. Starting a clean from here comes later.' : '' + (offline ? 'Robot offline: the map is view only.' : 'Click rooms on the map to select them.'));
