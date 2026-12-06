@@ -261,9 +261,9 @@ input[type=time],input[type=text]{border:2px solid var(--mute);background:var(--
 .seg button[aria-checked=true]{background:var(--signal);color:var(--on-signal)}
 .floorbar{margin:0 0 12px}
 .floorbar:empty{display:none}
-.floorswitch{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:-4px 0 12px;padding:8px 12px;border-left:4px solid var(--signal);background:var(--panel,rgba(255,255,255,.04));border-radius:6px}
+.floorswitch{display:flex;width:fit-content;max-width:100%;align-items:center;gap:12px;flex-wrap:wrap;margin:-4px 0 12px;padding:8px 12px;border-left:4px solid var(--signal);background:var(--panel,rgba(255,255,255,.04));border-radius:6px}
 .floorswitch[hidden]{display:none}
-.floorswitch .why{flex:1 1 220px;color:var(--mute)}
+.floorswitch .why{flex:0 1 auto;color:var(--mute)}
 .floorswitch .switchfloor{padding:8px 16px;font-weight:700;background:var(--signal);color:var(--on-signal);border:0;border-radius:6px;cursor:pointer}
 .floorswitch .switchfloor:disabled{opacity:.45;cursor:not-allowed}
 .floorswitch .switchfloor:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
@@ -1010,7 +1010,7 @@ function renderMap(m, floor) {  // floor: null for the live floor, else the save
       });
     }});
     var why = h('span', {class: 'why', role: 'status', text: docked ? 'Dora is on ' + act + '. Nothing starts cleaning.' : 'Dora must be docked to switch floors.'});
-    clear(swbox); swbox.appendChild(why); swbox.appendChild(sw);
+    clear(swbox); swbox.appendChild(sw); swbox.appendChild(why);
   }
   var img = wrap.firstChild, drawn = false;
   img.addEventListener('load', function () { drawn = true; wrap.classList.add('ready'); say(); });  // hidden until fully loaded, so a half-drawn PNG never shows blurry
