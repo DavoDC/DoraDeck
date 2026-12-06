@@ -1083,3 +1083,24 @@ def test_reading_the_app_never_writes_the_schedule_even_with_writes_enabled(tmp_
     finally:
         s.shutdown()
         s.server_close()
+
+
+def test_room_edit_robot_failure_keeps_the_local_save_warns_logs_and_frees_the_lock(tmp_path, monkeypatch):
+    s, saved = start_setting(tmp_path, monkeypatch, (2, 3))
+
+    def boom(path, body):
+        raise ed.dw.WriteRefused("Dora said no")
+    s.RequestHandlerClass.order_post = staticmethod(boom)
+    try:
+        tok = csrf_of(s)
+        status, _, out = call(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "suction", "value": 3}, {"X-CSRF": tok})
+        res = json.loads(out)
+        assert status == 200 and res["robot"] is False and "did not accept it" in res["warning"]
+        assert saved["Kitchen"] == (3, 3)  # the local plan keeps the change
+        log = (tmp_path / "room-log.log").read_text("utf-8")
+        assert "FAILED" in log and "Kitchen" in log
+        assert s.RequestHandlerClass.write_lock.acquire(blocking=False)  # the lock was released
+        s.RequestHandlerClass.write_lock.release()
+    finally:
+        s.shutdown()
+        s.server_close()
