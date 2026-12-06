@@ -123,7 +123,7 @@ def launch(port, open_browser=True, config_path=CONFIG_PATH, owner_of=port_owner
             if not owner_of(port):
                 break
             sleep(0.1)
-    cmd = [_pythonw(), str(SCRIPT), "--no-browser", "--watch", "--port", str(port)]
+    cmd = [_pythonw(), str(SCRIPT), "--no-browser", "--port", str(port)]
     spawn(cmd, NO_WINDOW | DETACHED)
     for _ in range(READY_SECONDS * 10):
         if (info_of(port) or {}).get("repo") == "DoraDeck":
