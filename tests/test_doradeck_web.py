@@ -71,3 +71,9 @@ def test_robot_name_collapses_repeated_ha_friendly_name():
     assert robot_name({"friendly_name": "Dora L40+  Dora L40+"}) == "Dora L40+"
     assert robot_name({"friendly_name": "Dora"}) == "Dora"
     assert robot_name({}) == "Dora"
+
+
+def test_intensive_carpet_cleaning_is_a_read_only_setting():
+    state = {"state": "docked", "attributes": {"intensive_carpet_cleaning": True, "schedule": []}}
+    p = web.build_payload(state, "vacuum.dora_l40", "fixture")
+    assert p["robot_settings"]["intensive_carpet_cleaning"] is True

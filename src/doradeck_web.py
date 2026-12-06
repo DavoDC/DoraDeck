@@ -85,7 +85,7 @@ def _schedule_key(attrs):
     return None
 
 
-SETTING_KEYS = ("suction_level", "cleaning_route", "carpet_boost", "obstacle_avoidance", "resume_cleaning", "self_clean",
+SETTING_KEYS = ("suction_level", "cleaning_route", "carpet_boost", "intensive_carpet_cleaning", "obstacle_avoidance", "resume_cleaning", "self_clean",
                 "auto_empty_mode", "auto_dust_collecting", "auto_drying", "off_peak_charging", "volume", "child_lock",
                 "firmware_version", "timezone", "main_brush_left", "side_brush_left", "filter_left", "sensor_dirty_left")
 
