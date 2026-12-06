@@ -1137,7 +1137,7 @@ function roomTable(rows) {
   var status = h('p', {class: 'mapnote', role: 'status'});
   var COLS = [['Room', 'name'], ['m\u00b2', 'm2'], ['Min', 'minutes'], ['Mode', 'mode'], ['Suction', 'suction_id'], ['Cycles', 'cycles'], ['Per week', 'weekly'], ['Order', 'order']];
   var body = h('tbody');
-  var tm = 0;
+  var tm = 0, wkCells = [];
   function confirmRoom(room, field, oldVal, sel) {  // BL-136: nothing reaches the robot without a click on OK
     var now = sel.options[sel.selectedIndex].text, was = 'Not set';
     for (var i = 0; i < sel.options.length; i++) if (sel.options[i].value === String(oldVal == null ? '' : oldVal)) was = sel.options[i].text;
@@ -1185,6 +1185,7 @@ function roomTable(rows) {
     cells.su = pickCell(r, 'suction', SUCTION.map(function (n, i) { return [i, n]; }), r.suction_id, both);
     cells.cy = pickCell(r, 'cycles', [1, 2, 3].map(function (n) { return [n, String(n)]; }), r.cycles, both);
     cells.wk = pickCell(r, 'weekly', r.daily ? [[7, 'Daily']] : [[1, '1'], [2, '2']], r.weekly, function (j, v) { r.weekly = v; totals(); });
+    wkCells.push({r: r, sel: cells.wk.firstChild});
     cells.or = pickCell(r, 'order', rows.map(function (x, i) { return [i + 1, String(i + 1)]; }), r.order, function (j, v) {
       r.order = v; totals();
       setTimeout(loadMap, 3000); setTimeout(loadMap, 9000);  // the robot takes a few seconds to draw its new numbers
@@ -1254,8 +1255,16 @@ function roomTable(rows) {
       h('li', {}, h('b', {text: 'Order'}), ': sent to the robot at once.'),
       h('li', {text: 'Darker means more. ~ means partly hidden on the map.'})),
     wkInfo);
+  var setAll = h('select', {'aria-label': 'Set Per week for every room'}, h('option', {value: '', text: 'Set all rooms...'}),
+    h('option', {value: '1', text: 'All 1 per week'}), h('option', {value: '2', text: 'All 2 per week'}));
+  setAll.addEventListener('change', function () {  // BL-157: Per week only; it is kept in DoraDeck, nothing goes to the robot
+    var v = setAll.value; setAll.value = '';
+    if (!v || !window.confirm('Set every room to ' + v + ' per week?\n\nThis is saved in DoraDeck only. Daily rooms stay daily.')) return;
+    wkCells.forEach(function (c) { if (!c.r.daily && !c.sel.disabled && c.sel.value !== v) { c.sel.value = v; c.sel.dispatchEvent(new Event('change')); } });
+  });
+  var setAllRow = h('tr', {class: 'setall'}, h('td', {colspan: '8'}, setAll));
   var tbl = h('table', {}, h('thead', {}, headRow), body,
-    h('tfoot', {}, h('tr', {}, h('td', {text: 'Totals'}), tot.m2, tot.min, tot.mode, tot.su, tot.cy, tot.wk, tot.ord)));
+    h('tfoot', {}, h('tr', {}, h('td', {text: 'Totals'}), tot.m2, tot.min, tot.mode, tot.su, tot.cy, tot.wk, tot.ord), setAllRow));
   totals(); setTimeout(sortBody, 0);
   return h('section', {class: 'roomtab', id: 'roomtab', 'aria-label': 'Rooms'}, h('h3', {text: 'Rooms'}), status, h('div', {class: 'tabcols'}, tbl, info),
     h('span'));

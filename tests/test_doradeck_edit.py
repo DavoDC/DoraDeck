@@ -1186,3 +1186,11 @@ def test_live_table_reads_each_rooms_own_values_with_get_only(monkeypatch):
     cam = {"rooms": {"2": {"name": "Kitchen", "room_id": 2}, "3": {"name": "Hall", "room_id": 3}}}
     assert ed.EditHandler._live_table(h, cam) == {"Kitchen": (3, 2)}
     assert seen and all(p.startswith("/api/states/select.") for p in seen)
+
+
+def test_rooms_table_has_a_confirmed_set_all_for_per_week_only():
+    """BL-157 slice: one confirm, then each room saves through the normal Per week path (local only, never the robot)."""
+    html = (Path(__file__).resolve().parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    block = html.split("var setAll = h('select'", 1)[1].split("var setAllRow", 1)[0]
+    assert "window.confirm(" in block and "DoraDeck only" in block and "c.r.daily" in block
+    assert "'/api/room-edit'" not in block and "suction" not in block.lower()
