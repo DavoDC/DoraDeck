@@ -24,6 +24,7 @@ import urllib.request
 from pathlib import Path
 
 PLAN_TIME = "13:00"
+EXTRA_TIME = "14:00"  # second task of the day: the other rooms, an hour after the daily base rooms
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = REPO_ROOT / "config" / "config.json"
 DEFAULTS = {"url": "http://localhost:8123", "token": None, "entity": "vacuum.dora_l40"}
@@ -120,8 +121,8 @@ def check_plan(tasks):
     for t in tasks:
         if not t["enabled"]:
             problems.append(f'task {t["id"]} is disabled')
-        if t["time"] != PLAN_TIME and t["options"] is not None:
-            problems.append(f'task {t["id"]} runs at {t["time"]}, plan is {PLAN_TIME}')
+        if t["time"] not in (PLAN_TIME, EXTRA_TIME) and t["options"] is not None:
+            problems.append(f'task {t["id"]} runs at {t["time"]}, plan is {PLAN_TIME} or {EXTRA_TIME}')
         if t["options"] is None:
             problems.append(f'task {t["id"]} has options 0 (looks like Global cleaning, cleans every room)')
     return problems

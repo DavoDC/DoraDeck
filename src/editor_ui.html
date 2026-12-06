@@ -33,7 +33,7 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .mapwrap img{display:block;width:auto;height:auto;max-width:100%;max-height:max(240px,calc(100vh - 340px));opacity:0}
 .mapwrap.ready img{opacity:1}
 .mapwrap .room .tag{display:none}
-.mapwrap.own .room .tag{display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(14,18,24,.94);color:#fff;border-radius:999px;padding:6px 22px;min-width:150px;text-align:center;font-size:16px;box-shadow:0 0 0 3px #fff;font-weight:700;white-space:nowrap;pointer-events:none}
+.mapwrap.own .room .tag{display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(14,18,24,.94);color:#fff;border-radius:999px;padding:2px 9px;font-size:15px;line-height:1.25;box-shadow:0 0 0 2px #fff;font-weight:700;white-space:nowrap;pointer-events:none}
 .mapwrap.own .room[aria-pressed=true] .tag{background:var(--signal);color:var(--on-signal)}
 .halink{display:inline-block;white-space:nowrap;margin:4px 0 14px;padding:8px 14px;border:1px solid var(--rule);border-radius:8px;background:var(--card);color:inherit;font-weight:600;text-decoration:none}
 .halink:hover{background:var(--accent,#f5c518);color:#111}
@@ -59,13 +59,14 @@ body[data-tab=map]{overflow:hidden}
 @media (min-width:1200px){.mapcols{grid-template-columns:auto minmax(340px,1fr)}}
 .mapside{height:0;min-height:100%;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .mapside .setup{min-width:0;overflow:auto}
-.roomtab{border:1px solid var(--rule);padding:14px;max-width:1280px}
-.tabcols{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start}
+.roomtab{border:1px solid var(--rule);padding:14px;max-width:none}
+.tabcols{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:28px;align-items:start}
 @media (max-width:1000px){.tabcols{grid-template-columns:minmax(0,1fr)}}
 .roominfo{border-left:1px solid var(--rule);padding:0 0 0 20px;color:var(--mute)}
 .roominfo h4{margin:0 0 8px;color:var(--ink);font-size:14px}
 .roominfo ul{margin:0 0 12px;padding-left:18px;display:grid;gap:6px}
 .roominfo b{color:var(--ink)}
+.roomwarn{margin:0 0 12px;padding:8px 10px;border-left:3px solid var(--signal);background:var(--card);color:var(--ink)}
 select[data-f=weekly][data-v='1']{background-color:rgba(180,130,255,.20)}
 select[data-f=weekly][data-v='2']{background-color:rgba(180,130,255,.50)}
 select[data-f=weekly][data-v='7']{background-color:rgba(180,130,255,.75)}
@@ -801,6 +802,27 @@ function renderMap(m) {
     b.appendChild(h('span', {class: 'tag', text: r.name}));  // our own label, shown only when the image carries none
     wrap.appendChild(b);
   });
+  function layoutTags() {
+    var W = wrap.clientWidth, H = wrap.clientHeight; if (!W) return;
+    var it = [].slice.call(wrap.querySelectorAll('.room')).map(function (b) {
+      var t = b.querySelector('.tag'); t.style.transform = '';
+      return {t: t, w: t.offsetWidth, h: t.offsetHeight, x: b.offsetLeft + b.offsetWidth / 2, y: b.offsetTop + b.offsetHeight / 2};
+    });
+    function clamp(a) { a.x = Math.min(W - a.w / 2 - 2, Math.max(a.w / 2 + 2, a.x)); a.y = Math.min(H - a.h / 2 - 2, Math.max(a.h / 2 + 2, a.y)); }
+    var o = it.map(function (a) { return {x: a.x, y: a.y}; });
+    it.forEach(clamp);
+    for (var n = 0; n < 60; n++) {
+      var moved = false;
+      for (var i = 0; i < it.length; i++) for (var j = i + 1; j < it.length; j++) {
+        var a = it[i], b = it[j], ox = (a.w + b.w) / 2 + 4 - Math.abs(a.x - b.x), oy = (a.h + b.h) / 2 + 3 - Math.abs(a.y - b.y);
+        if (ox > 0 && oy > 0) { var d = (oy / 2 + 1) * (a.y <= b.y ? 1 : -1); a.y -= d; b.y += d; moved = true; }
+      }
+      it.forEach(clamp); if (!moved) break;
+    }
+    it.forEach(function (a, k) { a.t.style.transform = 'translate(calc(-50% + ' + (a.x - o[k].x) + 'px), calc(-50% + ' + (a.y - o[k].y) + 'px))'; });
+  }
+  if (window.ResizeObserver) new ResizeObserver(layoutTags).observe(wrap);
+  setTimeout(layoutTags, 0);
   wrap.classList.add('own');  // a saved map still has the old baked-in labels
   var T = {k: 1, x: 0, y: 0}, MAXK = 5;
   var view = h('div', {class: 'mapview', 'aria-label': 'Map. Scroll or use the zoom buttons to magnify, drag to move.'});
@@ -948,14 +970,15 @@ function roomTable(rows) {
     tot.m2.textContent = m2.toFixed(1); tot.min.textContent = String(Math.round(min));
     tot.su.textContent = su + ' of ' + rows.length + ' set'; tot.cy.textContent = cy + ' passes';
     tot.wk.textContent = wk + ' cleans'; tot.ord.textContent = ord + ' ordered';
-    wkInfo.textContent = 'One clean of every room is ' + Math.round(min) + ' minutes. The planned week is about ' + Math.round(wmin) + ' minutes.';
+    wkInfo.textContent = 'One of each room: ' + Math.round(min) + ' min. Planned week: about ' + Math.round(wmin) + ' min.';
   }
-  var info = h('aside', {class: 'roominfo', 'aria-label': 'About this table'}, h('h4', {text: 'How to read this'}),
+  var info = h('aside', {class: 'roominfo', 'aria-label': 'About this table'}, h('h4', {text: 'What you see here'}),
+    h('p', {class: 'roomwarn', text: 'These are this app’s plan settings. The robot and its own app only get them when you press Load weekly plan.'}),
     h('ul', {},
-      h('li', {}, h('b', {text: 'Suction'}), ' (blue) and ', h('b', {text: 'Cycles'}), ' (green) are what Load weekly plan sends to new tasks. Default leaves a room at the robot setting.'),
-      h('li', {}, h('b', {text: 'Per week'}), ' (violet) is how many times the planner cleans a room each week. It is kept in this app only, never on the robot.'),
-      h('li', {}, h('b', {text: 'Order'}), ' is sent to the robot as soon as you pick it.'),
-      h('li', {text: 'Darker means more. A ~ marks an area that is partly hidden on the map.'})),
+      h('li', {}, h('b', {text: 'Suction'}), ' (blue) and ', h('b', {text: 'Cycles'}), ' (green): used by Load weekly plan.'),
+      h('li', {}, h('b', {text: 'Per week'}), ' (violet): how often a room is cleaned. Kept in this app.'),
+      h('li', {}, h('b', {text: 'Order'}), ': sent to the robot at once.'),
+      h('li', {text: 'Darker means more. ~ means partly hidden on the map.'})),
     wkInfo);
   var tbl = h('table', {}, h('thead', {}, headRow), body,
     h('tfoot', {}, h('tr', {}, h('td', {text: 'Totals'}), tot.m2, tot.min, tot.su, tot.cy, tot.wk, tot.ord)));

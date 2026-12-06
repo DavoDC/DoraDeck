@@ -88,8 +88,10 @@ def test_plan_edit_adds_week_and_deletes_every_existing_task():
     names = list(dict.fromkeys(ec.ds.BASE_ROOMS + [n for ex in ec.ds.WEEK_EXTRAS.values() for n in ex]))
     attrs["rooms"] = {"M": [{"id": i + 2, "name": n} for i, n in enumerate(names)]}
     e = ec.plan_edit(attrs)
-    assert len(e["adds"]) == 7 and sorted(e["deletes"]) == [5, 11]
-    assert e["adds"][0]["days"] == ["Mon"]
+    assert sorted(e["deletes"]) == [5, 11]
+    assert e["adds"][0]["days"] == list(ec.DISPLAY_DAYS) and e["adds"][0]["time"] == ec.ds.PLAN_TIME
+    assert len(e["adds"]) <= 8 and all(a["time"] == ec.ds.EXTRA_TIME and len(a["days"]) == 1 for a in e["adds"][1:])
+    assert all(set(a["rooms"]).isdisjoint(e["adds"][0]["rooms"]) for a in e["adds"][1:])
 
 
 def test_plan_edit_reports_missing_rooms():

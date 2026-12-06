@@ -142,7 +142,7 @@ def map_layout(cam):
 
 
 def plan_edit(attrs, week=None, settings=None):
-    """The weekly plan as a draft: 7 adds plus deleting every task now on the robot.
+    """The weekly plan as a draft: one daily task for the base rooms (13:00, every day) plus one 14:00 task per day that has extra rooms, and deleting every task now on the robot.
     week = (base rooms, {day: extra rooms}) from the planner; None uses the plan file.
     settings = {room name: (suction, cycles)}; None uses the plan file's settings. Rooms not listed stay at the robot default."""
     settings = ds.PLAN_SETTINGS if settings is None else settings
@@ -153,13 +153,19 @@ def plan_edit(attrs, week=None, settings=None):
     if missing:
         return {"adds": [], "deletes": [], "missing": missing}
     adds = []
-    for day in DISPLAY_DAYS:
-        rooms = [by_name[n] for n in base + extras[day]]
-        add = {"days": [day], "time": ds.PLAN_TIME, "rooms": rooms}
-        planned = {str(by_name[n]): list(settings[n]) for n in base + extras[day] if n in settings}
+
+    def add_task(days, time, names):
+        add = {"days": list(days), "time": time, "rooms": [by_name[n] for n in names]}
+        planned = {str(by_name[n]): list(settings[n]) for n in names if n in settings}
         if planned:
             add["settings"] = planned
         adds.append(add)
+
+    if base:
+        add_task(DISPLAY_DAYS, ds.PLAN_TIME, base)
+    for day in DISPLAY_DAYS:
+        if extras.get(day):
+            add_task([day], ds.EXTRA_TIME, list(extras[day]))
     return {"adds": adds, "deletes": sorted(t["id"] for t in _tasks(attrs)), "missing": []}
 
 

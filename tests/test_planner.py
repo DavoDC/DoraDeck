@@ -308,7 +308,7 @@ def test_the_plan_endpoint_balances_from_the_map(tmp_path, monkeypatch):
         d = get_plan(s)
     finally:
         s.shutdown(), s.server_close()
-    assert d["missing"] == [] and len(d["adds"]) == 7 and d["analysis"]["longest"] > 0
+    assert d["missing"] == [] and 1 < len(d["adds"]) <= 8 and d["analysis"]["longest"] > 0
     assert len(d["analysis"]["days"]) == 7
     living = [a for a in d["adds"] if 9 in a["rooms"]]                  # Living Room is room id 9 in the state fixture
     assert len(living) == 2
@@ -326,8 +326,8 @@ def test_the_plan_carries_the_configured_room_suction(tmp_path, monkeypatch):
     finally:
         s.shutdown(), s.server_close()
     kitchen = [a for a in d["adds"] if 2 in a["rooms"]]                 # Kitchen is room id 2 in the state fixture
-    assert len(kitchen) == 7 and all(a["settings"]["2"] == [2, 1] for a in kitchen)
-    assert all("11" not in a["settings"] for a in d["adds"])           # Entrance is not listed: robot default
+    assert len(kitchen) == 1 and kitchen[0]["days"] == list(ed.ec.DISPLAY_DAYS) and kitchen[0]["settings"]["2"] == [2, 1]
+    assert all("11" not in a.get("settings", {}) for a in d["adds"])   # Entrance is not listed: robot default
 
 
 def test_room_settings_are_validated():
