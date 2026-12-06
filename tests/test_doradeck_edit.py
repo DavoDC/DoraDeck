@@ -1146,3 +1146,21 @@ def test_apply_writes_exactly_the_existing_schedule_plus_the_previewed_task(tmp_
     finally:
         s.shutdown()
         s.server_close()
+
+
+@pytest.mark.parametrize("path", ["/api/preview", "/api/apply", "/api/clear-order", "/api/room-edit", "/api/map-switch", "/__log"])
+def test_every_post_route_refuses_without_csrf_or_from_a_foreign_origin_and_sends_nothing(tmp_path, path):
+    """BL-155: one gate covers every POST route, so no route can be added that skips it."""
+    ft = FakeTransport(False)
+    s = start(tmp_path, fixture=str(FIXTURE), transport=ft)
+    try:
+        body = {"confirm": True, "plan_id": "x", "room": 2, "order": 1, "map_id": 1}
+        tok = csrf_of(s)
+        assert call(s, "POST", path, body)[0] == 403
+        assert call(s, "POST", path, body, {"X-CSRF": "wrong"})[0] == 403
+        assert call(s, "POST", path, body, {"X-CSRF": tok, "Origin": "http://evil.example"})[0] == 403
+        assert call(s, "POST", path, body, {"X-CSRF": tok}, host="evil.example")[0] == 403
+        assert ft.sent == []
+    finally:
+        s.shutdown()
+        s.server_close()
