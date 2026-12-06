@@ -7,11 +7,11 @@
 <title>DoraDeck</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <style nonce="{{NONCE}}">
-:root{color-scheme:dark;--paper:#12171B;--card:#1B2126;--raise:#232B31;--ink:#E7EBED;--mute:#93A0AA;--rule:#34404A;--signal:#F2C230;
+:root{color-scheme:dark;--ui:.8;--paper:#12171B;--card:#1B2126;--raise:#232B31;--ink:#E7EBED;--mute:#93A0AA;--rule:#34404A;--signal:#F2C230;
 --on-signal:#1A1500;--add:#4FB37A;--edit:#E0A23A;--del:#E5655A;--font:Bahnschrift,"Segoe UI",system-ui,sans-serif}
 *{box-sizing:border-box}
 html{background:#12171B}
-body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.4 var(--font);padding-bottom:84px}
+body{zoom:var(--ui);margin:0;background:var(--paper);color:var(--ink);font:15px/1.4 var(--font);padding-bottom:84px}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer}
 button,select,input,textarea{font:inherit;color:inherit}
@@ -30,10 +30,16 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .pane.mappane{max-width:none}
 #pane-settings,#pane-table{max-width:none}
 .mapwrap{position:relative;display:inline-block;max-width:100%;transform-origin:0 0;will-change:transform;border:1px solid var(--rule);background:#D5DCE0}
-.mapwrap img{display:block;width:auto;height:auto;max-width:100%;max-height:max(240px,calc(100vh - 340px));opacity:0}
+.mapwrap img{display:block;width:auto;height:auto;max-width:100%;max-height:max(240px,calc((100vh - 270px) / var(--ui)));opacity:0}
 .mapwrap.ready img{opacity:1}
 .mapwrap .room .tag{display:none}
 .mapwrap.own .room .tag{display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(14,18,24,.94);color:#fff;border-radius:999px;padding:2px 9px;font-size:15px;line-height:1.25;box-shadow:0 0 0 2px #fff;font-weight:700;white-space:nowrap;pointer-events:none}
+.tag .set{display:flex;gap:6px;align-items:center;justify-content:center;margin-top:3px}
+.tag .bars,.tag .dots{display:inline-flex;gap:2px;align-items:flex-end}
+.tag .bars i{width:4px;background:rgba(255,255,255,.28);height:5px;border-radius:1px}.tag .bars i:nth-child(2){height:8px}.tag .bars i:nth-child(3){height:11px}.tag .bars i:nth-child(4){height:14px}
+.tag .bars i.on{background:#5aa0ff}
+.tag .dots i{width:7px;height:7px;border-radius:50%;background:#2fd4aa}
+.mapwrap.own .room[aria-pressed=true] .tag .bars i.on{background:#1b4fb0}.mapwrap.own .room[aria-pressed=true] .tag .dots i{background:#0b7a62}
 .mapwrap.own .room[aria-pressed=true] .tag{background:var(--signal);color:var(--on-signal)}
 .halink{display:inline-block;white-space:nowrap;margin:4px 0 14px;padding:8px 14px;border:1px solid var(--rule);border-radius:8px;background:var(--card);color:inherit;font-weight:600;text-decoration:none}
 .halink:hover{background:var(--accent,#f5c518);color:#111}
@@ -793,7 +799,7 @@ function renderMap(m) {
     if (!drawn) { note.textContent = 'Drawing the map. The robot can take a few seconds.'; return; }
     var old = m.stale_at ? 'Last saved map from ' + String(m.stale_at).replace('T', ' ') + ' (robot offline). ' : '';
     note.textContent = old + (S.mapSel.length ? 'Selected: ' + S.mapSel.map(roomName).join(', ') + '. Starting a clean from here comes later.' : '' + (offline ? 'Robot offline: the map is view only.' : 'Click rooms on the map to select them.'));
-    renderSetup(); markRooms();
+    renderSetup(); markRooms(); layoutTags();
   }
   if (m.robot && S.data && S.data.robot && S.data.robot.state === 'docked') {  // sleeping at the dock: our own rising z z z over the robot icon
     wrap.appendChild(h('div', {class: 'zzz', 'aria-hidden': 'true', style: 'left:' + (m.robot.x / m.w * 100) + '%;top:' + (m.robot.y / m.h * 100) + '%'},
@@ -898,7 +904,7 @@ function roomTable(rows) {
   if (!rows || !rows.length) return h('span');
   var offline = !!(S.data && S.data.offline);
   var status = h('p', {class: 'mapnote', role: 'status'});
-  var COLS = [['Room', 'name'], ['m\u00b2', 'm2'], ['Min', 'minutes'], ['Suction', 'suction_id'], ['Cycles', 'cycles'], ['Per week', 'weekly']];
+  var COLS = [['Room', 'name'], ['m\u00b2', 'm2'], ['Min', 'minutes'], ['Suction', 'suction_id'], ['Cycles', 'cycles'], ['Per week', 'weekly'], ['Order', 'order']];
   var body = h('tbody');
   var tm = 0;
   function pickCell(r, field, opts, cur, onDone) {
@@ -941,7 +947,11 @@ function roomTable(rows) {
     cells.su = pickCell(r, 'suction', SUCTION.map(function (n, i) { return [i, n]; }), r.suction_id, both);
     cells.cy = pickCell(r, 'cycles', [1, 2, 3].map(function (n) { return [n, String(n)]; }), r.cycles, both);
     cells.wk = pickCell(r, 'weekly', r.daily ? [[7, 'Daily']] : [[1, '1'], [2, '2']], r.weekly, function (j, v) { r.weekly = v; totals(); });
-    tr.appendChild(cells.su); tr.appendChild(cells.cy); tr.appendChild(cells.wk);
+    cells.or = pickCell(r, 'order', rows.map(function (x, i) { return [i + 1, String(i + 1)]; }), r.order, function (j, v) {
+      r.order = v; totals();
+      setTimeout(loadMap, 3000); setTimeout(loadMap, 9000);  // the robot takes a few seconds to draw its new numbers
+    });
+    tr.appendChild(cells.su); tr.appendChild(cells.cy); tr.appendChild(cells.wk); tr.appendChild(cells.or);
     tr._row = r;
     body.appendChild(tr);
   });
@@ -994,7 +1004,23 @@ function roomTable(rows) {
   return h('section', {class: 'roomtab', id: 'roomtab', 'aria-label': 'Rooms'}, h('h3', {text: 'Rooms'}), status, h('div', {class: 'tabcols'}, tbl, info),
     h('span'));
 }
+function paintSettings() {  // each map label carries the room's suction bars (blue) and passes dots (green)
+  var byName = {};
+  (S.rows || []).forEach(function (r) { byName[r.name] = r; });
+  Array.prototype.forEach.call(document.querySelectorAll('.mapwrap .room'), function (b) {
+    var r = byName[b.getAttribute('title')], tag = b.querySelector('.tag');
+    if (!r || !tag) return;
+    var old = tag.querySelector('.set'); if (old) tag.removeChild(old);
+    var su = r.suction_id == null ? 1 : r.suction_id, cy = r.cycles == null ? 1 : r.cycles;
+    var bars = h('span', {class: 'bars', title: 'Suction ' + SUCTION[su]});
+    for (var i = 0; i < 4; i++) bars.appendChild(h('i', {class: i <= su ? 'on' : ''}));
+    var dots = h('span', {class: 'dots', title: cy + (cy === 1 ? ' pass' : ' passes')});
+    for (var j = 0; j < cy; j++) dots.appendChild(h('i'));
+    tag.appendChild(h('span', {class: 'set'}, bars, dots));
+  });
+}
 function markRooms() {
+  paintSettings();
   var t = document.getElementById('roomtab');
   if (!t) return;
   Array.prototype.forEach.call(t.querySelectorAll('tbody tr'), function (tr) {
@@ -1049,6 +1075,7 @@ function renderSetup() {
   field('Cleaning passes', 'setup-cycles', 'cycles', [1, 2, 3].map(function (n) { return [n, n + (n === 1 ? ' time' : ' times')]; }));
   box.appendChild(h('p', {class: 'mapnote', text: 'Shows what each room is set to now. Blue is suction, green is passes; darker means more. Changes save to the plan settings and go to the robot with Load weekly plan.'}));
   box.appendChild(note2);
+  paintSettings();
 }
 function renderSetupKeep(msg) { renderSetup(); var n = document.querySelector('#setup [role=status]'); if (n) n.textContent = msg; }
 function tableBusy() { var a = document.activeElement; return S.saving > 0 || !!(a && a.tagName === 'SELECT' && $('tablebox').contains(a)); }
