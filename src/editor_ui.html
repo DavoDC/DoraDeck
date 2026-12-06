@@ -990,9 +990,9 @@ function roomTable(rows) {
     wkInfo.textContent = 'One of each room: ' + Math.round(min) + ' min. Planned week: about ' + Math.round(wmin) + ' min.';
   }
   var info = h('aside', {class: 'roominfo', 'aria-label': 'About this table'}, h('h4', {text: 'What you see here'}),
-    h('p', {class: 'roomwarn', text: 'These are this app’s plan settings. The robot and its own app only get them when you press Load weekly plan.'}),
+    h('p', {class: 'roomwarn', text: 'Suction and Cycles are sent to the robot as soon as you pick them, so its app matches. No Load weekly plan needed.'}),
     h('ul', {},
-      h('li', {}, h('b', {text: 'Suction'}), ' (blue) and ', h('b', {text: 'Cycles'}), ' (green): used by Load weekly plan.'),
+      h('li', {}, h('b', {text: 'Suction'}), ' (blue) and ', h('b', {text: 'Cycles'}), ' (green): saved here and sent to the robot at once.'),
       h('li', {}, h('b', {text: 'Per week'}), ' (violet): how often a room is cleaned. Kept in this app.'),
       h('li', {}, h('b', {text: 'Order'}), ': sent to the robot at once.'),
       h('li', {text: 'Darker means more. ~ means partly hidden on the map.'})),
@@ -1079,7 +1079,7 @@ function renderSetup() {
   }
   field('Suction', 'setup-suction', 'suction_id', SUCTION.map(function (n, i) { return [i, n]; }));
   field('Cleaning passes', 'setup-cycles', 'cycles', [1, 2, 3].map(function (n) { return [n, n + (n === 1 ? ' time' : ' times')]; }));
-  box.appendChild(h('p', {class: 'mapnote', text: 'Shows what each room is set to now. Blue is suction, green is passes; darker means more. Changes save to the plan settings and go to the robot with Load weekly plan.'}));
+  box.appendChild(h('p', {class: 'mapnote', text: 'Shows what each room is set to now. Blue is suction, green is passes; darker means more. Suction and cycle changes are sent to the robot at once.'}));
   box.appendChild(note2);
   paintSettings();
 }
