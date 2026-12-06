@@ -630,7 +630,7 @@ function loadPlan() {
       var per = an.days.map(function (d) { return d.day + ' ' + Math.round(d.minutes) + ' min'; }).join(', ');
       note('Plan balanced from the robot map, longest day ' + Math.round(an.longest) + ' min, week ' + Math.round(an.week_minutes) + ' min (' + per + ').' +
         (an.over_cap.length ? ' Over the daily cap: ' + an.over_cap.join(', ') + '.' : '') +
-        (an.rough.length ? ' Rough areas (hidden behind map labels): ' + an.rough.join(', ') + '.' : '') + ' Review it before sending.');
+        (an.rough.length ? ' Rough areas (hidden behind map labels): ' + an.rough.join(', ') + '.' : '') + (S.draft.adds.length || S.draft.deletes.length ? ' Review it before sending.' : ' The robot already holds this plan, so there is nothing to send.'));
     } else {
       note('The map could not be measured, so the saved plan file was loaded as a draft. Review it before sending.');
     }
