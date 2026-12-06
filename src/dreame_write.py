@@ -182,13 +182,12 @@ def set_room_cleaning(settings, room_id, suction=None, cycles=None, post=None):
     One Home Assistant service call; only the values given are sent. `post(path, body)` is injectable for tests."""
     import json
     import urllib.request
-    body = {"entity_id": settings["entity"], "segment_id": [int(room_id)]}
-    if suction is not None:
-        body["suction_level"] = [int(suction)]
-    if cycles is not None:
-        body["repeats"] = [int(cycles)]
-    if len(body) == 2:
+    if suction is None and cycles is None:
         return {"sent": False}
+    # the service requires suction_level AND repeats on every call (HTTP 400 otherwise), so fill the missing one
+    body = {"entity_id": settings["entity"], "segment_id": [int(room_id)],
+            "suction_level": [int(1 if suction is None else suction)],
+            "repeats": [int(1 if cycles is None else cycles)]}
 
     def real_post(path, payload):
         req = urllib.request.Request(settings["url"] + path, data=json.dumps(payload).encode(), method="POST",

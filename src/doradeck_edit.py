@@ -513,8 +513,10 @@ class EditHandler(BaseHTTPRequestHandler):
                     rooms = (self.map_source()[0] or {}).get("rooms", {})
                     ids = [k for k, v in rooms.items() if v.get("name") == name]
                     if len(ids) == 1:
-                        dw.set_room_cleaning(self.settings, ids[0], value if field == "suction" else None,
-                                             value if field == "cycles" else None, post=getattr(self, "order_post", None))
+                        have = saved.get(name) or (None, None)  # the robot service needs BOTH values every call
+                        su = value if field == "suction" else (1 if have[0] is None else have[0])
+                        cy = value if field == "cycles" else (1 if have[1] is None else have[1])
+                        dw.set_room_cleaning(self.settings, ids[0], su, cy, post=getattr(self, "order_post", None))
                         out["robot"] = True
                         reset = getattr(self.map_source, "reset", None)
                         if reset:

@@ -432,10 +432,10 @@ def test_set_room_cleaning_sends_only_the_given_values_and_reports_a_refusal():
     sent = []
     cfg = {"entity": "vacuum.dora_l40"}
     assert dw.set_room_cleaning(cfg, 7, suction=0, post=lambda p, b: sent.append((p, b))) == {"sent": True}
-    assert sent == [(dw.ROOM_SERVICE, {"entity_id": "vacuum.dora_l40", "segment_id": [7], "suction_level": [0]})]
+    assert sent == [(dw.ROOM_SERVICE, {"entity_id": "vacuum.dora_l40", "segment_id": [7], "suction_level": [0], "repeats": [1]})]
     sent.clear()
-    dw.set_room_cleaning(cfg, 7, cycles=2, post=lambda p, b: sent.append(b))
-    assert sent == [{"entity_id": "vacuum.dora_l40", "segment_id": [7], "repeats": [2]}]
+    dw.set_room_cleaning(cfg, 7, suction=3, cycles=2, post=lambda p, b: sent.append(b))
+    assert sent == [{"entity_id": "vacuum.dora_l40", "segment_id": [7], "suction_level": [3], "repeats": [2]}]
     assert dw.set_room_cleaning(cfg, 7, post=lambda p, b: sent.append(b)) == {"sent": False} and len(sent) == 1
 
     def boom(p, b):
