@@ -276,8 +276,10 @@ input[type=time],input[type=text]{border:2px solid var(--mute);background:var(--
 .floorrow .floorbar{margin:0}
 .floorswitch{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .floorswitch[hidden]{display:none}
-.floorswitch .why{flex:0 1 auto;color:var(--mute)}
-.floorswitch .switchfloor{padding:6px 14px;font-weight:700;background:var(--signal);color:var(--on-signal);border:0;border-radius:6px;cursor:pointer}
+.floorswitch .why{flex:0 1 auto;color:var(--mute);display:inline-flex;align-items:center;gap:8px}
+.floorswitch .why::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--add);flex:none}
+.floorswitch .switchfloor{padding:5px 14px;font-weight:700;background:transparent;color:var(--ink);border:2px solid var(--signal);border-radius:6px;cursor:pointer}
+.floorswitch .switchfloor:hover:not(:disabled){background:var(--signal);color:var(--on-signal)}
 .floorswitch .switchfloor:disabled{opacity:.45;cursor:not-allowed}
 .floorswitch .switchfloor:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .floorbar .seg button{padding:6px 14px;white-space:nowrap;flex:none}
