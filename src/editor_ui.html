@@ -37,6 +37,7 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .mapwrap{position:relative;display:inline-block;max-width:100%;transform-origin:0 0;will-change:transform;border:1px solid var(--rule);background:#D5DCE0}
 .mapwrap img{display:block;width:auto;height:auto;max-width:100%;max-height:max(240px,calc((100vh - 270px) / var(--ui)));opacity:0}
 .mapwrap.ready img{opacity:1}
+.mapwrap img{filter:saturate(.7) brightness(.98)}
 .mapwrap .room .tag{display:none}
 .mapwrap.own .room .tag{display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(14,18,24,.94);color:#fff;border-radius:999px;padding:2px 9px;font-size:15px;line-height:1.25;box-shadow:0 0 0 2px #fff;font-weight:700;white-space:nowrap;pointer-events:none}
 .mapwrap.own .room .tag{border-radius:16px;text-align:center}
@@ -52,7 +53,7 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .mapwrap.own .room[aria-pressed=true] .tag{background:var(--signal);color:var(--on-signal)}
 /* mode chips: Vac is a quiet slate broom, any mop mode is a signal-coloured droplet or pair */
 .tag .bdg{flex:none}
-.tag .bdg.mode{width:auto;min-width:22px;padding:0 8px;border-radius:11px;font-size:12px;white-space:nowrap;background:#2f7d57;color:#fff}
+.tag .bdg.mode{width:auto;min-width:22px;padding:0 8px;border-radius:11px;font-size:12px;white-space:nowrap;background:#3b4852;color:#e7ebed}
 .tag .bdg.mode[data-m='1'],.tag .bdg.mode[data-m='2'],.tag .bdg.mode[data-m='3']{background:var(--signal);color:var(--on-signal)}
 .tag .bdg.mode[data-m='?']{width:22px;padding:0;border-radius:50%;background:transparent;color:#c9d2da;box-shadow:inset 0 0 0 1.5px #8a97a3}
 .mapwrap.own .room[aria-pressed=true] .tag .bdg.mode{box-shadow:inset 0 0 0 1.5px var(--on-signal)}
@@ -1036,8 +1037,8 @@ function renderMap(m, floor) {  // floor: null for the live floor, else the save
     if (!ro) return;
     var docked = S.data && S.data.robot && S.data.robot.state === 'docked';
     var act = (S.maps.filter(function (f) { return f.active; })[0] || {}).name || 'the other floor';
-    var sw = h('button', {type: 'button', class: 'switchfloor', disabled: !docked, text: 'Make ' + floor.name + ' active', click: function () {
-      askConfirm('Switch Dora to ' + floor.name + '?', 'She stays docked and nothing starts cleaning. Her schedule and settings are not changed.', 'Make active').then(function (ok) {
+    var sw = h('button', {type: 'button', class: 'switchfloor', disabled: !docked, text: 'Make ' + floorLabel(floor.name) + ' active', click: function () {
+      askConfirm('Switch Dora to ' + floorLabel(floor.name) + '?', 'She stays docked and nothing starts cleaning. Her schedule and settings are not changed.', 'Make active').then(function (ok) {
         if (!ok) return;
         sw.disabled = true;
         api('/api/map-switch', {key: floor.key}).then(function (res) {
@@ -1055,7 +1056,7 @@ function renderMap(m, floor) {  // floor: null for the live floor, else the save
   function say() {
     if (!drawn) { note.textContent = 'Drawing the map. The robot can take a few seconds.'; return; }
     if (ro) {
-      note.textContent = 'Viewing ' + floor.name + ', read only.';
+      note.textContent = 'Viewing ' + floorLabel(floor.name) + ', read only.';
       paintSwitch(note);
     } else {
       var old = m.stale_at ? 'Last saved map from ' + String(m.stale_at).replace('T', ' ') + ' (robot offline). ' : '';
@@ -1180,7 +1181,7 @@ function roomTable(rows) {
   function pickCell(r, field, opts, cur, onDone) {
     var robotLocked = offline && field !== 'weekly';  // every field except Per week is sent to the robot, so it locks offline
     var sel = h('select', {'aria-label': field + ' for ' + r.name, disabled: robotLocked || (field === 'weekly' && r.daily),
-      title: robotLocked ? 'Robot offline: the ' + field + ' cannot be changed' : ''});
+      title: robotLocked ? 'Robot offline: the ' + field + ' cannot be changed' : field === 'weekly' ? 'Per week is kept in DoraDeck only, never sent to the robot, so it works offline' : ''});
     if (field !== 'weekly') sel.appendChild(h('option', {value: '', text: field === 'order' ? 'Not set' : 'Default'}));
     opts.forEach(function (o) { sel.appendChild(h('option', {value: String(o[0]), text: o[1]})); });
     var td = h('td', {class: 'pick'}, sel);
@@ -1329,6 +1330,9 @@ var MODE_ICON = [  // broom, droplet, then broom and droplet for both mop modes
 var MODE_SHORT = ['Vac', 'Mop', 'Vac+Mop', 'Mop>Vac'];
 var NO_MOP_TITLE = 'Dora has no mop pad, so DoraDeck only moves rooms toward Vac';
 function modeNum(v) { return [0, 1, 2, 3].indexOf(v) >= 0 ? v : null; }  // anything else (absent, unknown) is null
+function floorLabel(n) {  // the robot stores floor names in lower case; show a capital on the first letter and on a trailing Map
+  n = String(n || ''); return n.replace(/^[a-z]/, function (c) { return c.toUpperCase(); }).replace(/([a-z])map$/, '$1Map');
+}
 function modeOf(name) {  // the live floor reads the table rows the edits change; a saved floor reads its own rooms
   if (!S.readonlyMap) {
     var row = (S.rows || []).filter(function (r) { return r.name === name; })[0];
@@ -1494,7 +1498,7 @@ function renderFloors() {
   var seg = h('div', {class: 'seg', role: 'group', 'aria-label': 'Floor'});
   floorList().forEach(function (f) {
     var b = h('button', {type: 'button', 'aria-pressed': 'false', click: function () { pickFloor(f.key); }},
-      f.name, f.active ? h('span', {class: 'floormark', text: 'Active'}) : '');
+      floorLabel(f.name), f.active ? h('span', {class: 'floormark', text: 'Active'}) : '');
     S.floorBtns[f.key] = b; seg.appendChild(b);
   });
   box.appendChild(seg);
