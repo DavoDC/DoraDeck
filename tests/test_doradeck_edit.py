@@ -1173,7 +1173,7 @@ def test_room_table_asks_before_any_room_change_is_sent():
     table = ui[ui.index("function roomTable"):]
     assert "confirmRoom(r.name, field, last, sel)" in table
     assert table.index("confirmRoom(r.name, field, last, sel)") < table.index("api('/api/room-edit', {room: r.name, field: field")
-    assert table.index("window.confirm('Set ' + r.name + ' to Vac?") < table.index("field: 'mode', value: 0")
+    assert table.index("askConfirm('Set ' + r.name + ' to Vac?") < table.index("field: 'mode', value: 0")
 
 
 def test_live_table_reads_each_rooms_own_values_with_get_only(monkeypatch):
@@ -1192,7 +1192,7 @@ def test_rooms_table_has_a_confirmed_set_all_for_per_week_only():
     """BL-157 slice: one confirm, then each room saves through the normal Per week path (local only, never the robot)."""
     html = (Path(__file__).resolve().parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
     block = html.split("var setAll = h('select'", 1)[1].split("var setAllRow", 1)[0]
-    assert "window.confirm(" in block and "DoraDeck only" in block and "c.r.daily" in block
+    assert "askConfirm(" in block and "DoraDeck only" in block and "c.r.daily" in block
     assert "'/api/room-edit'" not in block and "suction" not in block.lower()
 
 
@@ -1296,3 +1296,12 @@ def test_room_edit_suction_saved_locally_when_the_robot_refuses(tmp_path, monkey
     finally:
         s.shutdown()
         s.server_close()
+
+
+def test_page_never_uses_a_native_browser_dialog():
+    """Webapp standard: confirms are in-page modals with a Cancel button, never alert, confirm or prompt."""
+    import re
+    from pathlib import Path
+    html = (Path(__file__).resolve().parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    assert not re.search(r"\b(?:window\.)?(?:alert|confirm|prompt)\s*\(", html.replace("askConfirm(", "ask("))
+    assert "function askConfirm(" in html and "'Cancel'" in html

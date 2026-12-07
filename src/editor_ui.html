@@ -231,6 +231,11 @@ body[data-tab=schedule] .pane,body:not([data-tab=map]) #pane-map,body:not([data-
 @media (prefers-reduced-motion:reduce){.spin{animation:none}}
 .btn.quiet{background:transparent;color:inherit}
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.62);z-index:8}
+#dialog .scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:20}
+#dialog .confirm{position:fixed;z-index:21;top:30vh;left:50%;transform:translateX(-50%);width:min(440px,92vw);padding:20px;background:var(--card);border:2px solid var(--mute)}
+#dialog .confirm h3{margin:0 0 8px;font-size:19px}
+#dialog .confirm p{margin:0 0 18px;color:var(--mute);white-space:pre-line}
+#dialog .confirm .actions{display:flex;justify-content:flex-end;gap:10px}
 .modal{position:fixed;background:var(--card);z-index:9;border:2px solid var(--mute);overflow:auto}
 .modal{top:6vh;left:50%;transform:translateX(-50%);width:min(680px,96vw);max-height:88vh;padding:20px}
 .modal h3{margin:0 0 12px;font-size:19px}
@@ -313,6 +318,7 @@ details code{display:block;word-break:break-all;margin:4px 0}
 <section id="pane-settings" class="pane" aria-label="Settings"><h2>Settings</h2><p class="mapnote">How the robot is set up, as Home Assistant reports it. View only here; change them in the Dreame app or Home Assistant.</p><div id="settings-body"></div></section>
 <div id="bar" class="bar"></div>
 <div id="overlay"></div>
+<div id="dialog"></div>
 <script nonce="{{NONCE}}">
 (function () {
 'use strict';
@@ -624,6 +630,25 @@ function renderFoot() {  // the build stamp: sha (* = uncommitted edits) and whe
     (b.boot_id ? '; boot ' + b.boot_id : '') + (S.data && S.data.generated_at ? '; data read ' + S.data.generated_at : '');
 }
 
+function askConfirm(title, body, okText) {  // the in-page replacement for window.confirm: resolves true on OK, false on Cancel, Escape or a click outside
+  return new Promise(function (resolve) {
+    var host = $('dialog'), prev = document.activeElement;
+    function done(v) { document.removeEventListener('keydown', onKey, true); clear(host); if (prev && prev.focus) prev.focus(); resolve(v); }
+    function onKey(ev) {
+      if (ev.key === 'Escape') { ev.stopPropagation(); done(false); }
+      else if (ev.key === 'Tab') { var bs = host.querySelectorAll('button'); if (ev.shiftKey && document.activeElement === bs[0]) { ev.preventDefault(); bs[bs.length - 1].focus(); } else if (!ev.shiftKey && document.activeElement === bs[bs.length - 1]) { ev.preventDefault(); bs[0].focus(); } }
+    }
+    var ok = h('button', {type: 'button', class: 'btn primary', text: okText || 'OK', click: function () { done(true); }});
+    var cancel = h('button', {type: 'button', class: 'btn quiet', text: 'Cancel', click: function () { done(false); }});
+    var box = h('div', {class: 'confirm', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': title},
+      h('h3', {text: title}), h('p', {text: body}), h('div', {class: 'actions'}, cancel, ok));
+    clear(host);
+    host.appendChild(h('div', {class: 'scrim', click: function () { done(false); }}));
+    host.appendChild(box);
+    document.addEventListener('keydown', onKey, true);
+    cancel.focus();  // the safe choice is the default one
+  });
+}
 function closeOverlay() { S.editing = null; S.modal = null; clear($('overlay')); }
 document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') closeOverlay(); });
 
@@ -1005,12 +1030,14 @@ function renderMap(m, floor) {  // floor: null for the live floor, else the save
     var docked = S.data && S.data.robot && S.data.robot.state === 'docked';
     var act = (S.maps.filter(function (f) { return f.active; })[0] || {}).name || 'the other floor';
     var sw = h('button', {type: 'button', class: 'switchfloor', disabled: !docked, text: 'Make ' + floor.name + ' active', click: function () {
-      if (!window.confirm('Switch Dora to ' + floor.name + '?\n\nShe stays docked and nothing starts cleaning. Her schedule and settings are not changed.')) return;
-      sw.disabled = true;
-      api('/api/map-switch', {key: floor.key}).then(function (res) {
-        if (res.ok) { S.floor = 'current'; S.mapSel = []; loadMap(); return; }
-        why.textContent = (res.json && res.json.error) || 'Dora did not switch floors. See the log for details.';
-        sw.disabled = false;
+      askConfirm('Switch Dora to ' + floor.name + '?', 'She stays docked and nothing starts cleaning. Her schedule and settings are not changed.', 'Make active').then(function (ok) {
+        if (!ok) return;
+        sw.disabled = true;
+        api('/api/map-switch', {key: floor.key}).then(function (res) {
+          if (res.ok) { S.floor = 'current'; S.mapSel = []; loadMap(); return; }
+          why.textContent = (res.json && res.json.error) || 'Dora did not switch floors. See the log for details.';
+          sw.disabled = false;
+        });
       });
     }});
     var why = h('span', {class: 'why', role: 'status', text: docked ? 'Dora is on ' + act + '. Nothing starts cleaning.' : 'Dora must be docked to switch floors.'});
@@ -1141,7 +1168,7 @@ function roomTable(rows) {
   function confirmRoom(room, field, oldVal, sel) {  // BL-136: nothing reaches the robot without a click on OK
     var now = sel.options[sel.selectedIndex].text, was = 'Not set';
     for (var i = 0; i < sel.options.length; i++) if (sel.options[i].value === String(oldVal == null ? '' : oldVal)) was = sel.options[i].text;
-    return window.confirm('Change ' + room + ' ' + field + ' from ' + was + ' to ' + now + '?\n\nThis is sent to the robot now.');
+    return askConfirm('Change ' + room + ' ' + field + '?', 'From ' + was + ' to ' + now + '. This is sent to the robot now.', 'Send to robot');
   }
   function pickCell(r, field, opts, cur, onDone) {
     var robotLocked = offline && field !== 'weekly';  // every field except Per week is sent to the robot, so it locks offline
@@ -1154,8 +1181,11 @@ function roomTable(rows) {
     tint(sel, field);
     var last = sel.value;
     sel.addEventListener('change', function () {
+      if (field === 'weekly') { commit(); return; }
+      confirmRoom(r.name, field, last, sel).then(function (ok) { if (ok) commit(); else { sel.value = last; tint(sel, field); } });
+    });
+    function commit() {
       var v = sel.value === '' ? null : Number(sel.value);
-      if (field !== 'weekly' && !confirmRoom(r.name, field, last, sel)) { sel.value = last; tint(sel, field); return; }
       sel.disabled = true; td.className = 'pick'; status.textContent = 'Saving ' + r.name + '...'; S.saving = (S.saving || 0) + 1;
       api('/api/room-edit', {room: r.name, field: field, value: v}).then(function (res) {
         S.saving = Math.max(0, (S.saving || 1) - 1);
@@ -1166,7 +1196,7 @@ function roomTable(rows) {
         if (res.json.warning) td.className = 'pick bad';
         onDone(res.json, v);
       });
-    });
+    }
     return td;
   }
   rows.forEach(function (r) {
@@ -1197,7 +1227,9 @@ function roomTable(rows) {
     md.appendChild(msel); paintModeCell(md, r.mode);
     msel.addEventListener('change', function () {
       if (msel.value !== '0') { paintModeCell(md, r.mode); return; }
-      if (!window.confirm('Set ' + r.name + ' to Vac?\n\nThis is sent to the robot now.')) { paintModeCell(md, r.mode); return; }
+      askConfirm('Set ' + r.name + ' to Vac?', 'This is sent to the robot now.', 'Send to robot').then(function (ok) { if (ok) saveMode(); else paintModeCell(md, r.mode); });
+    });
+    function saveMode() {
       msel.disabled = true; md.className = 'pick'; status.textContent = 'Saving ' + r.name + '...'; S.saving = (S.saving || 0) + 1;
       api('/api/room-edit', {room: r.name, field: 'mode', value: 0}).then(function (res) {
         S.saving = Math.max(0, (S.saving || 1) - 1); msel.disabled = offline;
@@ -1205,7 +1237,7 @@ function roomTable(rows) {
         var got = modeNum(res.json && res.json.mode); r.mode = got == null ? 0 : got; r.mode_name = MODE_NAMES[r.mode];
         paintModeCell(md, r.mode); md.className = 'pick saved'; status.textContent = r.name + ' set to Vac and sent to the robot.'; markRooms();
       });
-    });
+    }
     tr.appendChild(md); tr.appendChild(cells.su); tr.appendChild(cells.cy); tr.appendChild(cells.wk); tr.appendChild(cells.or);
     tr._row = r; tr._modeCell = md;
     body.appendChild(tr);
@@ -1259,8 +1291,11 @@ function roomTable(rows) {
     h('option', {value: '1', text: 'All 1 per week'}), h('option', {value: '2', text: 'All 2 per week'}));
   setAll.addEventListener('change', function () {  // BL-157: Per week only; it is kept in DoraDeck, nothing goes to the robot
     var v = setAll.value; setAll.value = '';
-    if (!v || !window.confirm('Set every room to ' + v + ' per week?\n\nThis is saved in DoraDeck only. Daily rooms stay daily.')) return;
-    wkCells.forEach(function (c) { if (!c.r.daily && !c.sel.disabled && c.sel.value !== v) { c.sel.value = v; c.sel.dispatchEvent(new Event('change')); } });
+    if (!v) return;
+    askConfirm('Set every room to ' + v + ' per week?', 'This is saved in DoraDeck only. Daily rooms stay daily.', 'Set all').then(function (ok) {
+      if (!ok) return;
+      wkCells.forEach(function (c) { if (!c.r.daily && !c.sel.disabled && c.sel.value !== v) { c.sel.value = v; c.sel.dispatchEvent(new Event('change')); } });
+    });
   });
   var setAllRow = h('tr', {class: 'setall'}, h('td', {colspan: '8'}, setAll));
   var tbl = h('table', {}, h('thead', {}, headRow), body,
