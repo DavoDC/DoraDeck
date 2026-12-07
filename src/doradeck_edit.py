@@ -117,6 +117,12 @@ def reminders_view(raw, today):
 MAX_PLANS = 20
 
 
+def floor_label(n):
+    """Same display name the page shows: a capital first letter and a trailing Map (the robot stores floor names in lower case)."""
+    n = str(n or "")
+    return re.sub(r"([a-z])map$", lambda m: m.group(1) + "Map", re.sub(r"^[a-z]", lambda m: m.group(0).upper(), n))
+
+
 def csp(nonce):
     return (f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; "
             "img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
@@ -740,6 +746,39 @@ class EditHandler(BaseHTTPRequestHandler):
         finally:
             self.write_lock.release()
 
+    def _confirm_gate(self, d, action, summary):
+        """Two-step confirm for a change that reaches the robot. A body with preview:true only returns a plan_id
+        (tied to this page's CSRF token and exactly these inputs) and a plain summary; nothing is written.
+        The real call must carry that plan_id. Returns True when the caller may go on, False when it already answered."""
+        pid = hashlib.sha256("|".join([self.csrf, "edit", json.dumps(action, sort_keys=True, default=str)]).encode("utf-8")).hexdigest()[:32]
+        if d.get("preview") is True:
+            self.plans.append(pid)
+            del self.plans[:-MAX_PLANS]
+            self._json(200, {"ok": True, "preview": True, "plan_id": pid, "summary": summary})
+            return False
+        given = d.get("plan_id")
+        if not isinstance(given, str) or given != pid or pid not in self.plans:
+            self._json(400, {"ok": False, "error": "Confirm the change first, then it is sent. Nothing was changed."})
+            return False
+        self.plans.remove(pid)  # single use, even if the write then fails
+        return True
+
+    def _room_summary(self, state, name, field, value):
+        """Plain words for the confirm dialog: exactly what will change on Dora (and in DoraDeck)."""
+        robot = write_block(self) is None and not self._payload(state)["offline"]
+        if field == "mode":
+            return f"Set {name} to Vac. This is sent to Dora now."
+        if field == "order":
+            what = "no cleaning order" if value is None else f"cleaning order number {value}"
+            return f"Give {name} {what}. This is sent to Dora now and the other rooms' numbers shift."
+        label = "the default" if value is None else (ec.SUCTION_NAMES[value] if field == "suction" and value in range(4) else str(value))
+        other = "cycles" if field == "suction" else "suction"
+        if not robot:
+            return f"Set {name} {field} to {label}. Dora is offline or sending is off, so this is saved in DoraDeck only."
+        if value is None:
+            return f"Set {name} {field} back to the default. Saved in DoraDeck; Dora is not changed."
+        return f"Set {name} {field} to {label}. Saved in DoraDeck and sent to Dora now. Her current {other} for this room is kept as she holds it."
+
     def _room_edit(self, d, state):
         """One cell of the Map table. Suction and cycles are the plan's own settings (a local file, no robot call).
         Order is the robot's custom cleaning order: one Home Assistant service call with the same gates as a send."""
@@ -763,6 +802,9 @@ class EditHandler(BaseHTTPRequestHandler):
                 return
             self._room_log(name, "-", "weekly", value, "ok", f"saved locally, now {saved.get(name, 1)} (no robot call)")
             self._json(200, {"ok": True, "room": name, "weekly": saved.get(name, 1)})
+            return
+        floor = parse_qs(urlsplit(self.path).query).get("map", [CURRENT_KEY])[0]
+        if not self._confirm_gate(d, ["room-edit", name, field, value, floor], self._room_summary(state, name, field, value)):
             return
         if field in ("suction", "cycles", "order") and parse_qs(urlsplit(self.path).query).get("map", [CURRENT_KEY])[0] != CURRENT_KEY:
             self._json(409, {"ok": False, "error": "Only the floor on the robot can be changed."})
@@ -962,10 +1004,6 @@ class EditHandler(BaseHTTPRequestHandler):
     def _map_switch(self, d, state):
         """Switch Dora to a saved floor. Only a floor /api/maps listed, only while she is docked, one service call, logged."""
         key = d.get("key")
-        block = write_block(self)
-        if block:
-            self._json(403, {"ok": False, "error": block})
-            return
         try:
             floors = self._maps_list()
         except Exception:
@@ -973,6 +1011,13 @@ class EditHandler(BaseHTTPRequestHandler):
         fl = next((m for m in floors if m["key"] == key and not m["active"]), None)
         if fl is None:
             self._json(400, {"ok": False, "error": "That floor is not on the robot, or it is already active."})
+            return
+        if not self._confirm_gate(d, ["map-switch", key], f"Switch Dora to {floor_label(fl['name'])}. She stays docked and nothing starts cleaning. "
+                                  "Her schedule and settings are not changed."):
+            return
+        block = write_block(self)
+        if block:
+            self._json(403, {"ok": False, "error": block})
             return
         p = self._payload(state)
         if p["offline"] or (p.get("robot") or {}).get("state") != "docked":

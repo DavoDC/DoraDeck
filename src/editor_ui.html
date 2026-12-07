@@ -638,6 +638,16 @@ function renderFoot() {  // the build stamp: sha (* = uncommitted edits) and whe
     (b.boot_id ? '; boot ' + b.boot_id : '') + (S.data && S.data.generated_at ? '; data read ' + S.data.generated_at : '');
 }
 
+function confirmEdits(path, bodies, title, okText) {  // UI-2: ask the server what each change will do, show exactly that, and only then hand back bodies carrying the server's plan_id
+  return Promise.all(bodies.map(function (b) { return api(path, Object.assign({preview: true}, b)); })).then(function (rs) {
+    for (var i = 0; i < rs.length; i++) if (!rs[i].ok) return {ok: false, cancelled: false, json: rs[i].json};
+    var said = rs.map(function (r) { return r.json.summary; }).join(' ');
+    return askConfirm(title, said, okText || 'Send to robot').then(function (ok) {
+      if (!ok) return {ok: false, cancelled: true, json: {error: 'Cancelled. Nothing was changed.'}};
+      return {ok: true, bodies: bodies.map(function (b, k) { return Object.assign({}, b, {plan_id: rs[k].json.plan_id}); })};
+    });
+  });
+}
 function askConfirm(title, body, okText) {  // the in-page replacement for window.confirm: resolves true on OK, false on Cancel, Escape or a click outside
   return new Promise(function (resolve) {
     var host = $('dialog'), prev = document.activeElement;
@@ -1047,10 +1057,10 @@ function renderMap(m, floor) {  // floor: null for the live floor, else the save
     var docked = S.data && S.data.robot && S.data.robot.state === 'docked';
     var act = floorLabel((S.maps.filter(function (f) { return f.active; })[0] || {}).name) || 'the other floor';
     var sw = h('button', {type: 'button', class: 'switchfloor', disabled: !docked, text: 'Make ' + floorLabel(floor.name) + ' active', click: function () {
-      askConfirm('Switch Dora to ' + floorLabel(floor.name) + '?', 'She stays docked and nothing starts cleaning. Her schedule and settings are not changed.', 'Make active').then(function (ok) {
-        if (!ok) return;
+      confirmEdits('/api/map-switch', [{key: floor.key}], 'Switch Dora to ' + floorLabel(floor.name) + '?', 'Make active').then(function (cf) {
+        if (!cf.ok) { if (!cf.cancelled) why.textContent = (cf.json && cf.json.error) || 'Dora did not switch floors.'; return; }
         sw.disabled = true;
-        api('/api/map-switch', {key: floor.key}).then(function (res) {
+        api('/api/map-switch', cf.bodies[0]).then(function (res) {
           if (res.ok) { S.floor = 'current'; S.mapSel = []; loadMap(); return; }
           why.textContent = (res.json && res.json.error) || 'Dora did not switch floors. See the log for details.';
           sw.disabled = false;
@@ -1182,11 +1192,6 @@ function roomTable(rows) {
   var COLS = [['Room', 'name'], ['m\u00b2', 'm2'], ['Min', 'minutes'], ['Mode', 'mode'], ['Suction', 'suction_id'], ['Cycles', 'cycles'], ['Per week', 'weekly'], ['Order', 'order']];
   var body = h('tbody');
   var tm = 0, wkCells = [];
-  function confirmRoom(room, field, oldVal, sel) {  // BL-136: nothing reaches the robot without a click on OK
-    var now = sel.options[sel.selectedIndex].text, was = 'Not set';
-    for (var i = 0; i < sel.options.length; i++) if (sel.options[i].value === String(oldVal == null ? '' : oldVal)) was = sel.options[i].text;
-    return askConfirm('Change ' + room + ' ' + field + '?', 'From ' + was + ' to ' + now + '. This is sent to the robot now.', 'Send to robot');
-  }
   function pickCell(r, field, opts, cur, onDone) {
     var robotLocked = offline && field !== 'weekly';  // every field except Per week is sent to the robot, so it locks offline
     var sel = h('select', {'aria-label': field + ' for ' + r.name, disabled: robotLocked || (field === 'weekly' && r.daily),
@@ -1198,13 +1203,18 @@ function roomTable(rows) {
     tint(sel, field);
     var last = sel.value;
     sel.addEventListener('change', function () {
-      if (field === 'weekly') { commit(); return; }
-      confirmRoom(r.name, field, last, sel).then(function (ok) { if (ok) commit(); else { sel.value = last; tint(sel, field); } });
+      if (field === 'weekly') { commit(null); return; }
+      var v0 = sel.value === '' ? null : Number(sel.value);
+      confirmEdits('/api/room-edit', [{room: r.name, field: field, value: v0}], 'Change ' + r.name + ' ' + field + '?').then(function (cf) {
+        if (cf.ok) { commit(cf.bodies[0]); return; }
+        sel.value = last; tint(sel, field);
+        if (!cf.cancelled) { td.className = 'pick bad'; status.textContent = (cf.json && cf.json.error) || 'Could not check that change.'; }
+      });
     });
-    function commit() {
+    function commit(sent) {
       var v = sel.value === '' ? null : Number(sel.value);
       sel.disabled = true; td.className = 'pick'; status.textContent = 'Saving ' + r.name + '...'; S.saving = (S.saving || 0) + 1;
-      api('/api/room-edit', {room: r.name, field: field, value: v}).then(function (res) {
+      api('/api/room-edit', sent || {room: r.name, field: field, value: v}).then(function (res) {
         S.saving = Math.max(0, (S.saving || 1) - 1);
         sel.disabled = (field !== 'weekly' && offline) || (field === 'weekly' && r.daily);
         if (!res.ok) { sel.value = last; tint(sel, field); td.className = 'pick bad'; status.textContent = (res.json && res.json.error) || 'Could not save that change.'; return; }
@@ -1244,11 +1254,14 @@ function roomTable(rows) {
     md.appendChild(msel); paintModeCell(md, r.mode);
     msel.addEventListener('change', function () {
       if (msel.value !== '0') { paintModeCell(md, r.mode); return; }
-      askConfirm('Set ' + r.name + ' to Vac?', 'This is sent to the robot now.', 'Send to robot').then(function (ok) { if (ok) saveMode(); else paintModeCell(md, r.mode); });
+      confirmEdits('/api/room-edit', [{room: r.name, field: 'mode', value: 0}], 'Set ' + r.name + ' to Vac?').then(function (cf) {
+        if (cf.ok) saveMode(cf.bodies[0]);
+        else { paintModeCell(md, r.mode); if (!cf.cancelled) { md.className = 'pick bad'; status.textContent = (cf.json && cf.json.error) || 'Could not check that change.'; } }
+      });
     });
-    function saveMode() {
+    function saveMode(sent) {
       msel.disabled = true; md.className = 'pick'; status.textContent = 'Saving ' + r.name + '...'; S.saving = (S.saving || 0) + 1;
-      api('/api/room-edit', {room: r.name, field: 'mode', value: 0}).then(function (res) {
+      api('/api/room-edit', sent).then(function (res) {
         S.saving = Math.max(0, (S.saving || 1) - 1); msel.disabled = offline;
         if (!res.ok) { paintModeCell(md, r.mode); md.className = 'pick bad'; status.textContent = (res.json && res.json.error) || 'Could not save that change.'; return; }
         var got = modeNum(res.json && res.json.mode); r.mode = got == null ? 0 : got; r.mode_name = MODE_NAMES[r.mode];
@@ -1421,18 +1434,22 @@ function renderSetup() {
   function sendVac() {  // Vac is the only mode Dora can take; each picked room gets its own room-edit, one after another
     var todo = picked.filter(function (r) { return modeNum(r.mode) !== 0; });
     if (!todo.length) return;  // already Vac: the button simply shows as pressed
-    msel.disabled = true; note2.textContent = 'Saving...';
-    var chain = Promise.resolve(true);
-    todo.forEach(function (r) {
+    msel.disabled = true; note2.textContent = 'Checking...';
+    confirmEdits('/api/room-edit', todo.map(function (r) { return {room: r.name, field: 'mode', value: 0}; }), 'Set ' + todo.map(function (r) { return r.name; }).join(', ') + ' to Vac?').then(function (cf) {
+      if (!cf.ok) { note2.textContent = cf.cancelled ? '' : (cf.json && cf.json.error) || 'Could not check that change.'; renderSetupKeep(note2.textContent); return; }
+      note2.textContent = 'Saving...';
+      var chain = Promise.resolve(true);
+      todo.forEach(function (r, k) {
       chain = chain.then(function (ok) {
         if (!ok) return false;
-        return api('/api/room-edit', {room: r.name, field: 'mode', value: 0}).then(function (res) {
+        return api('/api/room-edit', cf.bodies[k]).then(function (res) {
           if (res.ok) { var got = modeNum(res.json && res.json.mode); r.mode = got == null ? 0 : got; r.mode_name = MODE_NAMES[r.mode]; return true; }
           note2.textContent = (res.json && res.json.error) || 'Could not save that change.'; return false;
         });
       });
     });
-    chain.then(function (ok) { if (ok) note2.textContent = 'Set to Vac: ' + todo.map(function (r) { return r.name; }).join(', ') + '.'; renderSetupKeep(note2.textContent); });
+      chain.then(function (ok) { if (ok) note2.textContent = 'Set to Vac: ' + todo.map(function (r) { return r.name; }).join(', ') + '.'; renderSetupKeep(note2.textContent); });
+    });
   }
   function field(label, id, key, opts) {
     var vals = picked.map(function (r) { return r[key]; });
@@ -1446,18 +1463,24 @@ function renderSetup() {
     sel.addEventListener('change', function () {
       if (sel.value === 'mixed') return;
       var v = sel.value === '' ? null : Number(sel.value);
-      sel.disabled = true; note2.textContent = 'Saving...';
-      var chain = Promise.resolve(true);
-      picked.forEach(function (r) {
-        chain = chain.then(function (ok) {
-          if (!ok) return false;
-          return api('/api/room-edit', {room: r.name, field: key === 'suction_id' ? 'suction' : 'cycles', value: v}).then(function (res) {
-            if (res.ok) { r.suction_id = res.json.suction; r.cycles = res.json.cycles; return true; }
-            note2.textContent = (res.json && res.json.error) || 'Could not save that change.'; return false;
+      var fname = key === 'suction_id' ? 'suction' : 'cycles';
+      sel.disabled = true; note2.textContent = 'Checking...';
+      confirmEdits('/api/room-edit', picked.map(function (r) { return {room: r.name, field: fname, value: v}; }),
+        'Change ' + fname + ' for ' + picked.map(function (r) { return r.name; }).join(', ') + '?').then(function (cf) {
+        if (!cf.ok) { note2.textContent = cf.cancelled ? '' : (cf.json && cf.json.error) || 'Could not check that change.'; renderSetupKeep(note2.textContent); return; }
+        note2.textContent = 'Saving...';
+        var chain = Promise.resolve(true);
+        picked.forEach(function (r, k) {
+          chain = chain.then(function (ok) {
+            if (!ok) return false;
+            return api('/api/room-edit', cf.bodies[k]).then(function (res) {
+              if (res.ok) { r.suction_id = res.json.suction; r.cycles = res.json.cycles; return true; }
+              note2.textContent = (res.json && res.json.error) || 'Could not save that change.'; return false;
+            });
           });
         });
+        chain.then(function (ok) { if (ok) note2.textContent = 'Saved for ' + picked.map(function (r) { return r.name; }).join(', ') + '.'; renderSetupKeep(note2.textContent); });
       });
-      chain.then(function (ok) { if (ok) note2.textContent = 'Saved for ' + picked.map(function (r) { return r.name; }).join(', ') + '.'; renderSetupKeep(note2.textContent); });
     });
     box.appendChild(h('label', {for: id, text: label})); box.appendChild(sel);
   }
@@ -1476,7 +1499,7 @@ function renderSetup() {
   box.appendChild(h('label', {for: 'setup-mode', text: 'Cleaning mode'})); box.appendChild(msel);
   field('Suction', 'setup-suction', 'suction_id', SUCTION.map(function (n, i) { return [i, n]; }));
   field('Cycles', 'setup-cycles', 'cycles', [1, 2, 3].map(function (n) { return [n, n + (n === 1 ? ' time' : ' times')]; }));
-  box.appendChild(h('p', {class: 'mapnote', text: 'Order everywhere: room, mode, suction, cycles. Darker means more. Changes go to the robot at once.'}));
+  box.appendChild(h('p', {class: 'mapnote', text: 'Order everywhere: room, mode, suction, cycles. Darker means more. Each change asks you to confirm before it goes to the robot.'}));
   box.appendChild(note2);
   paintSettings();
 }
