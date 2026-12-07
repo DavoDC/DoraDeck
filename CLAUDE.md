@@ -54,3 +54,8 @@ The meaning of byte 2 (0x11) in room options. See `docs/ScheduleFormat.md` and `
 - Every room change (mode, suction, cycles, per week, order), ok or failed, writes one line to `data/logs/room-log.log`: room name and id, field, value, the exact service body, HTTP status, HA reply text and seconds. A guard test counts the `_room_log` calls, so a new change path must log. Failures also go to `send-errors.log`.
 - HA error 500 on a room write means the Tasshack integration holds no saved settings for that room (the same missing `cleanset` that shows mode Unknown); re-apply the floor in the Dreame app.
 - After every change to src, run `python src/doradeck_edit.py --launch` (hot reload) before the final reply and say so; a stale server showed old behaviour (owner, 2026-12-06).
+
+## Webapp standard
+
+- No native browser dialogs, controls or scrollbars: confirms go through `askConfirm` in `src/editor_ui.html` (in-page modal, Cancel focused, Escape cancels), selects and scrollbars are themed. A test pins no `alert`, `confirm` or `prompt` in the page.
+- The robot's map PNG is soft at source; `ec.sharpen_map` snaps it to its main colours before `/api/map.png` serves it.
