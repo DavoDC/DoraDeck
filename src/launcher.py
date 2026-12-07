@@ -30,17 +30,42 @@ def url_for(port):
     return f"http://localhost:{port}/"
 
 
-def parse_netstat(text, port):
-    """PID of the process LISTENING on exactly this local port, from `netstat -ano -p tcp` text."""
+def parse_netstat_all(text, port):
+    """PIDs LISTENING on exactly this local port, in netstat order, from `netstat -ano -p tcp` text."""
     pattern = re.compile(rf"^\s*TCP\s+\S*:{int(port)}\s+\S+\s+LISTENING\s+(\d+)\s*$", re.M)
-    m = pattern.search(text)
-    return int(m.group(1)) if m else None
+    return list(dict.fromkeys(int(m.group(1)) for m in pattern.finditer(text)))
 
 
-def port_owner(port):
+def parse_netstat(text, port):
+    """First PID LISTENING on exactly this local port, or None."""
+    pids = parse_netstat_all(text, port)
+    return pids[0] if pids else None
+
+
+def _cmdline(pid):
+    """Command line of a process, or None when it cannot be read (gone, or no access)."""
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                              f"(Get-CimInstance Win32_Process -Filter 'ProcessId={int(pid)}').CommandLine"],
+                             capture_output=True, text=True, timeout=15, creationflags=NO_WINDOW).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out or None
+
+
+def _is_doradeck(cmdline):
+    return bool(cmdline) and "doradeck_edit.py" in cmdline
+
+
+def port_owner(port, cmdline_of=_cmdline):
+    """The listener on the port that runs doradeck_edit.py; else the first listener (a foreign holder), else None."""
     out = subprocess.run(["netstat", "-ano", "-p", "tcp"], capture_output=True, text=True, timeout=15,
                          creationflags=NO_WINDOW).stdout
-    return parse_netstat(out, port)
+    pids = parse_netstat_all(out, port)
+    for pid in pids:
+        if _is_doradeck(cmdline_of(pid)):
+            return pid
+    return pids[0] if pids else None
 
 
 def build_info(port, timeout=2.0):
@@ -89,8 +114,12 @@ def _message_box(text):
         pass
 
 
-def _kill(pid):
+def _kill(pid, cmdline_of=_cmdline):
+    """taskkill a PID, but only if its command line runs doradeck_edit.py right now (the port may have changed hands)."""
+    if not _is_doradeck(cmdline_of(pid)):
+        return False
     subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, timeout=15, creationflags=NO_WINDOW)
+    return True
 
 
 def _spawn(cmd, flags):

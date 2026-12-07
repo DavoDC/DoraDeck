@@ -161,5 +161,28 @@ def test_log_appends_a_timestamped_line_and_creates_the_folder(tmp_path, capsys)
 def test_kill_uses_taskkill_without_a_console_window(monkeypatch):
     seen = {}
     monkeypatch.setattr(launcher.subprocess, "run", lambda cmd, **k: seen.update(cmd=cmd, **k))
-    launcher._kill(77)
+    launcher._kill(77, cmdline_of=lambda pid: r"pythonw.exe C:\x\src\doradeck_edit.py --port 8478")
     assert seen["cmd"][:3] == ["taskkill", "/PID", "77"] and seen["creationflags"] == launcher.NO_WINDOW
+
+
+def test_kill_refuses_a_pid_that_is_not_running_doradeck(monkeypatch):
+    seen = []
+    monkeypatch.setattr(launcher.subprocess, "run", lambda cmd, **k: seen.append(cmd))
+    for cmdline in (r"node.exe server.js 8478", "", None):
+        assert launcher._kill(77, cmdline_of=lambda pid, c=cmdline: c) is False
+    assert seen == []
+
+
+TWO_LISTENERS = """\
+  TCP    127.0.0.1:8478         0.0.0.0:0              LISTENING       111
+  TCP    0.0.0.0:8478           0.0.0.0:0              LISTENING       222
+"""
+
+
+def test_port_owner_prefers_the_listener_running_doradeck(monkeypatch):
+    assert launcher.parse_netstat_all(TWO_LISTENERS, 8478) == [111, 222]
+    monkeypatch.setattr(launcher.subprocess, "run", lambda *a, **k: type("R", (), {"stdout": TWO_LISTENERS})())
+    cmd = {111: "node.exe other.js", 222: r"pythonw.exe C:\x\doradeck_edit.py --port 8478"}
+    assert launcher.port_owner(8478, cmdline_of=cmd.get) == 222
+    cmd = {111: "node.exe other.js", 222: "python other.py"}
+    assert launcher.port_owner(8478, cmdline_of=cmd.get) == 111  # none is ours: the first, so preflight still reports a foreign holder
