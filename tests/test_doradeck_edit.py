@@ -1241,3 +1241,58 @@ def test_room_edit_save_failures_answer_plainly_without_leaking_detail(tmp_path,
     finally:
         s.shutdown()
         s.server_close()
+
+
+def test_room_edit_mode_failure_branches_answer_plainly(tmp_path, monkeypatch):
+    s = start_mode(tmp_path, monkeypatch)
+    posted = []
+    s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append(b))
+    body = {"room": "Kitchen", "field": "mode", "value": 0}
+    try:
+        tok = csrf_of(s)
+        status, _, out = call(s, "POST", "/api/room-edit", dict(body, room="Nowhere"), {"X-CSRF": tok})
+        assert status == 400 and "not on the robot map" in json.loads(out)["error"] and posted == []
+        lock = s.RequestHandlerClass.write_lock
+        lock.acquire()
+        try:
+            status, _, out = call(s, "POST", "/api/room-edit", body, {"X-CSRF": tok})
+            assert status == 409 and "Another write" in json.loads(out)["error"] and posted == []
+        finally:
+            lock.release()
+
+        def refused(*a, **k):
+            raise ed.dw.WriteRefused("Home Assistant said no")
+
+        monkeypatch.setattr(ed.dw, "set_room_cleaning", refused)
+        status, _, out = call(s, "POST", "/api/room-edit", body, {"X-CSRF": tok})
+        assert status == 409 and json.loads(out)["error"] == "Home Assistant said no"
+
+        def boom(*a, **k):
+            raise RuntimeError("C:/secret/trace")
+
+        monkeypatch.setattr(ed.dw, "set_room_cleaning", boom)
+        status, _, out = call(s, "POST", "/api/room-edit", body, {"X-CSRF": tok})
+        assert status == 500 and "See the log" in json.loads(out)["error"] and "secret" not in out
+        assert not lock.locked()  # a failed write never leaves the lock held
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_room_edit_suction_saved_locally_when_the_robot_refuses(tmp_path, monkeypatch):
+    s = start_mode(tmp_path, monkeypatch)
+    s.RequestHandlerClass.order_post = staticmethod(lambda p, b: None)
+    saved = []
+    monkeypatch.setattr(ed.planner, "set_room_setting", lambda n, su, cy, backup_dir=None: saved.append((n, su, cy)) or {n: (su, cy)})
+
+    def refused(*a, **k):
+        raise ed.dw.WriteRefused("no")
+
+    monkeypatch.setattr(ed.dw, "set_room_cleaning", refused)
+    try:
+        status, _, out = call(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "suction", "value": 3}, {"X-CSRF": csrf_of(s)})
+        d = json.loads(out)
+        assert saved == [("Kitchen", 3, 1)] and d["ok"] is True and d["robot"] is False
+    finally:
+        s.shutdown()
+        s.server_close()
