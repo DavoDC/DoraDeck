@@ -364,6 +364,10 @@ def test_real_map_matches_the_owner_reference():
     """area_reference.json holds the areas from the owner's own docs: rooms {name: m2}, tol, groups [{rooms, m2, tol}].
     Rooms the planner flags rough (mostly hidden behind map labels) are exempt; the rest must agree within tol."""
     ref = json.loads(REAL_REF.read_text("utf-8"))
+    import hashlib
+    pinned = ref.get("map_png_sha256")  # the cache is live and changes with the floor and the robot's re-renders: only the pinned picture is comparable
+    if not pinned or hashlib.sha256(REAL_PNG.read_bytes()).hexdigest() != pinned:
+        pytest.skip("data/cache/map.png is not the picture area_reference.json pins as map_png_sha256")
     attrs = json.loads(REAL_MAP.read_text("utf-8"))["attrs"]
     out = pl.analyse(attrs, REAL_PNG.read_bytes(), pl.validate_config({"daily_base": []}))["areas"]
     tol = ref.get("tol", 0.25)
