@@ -834,9 +834,12 @@ class EditHandler(BaseHTTPRequestHandler):
             self._room_log(name, "-", field, value, "ok", f"saved locally, was {cur} now {saved.get(name)} (robot call follows if online)")
             out = {"ok": True, "room": name, "suction": saved.get(name, (None, None))[0], "cycles": saved.get(name, (None, None))[1], "robot": False}
             if value is not None and not write_block(self) and not self._payload(state)["offline"]:
-                known_pair = None not in cur  # a partner that was unknown stays filled from the robot, not from the plan's default 1
-                if None in cur:  # the robot service needs BOTH values: fill the unknown one from the robot itself, never invent it
-                    cur = self._live_fill(name, cur)
+                known_pair = None not in cur
+                held = list(saved.get(name, cur))  # the merged pair now in the plan file
+                live = self._live_fill(name, (None, None))  # what Dora herself holds: the untouched field is hers, not the file's
+                pi = 1 if field == "suction" else 0  # index of the field this call does not change
+                partner = live[pi] if live[pi] is not None else (held[pi] if known_pair else None)
+                cur = (value, partner) if field == "suction" else (partner, value)
                 if None in cur:
                     out["warning"] = "Saved in DoraDeck. Set the other value too, then both go to the robot together."
                 elif not self.write_lock.acquire(blocking=False):
@@ -850,9 +853,7 @@ class EditHandler(BaseHTTPRequestHandler):
                         rooms = self._saved_rooms()
                         ids = [k for k, v in rooms.items() if v.get("name") == name]
                         if len(ids) == 1:
-                            su, cy = (value, cur[1]) if field == "suction" else (cur[0], value)
-                            if known_pair and saved.get(name):  # the pair merged under the planner lock, never the stale pre-read
-                                su, cy = saved[name][0], saved[name][1]
+                            su, cy = cur
                             t0 = time.time()
                             res = dw.set_room_cleaning(self.settings, ids[0], su, cy, post=getattr(self, "order_post", None))
                             self._room_log(name, ids[0], field, value, "ok", f"{res.get('body')} status {res.get('status')} in {time.time() - t0:.1f}s")

@@ -1375,3 +1375,33 @@ def test_preview_falls_back_to_ha_and_says_so_when_read_fails(tmp_path):
     finally:
         s.shutdown()
         s.server_close()
+
+
+def test_room_edit_sends_the_robots_live_partner_value_not_the_plan_files(tmp_path, monkeypatch):
+    """A single-field change keeps the OTHER field as Dora holds it now, even when the plan file says something else."""
+    s, saved = start_setting(tmp_path, monkeypatch, (2, 3))  # the plan file says suction 2, cycles 3
+    monkeypatch.setattr(ed.ec, "live_room_settings", lambda *a, **k: (0, 1))  # Dora herself holds suction 0, cycles 1
+    posted = []
+    s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append((p, b)))
+    try:
+        tok = csrf_of(s)
+        assert call(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "suction", "value": 3}, {"X-CSRF": tok})[0] == 200
+        assert posted[-1][1]["suction_level"] == [3] and posted[-1][1]["repeats"] == [1]  # cycles from the robot, not the file's 3
+        assert call(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "cycles", "value": 2}, {"X-CSRF": tok})[0] == 200
+        assert posted[-1][1]["suction_level"] == [0] and posted[-1][1]["repeats"] == [2]  # suction from the robot, not the file's 2
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_room_edit_falls_back_to_the_plan_partner_only_when_the_robot_cannot_be_read(tmp_path, monkeypatch):
+    s, _ = start_setting(tmp_path, monkeypatch, (2, 3))
+    monkeypatch.setattr(ed.ec, "live_room_settings", lambda *a, **k: (None, None))
+    posted = []
+    s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append((p, b)))
+    try:
+        assert call(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "suction", "value": 1}, {"X-CSRF": csrf_of(s)})[0] == 200
+        assert posted[-1][1]["suction_level"] == [1] and posted[-1][1]["repeats"] == [3]
+    finally:
+        s.shutdown()
+        s.server_close()
