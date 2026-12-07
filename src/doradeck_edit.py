@@ -1088,9 +1088,24 @@ class QuietServer(ThreadingHTTPServer):
         super().handle_error(request, client_address)
 
 
+class OfflineTransport:
+    """Fixture mode: nothing is read from or sent to the robot, and Home Assistant is never asked for the schedule."""
+    ENABLED = False
+    last_read_source = None
+
+    def read(self):
+        raise RuntimeError("fixture mode: no robot read")
+
+    def send(self, value):
+        raise dw.WriteRefused("fixture mode: sending is refused")
+
+    def delete(self, task_id):
+        raise dw.WriteRefused("fixture mode: deleting is refused")
+
+
 def make_server(host, port, settings, fixture, transport=None, snapshot_dir=None, loader=None, log_dir=None,
                 map_source=None, cache_dir=None, maps_source=None, saved_source=None):
-    """Loopback server. Port 0 asks the OS for a free port (tests)."""
+    """Loopback server. Port 0 asks the OS for a free port (tests). Fixture mode defaults to an offline transport."""
     if host != "127.0.0.1":
         raise ValueError("doradeck_edit binds 127.0.0.1 only")
     build = dict(web.BUILD, boot_id=uuid.uuid4().hex[:12], started_at=datetime.now().isoformat(timespec="seconds"))
@@ -1102,7 +1117,7 @@ def make_server(host, port, settings, fixture, transport=None, snapshot_dir=None
         "saved_source": staticmethod(saved_source or keyed_cached(lambda k: camera_map(settings, k))),
         "cache_dir": cache_dir,
         "loader": staticmethod(loader) if loader else None,  # a bare function would bind as a method
-        "transport": transport if transport is not None else dw.ContainerTransport(),
+        "transport": transport if transport is not None else (OfflineTransport() if fixture else dw.ContainerTransport()),
         "read_cache": {"raw": None, "at": 0.0}, "csrf": secrets.token_urlsafe(24), "log_dir": log_dir, "build": build, "plans": [],
         "write_lock": threading.Lock()})
     return QuietServer((host, port), handler)
@@ -1166,7 +1181,7 @@ def main(argv):
     mode = f"fixture {args.fixture}" if args.fixture else "live Home Assistant"
     print(f"[start] {datetime.now():%Y-%m-%d %H:%M:%S} DoraDeck editor {web.BUILD['sha']} ({web.BUILD['date']})")
     print(f"[ready] {url}  mode: {mode}  sending: "
-          f"{'ON' if dw.ContainerTransport.ENABLED else 'OFF'}  startup {time.time() - t0:.2f}s  (Ctrl+C to stop)")
+          f"{'ON' if dw.ContainerTransport.ENABLED and not args.fixture else 'OFF'}  startup {time.time() - t0:.2f}s  (Ctrl+C to stop)")
     if not args.no_browser:
         import webbrowser
         webbrowser.open(url)
