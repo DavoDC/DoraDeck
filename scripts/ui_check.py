@@ -1,11 +1,15 @@
 """ui_check: load a DoraDeck page in a real browser against the offline fixture (WS-072).
 
-Usage: python scripts/ui_check.py [edit|web] [--fixture FILE] [--out DIR]
+Usage: python scripts/ui_check.py [edit|web|map] [--fixture FILE] [--out DIR]
+"map" serves a synthetic two floor map (no robot, no Home Assistant, a fake transport) and checks the Map tab,
+the floor switcher and the confirm dialog.
 Starts the chosen server in-process on a free loopback port (fixture, so no robot is touched),
 screenshots desktop and phone widths into data/ui-check/ (gitignored), and exits 1 on any console
 error or warning, page error, failed request or CSP violation. Needs playwright and Chrome.
 """
 import argparse
+import io
+import json
 import sys
 import threading
 import time
@@ -29,7 +33,7 @@ def edit_flow(page, out):
     page.set_viewport_size({"width": WIDTHS["desktop"], "height": 900})
     page.get_by_role("button", name="+ Add Mon").first.click()
     page.fill("#f-time", "13:00")
-    page.get_by_role("button", name="Living Room").click()
+    page.get_by_role("button", name="Room A").click()
     page.screenshot(path=str(out / "edit-drawer.png"))
     page.get_by_role("button", name="Save to draft").click()
     expect("No changes" not in page.inner_text("#bar"), "draft bar still says no changes after saving a task")
@@ -44,10 +48,101 @@ def edit_flow(page, out):
     return fails
 
 
+ROOM_BOXES = {  # id: (name, pixel box x0, y0, x1, y1, colour index); one room per robot colour
+    1: ("Room A", (30, 30, 150, 120), 1), 2: ("Room B", (150, 30, 270, 120), 3),
+    3: ("Room C", (30, 120, 150, 210), 0), 4: ("Room D", (150, 120, 270, 210), 2)}
+ROOM_RGB = {0: (171, 199, 248), 1: (249, 224, 125), 2: (184, 227, 255), 3: (184, 217, 141)}  # the robot's four room colours
+
+
+def synthetic_map():
+    """A made-up map: (camera attributes, PNG bytes). Calibration: 1000 vacuum units = 80 px, x runs down, y runs right."""
+    from PIL import Image, ImageDraw
+    im = Image.new("RGBA", (300, 240), (213, 220, 224, 255))
+    d = ImageDraw.Draw(im)
+    rooms = {}
+    for rid, (name, (x0, y0, x1, y1), ci) in ROOM_BOXES.items():
+        d.rectangle((x0, y0, x1 - 1, y1 - 1), fill=ROOM_RGB[ci] + (255,))
+        rooms[str(rid)] = {"room_id": rid, "name": name, "color_index": ci,
+                           "x0": (y0 - 20) / 0.08, "y0": (x0 - 20) / 0.08, "x1": (y1 - 20) / 0.08, "y1": (x1 - 20) / 0.08}
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    cam = {"calibration_points": [{"vacuum": {"x": 0, "y": 0}, "map": {"x": 20, "y": 20}},
+                                  {"vacuum": {"x": 1000, "y": 0}, "map": {"x": 20, "y": 100}},
+                                  {"vacuum": {"x": 0, "y": 1000}, "map": {"x": 100, "y": 20}}], "rooms": rooms}
+    return cam, buf.getvalue()
+
+
+class FakeTransport:
+    """Nothing is ever sent: writes are off."""
+    ENABLED = False
+
+    def send(self, value):
+        raise AssertionError("ui_check never sends")
+
+    def delete(self, task_id):
+        raise AssertionError("ui_check never deletes")
+
+    def read(self):
+        return ""
+
+
+def _isolate():
+    """Like the tests: the example planner file, never the owner's, and port 1 ('nothing listens') refuses at once."""
+    import socket
+    import planner
+    planner.PLANNER_FILE = planner.EXAMPLE_FILE
+    real = socket.create_connection
+
+    def create(address, *a, **k):
+        if address[1] == 1:
+            raise ConnectionRefusedError(10061, "refused (ui_check shortcut)")
+        return real(address, *a, **k)
+    socket.create_connection = create
+
+
+def make_map_server(fixture, log_dir):
+    _isolate()
+    settings = {"url": "http://127.0.0.1:1", "token": "x", "entity": "vacuum.dora_l40"}
+    state = json.loads(Path(fixture).read_text("utf-8"))
+    state["state"] = "docked"  # the floor switch is only offered while docked
+    floors = [{"key": "current", "name": "groundmap", "active": True},
+              {"key": "saved1", "name": "firstmap", "active": False, "map_id": 2}]
+    return doradeck_edit.make_server("127.0.0.1", 0, settings, None, transport=FakeTransport(), loader=lambda: state,
+                                     log_dir=log_dir, map_source=synthetic_map, maps_source=lambda: floors,
+                                     saved_source=lambda k: synthetic_map())
+
+
+def map_flow(page, out):
+    """Open Map, read the floor names, view the other floor, open the switch dialog and cancel it. Returns failures."""
+    fails = []
+
+    def expect(cond, what):
+        if not cond:
+            fails.append("flow: " + what)
+
+    page.set_viewport_size({"width": WIDTHS["desktop"], "height": 900})
+    page.get_by_role("tab", name="Map", exact=True).click()
+    page.wait_for_selector(".mapwrap.ready", timeout=8000)
+    expect(page.locator(".mapwrap .tag").count() >= 4, "room labels missing on the live map")
+    expect(page.get_by_role("button", name="FirstMap").count() == 1, "floor tab is not shown as FirstMap")
+    page.screenshot(path=str(out / "map-live.png"))
+    page.get_by_role("button", name="FirstMap").click()
+    page.wait_for_selector("text=Viewing FirstMap, read only.", timeout=8000)
+    page.screenshot(path=str(out / "map-saved-floor.png"))
+    page.get_by_role("button", name="Make FirstMap active").click()
+    page.wait_for_selector("[role=alertdialog]", timeout=5000)
+    page.screenshot(path=str(out / "map-confirm.png"))
+    body = page.inner_text("body")
+    expect("groundmap" not in body and "firstmap" not in body, "a floor name is shown in lower case")
+    page.get_by_role("button", name="Cancel").click()
+    expect(page.locator("[role=alertdialog]").count() == 0, "confirm dialog did not close on Cancel")
+    return fails
+
+
 def main(argv):
     t0 = time.time()
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("page", nargs="?", choices=("edit", "web"), default="edit")
+    ap.add_argument("page", nargs="?", choices=("edit", "web", "map"), default="edit")
     ap.add_argument("--fixture", default=str(ROOT / "tests" / "fixtures" / "ha_state_sample.json"))
     ap.add_argument("--out", default=str(ROOT / "data" / "ui-check"))
     args = ap.parse_args(argv[1:])
@@ -59,7 +154,10 @@ def main(argv):
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     settings = {"url": "http://127.0.0.1:1", "token": "x", "entity": "vacuum.dora_l40"}
-    srv = doradeck_edit.make_server("127.0.0.1", 0, settings, args.fixture, log_dir=str(out / "logs"))
+    if args.page == "map":
+        srv = make_map_server(args.fixture, str(out / "logs"))
+    else:
+        srv = doradeck_edit.make_server("127.0.0.1", 0, settings, args.fixture, log_dir=str(out / "logs"))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://localhost:{srv.server_address[1]}/"
     problems = []
@@ -77,6 +175,8 @@ def main(argv):
         print("text:", page.inner_text("body")[:500].replace("\n", " | "))
         if args.page == "edit":
             problems.extend(edit_flow(page, out))
+        if args.page == "map":
+            problems.extend(map_flow(page, out))
         for name, width in WIDTHS.items():
             page.set_viewport_size({"width": width, "height": 900})
             page.wait_for_timeout(300)

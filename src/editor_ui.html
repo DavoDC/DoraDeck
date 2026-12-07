@@ -1036,7 +1036,7 @@ function renderMap(m, floor) {  // floor: null for the live floor, else the save
   function paintSwitch(note) {  // the switch lives under the floor tabs, where the floor is chosen, never below the map
     if (!ro) return;
     var docked = S.data && S.data.robot && S.data.robot.state === 'docked';
-    var act = (S.maps.filter(function (f) { return f.active; })[0] || {}).name || 'the other floor';
+    var act = floorLabel((S.maps.filter(function (f) { return f.active; })[0] || {}).name) || 'the other floor';
     var sw = h('button', {type: 'button', class: 'switchfloor', disabled: !docked, text: 'Make ' + floorLabel(floor.name) + ' active', click: function () {
       askConfirm('Switch Dora to ' + floorLabel(floor.name) + '?', 'She stays docked and nothing starts cleaning. Her schedule and settings are not changed.', 'Make active').then(function (ok) {
         if (!ok) return;
