@@ -418,25 +418,68 @@ def test_map_falls_back_to_the_last_saved_map_when_the_robot_gives_no_layout(tmp
         s.server_close()
 
 
-def test_clear_order_is_refused_while_writes_are_disabled_and_needs_csrf_and_confirm(tmp_path):
+def test_clear_order_is_refused_while_writes_are_disabled_and_needs_csrf(tmp_path):
     s = start(tmp_path, transport=FakeTransport(False))
     try:
         tok = csrf_of(s)
-        assert call(s, "POST", "/api/clear-order", {"confirm": True})[0] == 403                      # no csrf
-        assert call(s, "POST", "/api/clear-order", {"confirm": True}, {"X-CSRF": tok})[0] == 403     # writes off
+        assert call(s, "POST", "/api/clear-order", {"preview": True})[0] == 403                      # no csrf
+        assert call(s, "POST", "/api/clear-order", {"preview": True}, {"X-CSRF": tok})[0] == 403     # writes off
     finally:
         s.shutdown()
         s.server_close()
+
+
+def test_clear_order_is_refused_without_a_valid_plan_id_and_the_robot_is_untouched(tmp_path):
     s = start(tmp_path, transport=FakeTransport(True))
     posted = []
     s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append(b))
     try:
         tok = csrf_of(s)
-        assert call(s, "POST", "/api/clear-order", {}, {"X-CSRF": tok})[0] == 400                    # no confirm
+        assert call(s, "POST", "/api/clear-order", {}, {"X-CSRF": tok})[0] == 400                        # no plan
+        assert call(s, "POST", "/api/clear-order", {"confirm": True}, {"X-CSRF": tok})[0] == 400         # a bare confirm is not enough
+        assert call(s, "POST", "/api/clear-order", {"plan_id": "made-up"}, {"X-CSRF": tok})[0] == 400    # an id nobody issued
         assert posted == []
-        status, _, out = call(s, "POST", "/api/clear-order", {"confirm": True}, {"X-CSRF": tok})
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_clear_order_works_once_with_its_preview_plan_id_then_the_id_is_spent(tmp_path):
+    s = start(tmp_path, transport=FakeTransport(True))
+    posted = []
+    s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append(b))
+    try:
+        tok = csrf_of(s)
+        status, _, out = call(s, "POST", "/api/clear-order", {"preview": True}, {"X-CSRF": tok})
+        assert status == 200 and posted == []
+        pv = json.loads(out)
+        assert pv["preview"] is True and "order" in pv["summary"] and pv["plan_id"]
+        status, _, out = call(s, "POST", "/api/clear-order", {"plan_id": pv["plan_id"]}, {"X-CSRF": tok})
         assert status == 200 and json.loads(out)["cleared"] is True
         assert posted == [{"entity_id": "vacuum.dora_l40", "cleaning_sequence": []}]
+        assert call(s, "POST", "/api/clear-order", {"plan_id": pv["plan_id"]}, {"X-CSRF": tok})[0] == 400  # single use
+        assert len(posted) == 1
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_clear_order_plan_id_from_another_page_is_refused(tmp_path):
+    old = start(tmp_path, transport=FakeTransport(True))
+    try:
+        old_tok = csrf_of(old)
+        _, _, out = call(old, "POST", "/api/clear-order", {"preview": True}, {"X-CSRF": old_tok})
+        stale_plan = json.loads(out)["plan_id"]
+    finally:
+        old.shutdown()
+        old.server_close()
+    s = start(tmp_path, transport=FakeTransport(True))
+    posted = []
+    s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append(b))
+    try:
+        tok = csrf_of(s)
+        assert call(s, "POST", "/api/clear-order", {"plan_id": stale_plan}, {"X-CSRF": tok})[0] == 400
+        assert posted == []
     finally:
         s.shutdown()
         s.server_close()

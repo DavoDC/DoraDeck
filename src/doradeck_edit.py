@@ -716,13 +716,14 @@ class EditHandler(BaseHTTPRequestHandler):
         return raw
 
     def _clear_order(self, d, state):
-        """Turn the custom cleaning order off so the map shows no numbered badges. Same gates as a send."""
+        """Turn the custom cleaning order off so the map shows no numbered badges. Same gates as a send, and the same
+        two-step confirm as room-edit: a preview:true call returns the summary and a plan_id, the real call needs it."""
         block = write_block(self)
         if block:
             self._json(403, {"ok": False, "error": block})
             return
-        if d.get("confirm") is not True:
-            self._json(400, {"ok": False, "error": "confirm is required"})
+        if not self._confirm_gate(d, ["clear-order"], "Turn off Dora's custom cleaning order. The map will show no numbered "
+                                  "badges. This is sent to Dora now."):
             return
         if self._payload(state)["offline"]:
             self._json(409, {"ok": False, "error": "The robot is offline, so nothing was changed."})
