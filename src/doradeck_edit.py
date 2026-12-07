@@ -608,7 +608,7 @@ class EditHandler(BaseHTTPRequestHandler):
         if robot_raw is not None:
             attrs = dict(attrs, schedule=robot_raw)
         pv = ec.preview(attrs, adds, deletes, edits=edits)
-        pv["source"] = "ha" if robot_raw is None else "robot"
+        pv["source"] = "ha" if robot_raw is None or getattr(self.transport, "last_read_source", None) == "ha" else "robot"
         tasks = ds.tasks_from_attribute(attrs.get("schedule"))
         existing_raw = ";".join(dw._raw(t) for t in tasks)
         if path == "/api/preview":

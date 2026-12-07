@@ -156,10 +156,12 @@ def apply_changes(new_tasks, delete_ids, existing_raw, transport, snapshot_dir=S
             err.detail = f"send failed after the snapshot: {type(e).__name__}: {e}"
         raise err from e
     expected = dict(final)
+    unknown = False
     if after is None:
         after = transport.read()
+        unknown = getattr(transport, "last_read_source", None) == "ha"  # the HA attribute lags: a match there proves nothing
     got = _norm(after)
-    return {"verified": got == expected, "read_back": after, "expected": sorted(expected), "sent": value,
+    return {"verified": got == expected, "verified_unknown": unknown, "read_back": after, "expected": sorted(expected), "sent": value,
             "missing": sorted(set(expected) - set(got)), "unexpected": sorted(set(got) - set(expected)),
             "changed": sorted(i for i in expected if i in got and got[i] != expected[i])}
 
@@ -286,6 +288,7 @@ class ContainerTransport:
     ENABLED = True  # flipped 2026-12-05 on the owner's explicit OK after the read-only probe passed
     CONTAINER = "homeassistant"
     SCRIPT = ds.REPO_ROOT / "scripts" / "ha_container_write.py"
+    last_read_source = None  # "robot" or "ha": where the last read() got its value
 
     def _run(self, mode, value=None):
         if not self.ENABLED:
@@ -334,8 +337,13 @@ class ContainerTransport:
         """Ground truth: the robot's own stored value (read-only), not the HA attribute, which lags the robot."""
         import json
         try:
-            return json.loads(self._run("read"))[0]["value"]
-        except (RuntimeError, OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError):
+            raw = json.loads(self._run("read"))[0]["value"]
+            self.last_read_source = "robot"
+            return raw
+        except (RuntimeError, OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError) as e:
+            self.last_read_source = "ha"
+            sys.stderr.write(f"{time.strftime('%H:%M:%S')} robot read failed, falling back to the Home Assistant "
+                             f"attribute (it lags the robot): {type(e).__name__}: {str(e)[:200]}\n")
             settings = ds.load_settings()
             attrs = ds.ha_get("/api/states/" + settings["entity"], settings).get("attributes", {})
             return ";".join(_raw(t) for t in ds.tasks_from_attribute(attrs.get("schedule")))

@@ -902,8 +902,10 @@ function renderModal() {
   if (m.loading) { box.appendChild(h('h3', {text: 'Checking your changes'})); ov.appendChild(box); return; }
   if (m.result) {
     var res = m.result;
+    if (res.ok && res.verified && res.verified_unknown) res = Object.assign({}, res, {verified: false, unconfirmed: true});  // matched only against Home Assistant, which lags the robot
     box.appendChild(h('h3', {text: res.ok ? (res.verified ? 'Sent and confirmed' : 'Sent, but the robot did not match') : 'Nothing was sent'}));
     box.appendChild(h('p', {text: res.ok ? (res.verified ? 'The schedule was read back from the robot and matches your draft.' : 'The schedule was written but the read-back differs. Check the app before changing anything else.') : (res.error || 'The server refused the change.')}));
+    if (res.unconfirmed) box.appendChild(h('p', {class: 'mapnote', text: 'The robot could not be read back, so the match against Home Assistant is not proof. Open the app to check the schedule.'}));
     if (res.ok && !res.verified) {  // say exactly what differs, and keep the draft so nothing has to be re-entered
       [['missing', 'Not on the robot'], ['unexpected', 'On the robot but not in your draft'], ['changed', 'Different on the robot']].forEach(function (g) {
         var ids = res[g[0]] || [];
