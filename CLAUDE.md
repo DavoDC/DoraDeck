@@ -20,6 +20,7 @@ A Python CLI plus ONE local web page (port 8478) for a Dreame L40 Plus robot vac
 - `src/planner.py`: room areas from the map image and the balanced weekly plan (config `config/planner.json`, docs `docs/AreaPlanner.md`). `plan_week` is an exact branch and bound (longest day first, then evenness) that stops at `NODE_BUDGET` and then flags `exact: false`; reviewed 2026-12-06 and accepted, so do not hand-tune the plan. The real error is the minutes per room (map areas), not the arrangement; splitting rooms is rejected because the robot holds 10 tasks and the plan uses 8.
 - UI gotcha: `h()` takes children as extra args or arrays (arrays fixed 3aae584); a bare list used to throw an `appendChild` error.
 - `src/launcher.py`, `src/tray.py`, `src/app_icon.py`: windowless launch, tray icon, shared icon.
+- `src/atomic_io.py`: whole-file writes (fsync, unique temp, replace retry) for the planner file and cached files; use it for any new file write.
 - `scripts/DoraDeck.bat` (launcher), `scripts/ui_check.py` (browser check against the offline fixture).
 - `tests/`: offline tests with synthetic fixtures.
 - `config/config.example.json`: tracked template. `config/config.json` is the real, gitignored settings file.
@@ -35,6 +36,9 @@ A Python CLI plus ONE local web page (port 8478) for a Dreame L40 Plus robot vac
 ## Safety rules
 
 - Never write to the robot until the owner says the write rule is relaxed.
+- Every robot-bound change needs a single-use `plan_id` from a preview call in the same page; the server refuses the real call without it.
+- The schedule send refuses before any delete if the robot's list changed since review.
+- Fixture mode uses an offline transport and never reads or sends to the robot.
 - Never print or commit a token. Keep `config/config.json` out of git.
 - Keep this repo private until the owner publishes it.
 - No personal names or workspace paths in tracked files.

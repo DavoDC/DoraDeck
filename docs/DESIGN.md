@@ -69,3 +69,11 @@ The robot's own map as the home screen, with rooms you click to set up, and an a
 ## Map labels and the Map table
 
 Room labels on the map are dark pills sized to their text, with a white outline so they read on any room colour. After drawing, a spacing step nudges overlapping pills apart and keeps each one inside the map. The Map table colours its cells by meaning and darker always means more: the columns run Room, Mode, Suction, Cycles, then Per week, and the Room setup panel uses the same order. Mode, Suction and Cycles are all dropdowns (only Vac can be picked, the mop modes are greyed). Room setup shows only a hint until a room is picked. On map labels the mode is a short word (Vac, Mop, Vac+Mop) or a small ? circle when unknown, then the suction and cycles badges; blue for suction, green for cycles and violet for cleans per week. The table uses the full page width with a short plain-language panel beside it that stacks under the table on narrow screens.
+The mode badge on the map is slate with light text rather than green, so the only bright thing on the map stays the amber selection. Map colours are calmer overall, and floor names are shown with a capital first letter and a capital M on a trailing Map.
+The Per week cell explains in its tooltip that the value is kept in DoraDeck only, so it works offline.
+
+## Confirms and read-back messages
+
+Every change that reaches the robot (room settings, floor switch) shows a confirm dialog that states the exact change, from the server's own preview, before anything is sent. The dialog is the in-page modal, Cancel is focused, and the change is not sent until the person chooses the confirm button.
+A read-back that does not match is listed by what differs: not on the robot, on the robot but not in the draft, or different on the robot. The draft is kept so nothing has to be re-entered, and the message says to reload to see what the robot has now.
+A match that only Home Assistant could give is shown as unconfirmed, with the plain words "not proof" and a pointer to the app. The draft is cleared only after a verified match.

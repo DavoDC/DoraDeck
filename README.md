@@ -10,11 +10,11 @@ It decodes the raw schedule string the robot stores, prints every task as a read
 
 - Command line: parse a raw schedule string, read the vacuum entity from Home Assistant, and check the schedule against a plan.
 - Map tab: the saved or live robot map fits the window with no scrollbars. Scroll the mouse wheel to zoom toward the cursor, drag to pan, and use the + / - / Fit buttons. Rooms are picked by clicking, and the Cleaning setup panel sits beside the map.
-- Floors: each saved floor map the Home Assistant integration exposes can be viewed on the Map tab, read only.
-- Room settings: pick a room on the Map tab, then change its cleaning mode, suction, passes (cleaning times) and cleaning order from drop-downs. Each change is one confirmed send to the robot, logged to `data/logs/room-log.log`, and refused while the robot is offline or its current values are unknown. Clearing an order resends the whole order list. Nothing is ever set by default or in the background.
+- Floors: each saved floor map the Home Assistant integration exposes can be viewed on the Map tab, read only. Making a floor active asks you to confirm first.
+- Room settings: pick a room on the Map tab, then change its cleaning mode, suction, passes (cleaning times) and cleaning order from drop-downs. Each change shows a confirm dialog that names the exact change before anything is sent, is logged to `data/logs/room-log.log`, and is refused while the robot is offline or its current values are unknown. The untouched value in a pair comes from the robot's live reading. Clearing an order resends the whole order list. Nothing is ever set by default or in the background.
 - Map view: the empty border of the map is cropped automatically, so the map fits the window.
 - Map table: one row per room with Room, area (m2), minutes, Mode, Suction, Cycles, Per week and Order. Click a header to sort. Suction, Cycles and Per week are the weekly plan's own settings (saved locally), Mode can only be set to Vac, and Order is the robot's custom cleaning order. Only the floor on the robot can be changed.
-- Editor (port 8478): add, edit and delete tasks in a draft, review exactly what would change, then send. Sending is switched on only for the supervised test on a real robot, and refuses fixture data.
+- Editor (port 8478): add, edit and delete tasks in a draft, review exactly what would change, then send. The review is built from the robot's own list, and Home Assistant's copy is used only when the robot cannot be read, marked as such. If the robot's list changed after you reviewed it, nothing is deleted or written. A read-back that only Home Assistant could give is shown as not proof. Sending is switched on only for the supervised test on a real robot, and refuses fixture data.
 - A tray icon (needs `pystray` and Pillow) shows the robot state as a dot on the app icon. Open and Quit are in its menu, and two quick left clicks open the page.
 - The first write to a real robot is a supervised test; read the result back before relying on it.
 
@@ -47,11 +47,11 @@ python src/dreame_sched.py check "<raw schedule string>"
 The editor has a windowless launcher. Double-click `scripts/DoraDeck.bat`, or from a terminal:
 
 ```
-python src/doradeck_edit.py --launch      start windowless, replace an earlier DoraDeck, open the page
+python src/doradeck_edit.py --launch      start windowless, replace an earlier DoraDeck, open the page on a fresh start (a replacement reloads the open page instead of adding a tab)
 python src/doradeck_edit.py --check       print the URL, pid, boot id and build, exit 1 if not running
 python src/doradeck_edit.py --stop        stop the editor
 python src/doradeck_edit.py --preflight   check the config and the port
-python src/doradeck_edit.py --fixture tests/fixtures/ha_state_sample.json   offline demo, nothing can be sent
+python src/doradeck_edit.py --fixture tests/fixtures/ha_state_sample.json   offline demo, never reads or sends to the robot
 ```
 
 The editor binds to the loopback address only. Set `DORADECK_NO_TRAY=1` or pass `--no-tray` to skip the tray icon. `python scripts/ui_check.py` loads the editor in a real browser against the offline fixture and fails on any console error (needs `playwright` and Chrome).
@@ -77,7 +77,7 @@ Start with [docs/README.md](docs/README.md). It covers the schedule string forma
 
 ## Safety
 
-Sending is gated in code, and the editor refuses it for offline fixture data. A send needs a per-launch CSRF token, a reviewed single-use plan that the server rebuilt itself, and a read-back from the robot afterwards. The token is never printed and is kept in a gitignored file.
+Sending is gated in code, and the editor refuses it for offline fixture data. A send needs a per-launch CSRF token, a reviewed single-use plan that the server rebuilt itself, a check that the robot's list has not changed since review, and a read-back from the robot afterwards. Room, floor and clear-order changes also need a single-use confirm plan that the server issues from a preview. The saved plan and cached files are replaced whole, so a crash never leaves half a file. The token is never printed and is kept in a gitignored file.
 
 ## License
 
