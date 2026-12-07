@@ -1194,3 +1194,50 @@ def test_rooms_table_has_a_confirmed_set_all_for_per_week_only():
     block = html.split("var setAll = h('select'", 1)[1].split("var setAllRow", 1)[0]
     assert "window.confirm(" in block and "DoraDeck only" in block and "c.r.daily" in block
     assert "'/api/room-edit'" not in block and "suction" not in block.lower()
+
+
+def test_room_edit_rejects_malformed_requests_before_touching_anything(tmp_path, monkeypatch):
+    s = start_mode(tmp_path, monkeypatch)
+    posted = []
+    s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append(b))
+    try:
+        tok = csrf_of(s)
+        bad = [{"room": "", "field": "suction", "value": 1}, {"room": 5, "field": "suction", "value": 1},
+               {"room": "K" * 61, "field": "suction", "value": 1}, {"room": "Kitchen", "field": "colour", "value": 1},
+               {"room": "Kitchen", "field": "suction", "value": True}, {"room": "Kitchen", "field": "suction", "value": "2"},
+               {"room": "Kitchen", "field": "suction", "value": 1.5}]
+        for body in bad:
+            status, _, out = call(s, "POST", "/api/room-edit", body, {"X-CSRF": tok})
+            assert status == 400 and json.loads(out)["ok"] is False, body
+        assert posted == []
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_room_edit_save_failures_answer_plainly_without_leaking_detail(tmp_path, monkeypatch):
+    s = start_mode(tmp_path, monkeypatch)
+    posted = []
+    s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append(b))
+    try:
+        tok = csrf_of(s)
+
+        def disk_full(*a, **k):
+            raise OSError("C:/secret/path disk full")
+
+        monkeypatch.setattr(ed.planner, "set_weekly", disk_full)
+        monkeypatch.setattr(ed.planner, "set_room_setting", disk_full)
+        for field in ("weekly", "suction"):
+            status, _, out = call(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": field, "value": 1}, {"X-CSRF": tok})
+            assert status == 500 and "See the log" in json.loads(out)["error"] and "secret" not in out, field
+        assert posted == []  # a failed local save never reaches the robot
+
+        def refused(*a, **k):
+            raise ed.planner.PlannerError("not allowed")
+
+        monkeypatch.setattr(ed.planner, "set_weekly", refused)
+        status, _, out = call(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "weekly", "value": 9}, {"X-CSRF": tok})
+        assert status == 400 and json.loads(out)["error"] == "not allowed"
+    finally:
+        s.shutdown()
+        s.server_close()
