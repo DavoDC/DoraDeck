@@ -208,6 +208,19 @@ def list_maps(settings):
     return map_entries(ds.ha_get("/api/states", settings), settings["entity"])
 
 
+_SHARP = {}
+
+
+def _sharp(png):
+    """The robot's map render is soft; snap it to its main colours once per image and keep the result."""
+    key = hash(png)
+    if key not in _SHARP:
+        if len(_SHARP) > 8:
+            _SHARP.clear()
+        _SHARP[key] = ec.sharpen_map(png)
+    return _SHARP[key]
+
+
 class UnknownFloor(Exception):
     """A map key that /api/maps did not list. Never turned into a request to Home Assistant."""
 
@@ -462,7 +475,7 @@ class EditHandler(BaseHTTPRequestHandler):
             return
         shown_png, shown = ec.crop_map(png, ec.map_layout(cam))  # the page sees the map without its empty border
         if path == "/api/map.png":
-            self._send(200, "image/png", shown_png)
+            self._send(200, "image/png", _sharp(shown_png))
             return
         w, h = png_size(shown_png)
         out = dict(shown, available=True, w=w, h=h)

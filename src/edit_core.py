@@ -303,3 +303,32 @@ def crop_map(png, layout, pad=10, tol=12):
     if layout.get("robot"):
         moved["robot"] = {"x": layout["robot"]["x"] - x0, "y": layout["robot"]["y"] - y0}
     return buf.getvalue(), moved
+
+
+def sharpen_map(png, min_share=0.004, max_colours=48):
+    """The robot's map PNG is a soft upscale. Snap every pixel to the nearest of the picture's main flat colours so room edges are crisp.
+    Bad input comes back unchanged: the map must always show."""
+    try:
+        import io
+        import numpy as np
+        from PIL import Image
+        im = Image.open(io.BytesIO(png)).convert("RGBA")
+        px = np.asarray(im, dtype=np.uint8).reshape(-1, 4)
+        packed = px.view(np.uint32).reshape(-1)
+        uniq, inverse, counts = np.unique(packed, return_inverse=True, return_counts=True)
+        keep = counts >= max(2, int(min_share * packed.size))
+        if not keep.any() or keep.all():
+            return png
+        order = np.argsort(counts[keep])[::-1][:max_colours]
+        main = uniq[keep][order].view(np.uint8).reshape(-1, 4).astype(np.int32)
+        cols = uniq.view(np.uint8).reshape(-1, 4).astype(np.int32)
+        nearest = np.empty(len(uniq), dtype=np.int64)
+        for start in range(0, len(uniq), 4096):
+            d = ((cols[start:start + 4096, None, :] - main[None, :, :]) ** 2).sum(axis=2)
+            nearest[start:start + 4096] = d.argmin(axis=1)
+        out = main.astype(np.uint8)[nearest][inverse.reshape(-1)].reshape(im.size[1], im.size[0], 4)
+        buf = io.BytesIO()
+        Image.fromarray(out, "RGBA").save(buf, "PNG", optimize=False)
+        return buf.getvalue()
+    except Exception:  # noqa: BLE001 - never hide the map over a cosmetic step
+        return png

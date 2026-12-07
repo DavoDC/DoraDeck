@@ -642,3 +642,32 @@ def test_room_table_prefers_the_robots_live_suction_and_passes_over_the_plan():
     assert (rows["A"]["suction_id"], rows["A"]["cycles"], rows["A"]["suction"]) == (3, 1, ec.SUCTION_NAMES[3])
     assert (rows["B"]["suction_id"], rows["B"]["cycles"]) == (2, 3)
     assert ec.room_table(cam, settings={"A": (0, 1)})[0]["suction_id"] == 0  # no live values: unchanged
+
+
+def _blurred_two_tone():
+    import io
+    import numpy as np
+    from PIL import Image, ImageFilter
+    a = np.zeros((60, 60, 3), np.uint8)
+    a[:] = (240, 200, 80)
+    a[:, 30:] = (120, 160, 220)
+    buf = io.BytesIO()
+    Image.fromarray(a).filter(ImageFilter.GaussianBlur(3)).save(buf, "PNG")
+    return buf.getvalue()
+
+
+def test_sharpen_map_snaps_blurred_edges_to_the_main_colours_and_keeps_size():
+    import io
+    from PIL import Image
+    blurred = _blurred_two_tone()
+    out = ec.sharpen_map(blurred, min_share=0.1)  # a tiny fixture: flat fills are 40% of pixels each
+    before = Image.open(io.BytesIO(blurred)).convert("RGB")
+    after = Image.open(io.BytesIO(out)).convert("RGB")
+    assert after.size == before.size
+    assert len(set(before.getdata())) > 10 and len(set(after.getdata())) <= 4
+    assert after.getpixel((5, 30)) == (240, 200, 80) and after.getpixel((55, 30)) == (120, 160, 220)
+
+
+def test_sharpen_map_returns_bad_input_unchanged_and_never_raises():
+    assert ec.sharpen_map(b"not a png") == b"not a png"
+    assert ec.sharpen_map(b"") == b""
