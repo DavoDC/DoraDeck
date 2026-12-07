@@ -226,6 +226,22 @@ class UnknownFloor(Exception):
     """A map key that /api/maps did not list. Never turned into a request to Home Assistant."""
 
 
+READ_TTL = 20  # seconds a robot schedule read is reused (a docker exec plus a cloud login takes seconds); apply drops it
+_crop_cache = {}
+
+
+def crop_cached(png, layout):
+    """ec.crop_map, remembered by the image bytes and layout so a repeat map request does no pixel work."""
+    key = (hashlib.sha1(png).digest(), json.dumps(layout, sort_keys=True, default=str))
+    got = _crop_cache.get(key)
+    if got is None:
+        got = ec.crop_map(png, layout)
+        if len(_crop_cache) >= 4:
+            _crop_cache.clear()
+        _crop_cache[key] = got
+    return got
+
+
 def keyed_cached(source, ttl=MAP_TTL):
     """Like cached(), with one slot per key so one saved floor never evicts another. Failures are not cached."""
     slots = {}
@@ -350,9 +366,14 @@ class EditHandler(BaseHTTPRequestHandler):
     write_lock = None
     server_version = "DoraDeckEdit"
 
+    def handle_one_request(self):
+        self._t0 = time.monotonic()
+        super().handle_one_request()
+
     def log_message(self, fmt, *args):
+        took = time.monotonic() - getattr(self, "_t0", time.monotonic())
         sys.stderr.write(f"{datetime.now():%H:%M:%S} {self.command} {self.path.split('?')[0]} "
-                         f"{args[1] if len(args) > 1 else ''}\n")
+                         f"{args[1] if len(args) > 1 else ''} took {took:.2f}s\n")
 
     def _send(self, status, ctype, body, nonce="-"):
         data = body if isinstance(body, bytes) else body.encode("utf-8")
@@ -472,7 +493,7 @@ class EditHandler(BaseHTTPRequestHandler):
                        else "That floor's map is not available right now.")
                 self._json(200, {"available": False, "rooms": [], "message": msg})
             return
-        shown_png, shown = ec.crop_map(png, ec.map_layout(cam))  # the page sees the map without its empty border
+        shown_png, shown = crop_cached(png, ec.map_layout(cam))  # the page sees the map without its empty border
         if path == "/api/map.png":
             self._send(200, "image/png", _sharp(shown_png))
             return
@@ -608,7 +629,7 @@ class EditHandler(BaseHTTPRequestHandler):
         if robot_raw is not None:
             attrs = dict(attrs, schedule=robot_raw)
         pv = ec.preview(attrs, adds, deletes, edits=edits)
-        pv["source"] = "ha" if robot_raw is None or getattr(self.transport, "last_read_source", None) == "ha" else "robot"
+        pv["source"] = "ha" if robot_raw is None or self.read_source == "ha" else "robot"
         tasks = ds.tasks_from_attribute(attrs.get("schedule"))
         existing_raw = ";".join(dw._raw(t) for t in tasks)
         if path == "/api/preview":
@@ -661,20 +682,32 @@ class EditHandler(BaseHTTPRequestHandler):
             self._apply_log(r, pv, existing_raw)
             self._json(200, {"ok": True, **r})
         finally:
+            self.read_cache["raw"] = None  # the robot list may have changed: the next read goes to the robot
             self.write_lock.release()
+
+    read_source = None
 
     def _robot_schedule(self):
         """The robot's raw schedule via transport.read(), or None (use the HA attribute) when read is missing, off or fails."""
         read = getattr(self.transport, "read", None)
         if not callable(read) or not getattr(self.transport, "ENABLED", False):
             return None
+        cache = self.read_cache
+        if cache["raw"] is not None and time.monotonic() - cache["at"] < READ_TTL:
+            self.read_source = "robot"
+            return cache["raw"]  # the container expect guard still re-checks the live list at apply time
         try:
             raw = read()
             ds.parse_schedule(raw)  # refuse a value the parser cannot read rather than preview from garbage
         except Exception as e:
             sys.stderr.write(f"{datetime.now():%H:%M:%S} robot schedule read failed, using Home Assistant: {type(e).__name__}\n")
             return None
-        return raw if isinstance(raw, str) else None
+        if not isinstance(raw, str):
+            return None
+        self.read_source = getattr(self.transport, "last_read_source", None) or "robot"
+        if self.read_source == "robot":  # a Home Assistant fallback is never cached: the next try asks the robot again
+            cache["raw"], cache["at"] = raw, time.monotonic()
+        return raw
 
     def _clear_order(self, d, state):
         """Turn the custom cleaning order off so the map shows no numbered badges. Same gates as a send."""
@@ -877,11 +910,11 @@ class EditHandler(BaseHTTPRequestHandler):
 
     def _live_table(self, cam):
         """{room name: (suction, passes)} read from the robot's per-room entities (GET only); {} when nothing can be read."""
-        def read_state(eid):
-            try:
-                return ds.ha_get("/api/states/" + eid, self.settings).get("state")
-            except Exception:
-                return None
+        try:  # one read of every state, not two GETs per room
+            states = {x.get("entity_id"): x.get("state") for x in ds.ha_get("/api/states", self.settings)}
+        except Exception:
+            states = {}
+        read_state = states.get
         out = {}
         for key, r in ((cam or {}).get("rooms") or {}).items():
             try:
@@ -1023,7 +1056,7 @@ def make_server(host, port, settings, fixture, transport=None, snapshot_dir=None
         "cache_dir": cache_dir,
         "loader": staticmethod(loader) if loader else None,  # a bare function would bind as a method
         "transport": transport if transport is not None else dw.ContainerTransport(),
-        "csrf": secrets.token_urlsafe(24), "log_dir": log_dir, "build": build, "plans": [],
+        "read_cache": {"raw": None, "at": 0.0}, "csrf": secrets.token_urlsafe(24), "log_dir": log_dir, "build": build, "plans": [],
         "write_lock": threading.Lock()})
     return QuietServer((host, port), handler)
 
