@@ -144,12 +144,22 @@ def apply_changes(new_tasks, delete_ids, existing_raw, transport, snapshot_dir=S
     except WriteRefused:  # a gate inside the transport (stale list): it already says exactly what happened
         raise
     except Exception as e:  # report where it stopped; the snapshot is the way back
-        if delete_mode == "action" and delete_ids:  # deletes may have run: never claim nothing was written
-            names = ", ".join(str(d) for d in delete_ids)
-            err = WriteRefused("Something went wrong part way through. Some of the tasks you chose to delete may already be "
-                               f"deleted from Dora (task {names}). Reload DoraDeck to see what Dora has now, then review and try again.")
-            raws = "; ".join(current[d] for d in delete_ids)
-            err.detail = (f"send failed after the snapshot: {type(e).__name__}: {e}. Tasks that may be deleted, "
+        known = getattr(e, "deleted", None)  # the container's own list of what it deleted before failing
+        gone = [d for d in delete_ids if d in known] if known is not None else None
+        if delete_mode == "action" and delete_ids and gone != []:  # deletes may have run: never claim nothing was written
+            if gone is not None:
+                names = ", ".join(str(d) for d in gone)
+                err = WriteRefused("Something went wrong part way through. These tasks were already deleted from Dora "
+                                   f"(task {names}). Reload DoraDeck to see what Dora has now, then review and try again.")
+                raws = "; ".join(current[d] for d in gone)
+                what = "Tasks deleted"
+            else:
+                names = ", ".join(str(d) for d in delete_ids)
+                err = WriteRefused("Something went wrong part way through. Some of the tasks you chose to delete may already be "
+                                   f"deleted from Dora (task {names}). Reload DoraDeck to see what Dora has now, then review and try again.")
+                raws = "; ".join(current[d] for d in delete_ids)
+                what = "Tasks that may be deleted"
+            err.detail = (f"send failed after the snapshot: {type(e).__name__}: {e}. {what}, "
                           f"raw strings to re-enter if needed: {raws}")
         else:
             err = WriteRefused(friendly(e))
@@ -280,6 +290,28 @@ def clear_cleaning_order(settings, previous, snapshot_dir=SNAPSHOT_DIR, post=Non
     return set_cleaning_sequence(settings, [], previous, snapshot_dir=snapshot_dir, post=post)
 
 
+class RobotScriptError(RuntimeError):
+    """The container script exited non-zero. `deleted` is the id list it printed before failing, or None when unknown."""
+    deleted = None
+
+
+def _deleted_from(stdout):
+    """The ids from the script's {"deleted": [...]} line (the last one wins); None when there is none."""
+    import json
+    found = None
+    for line in (stdout or "").splitlines():
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(d, dict) and isinstance(d.get("deleted"), list):
+            try:
+                found = [int(x) for x in d["deleted"]]
+            except (TypeError, ValueError):
+                found = None
+    return found
+
+
 class ContainerTransport:
     """Runs scripts/ha_container_write.py inside the HA container (it holds the Dreame login).
 
@@ -300,7 +332,9 @@ class ContainerTransport:
                               creationflags=NO_WINDOW)
         if done.returncode != 0:  # surface the script's own words, not just "exit status 1"
             said = ((done.stdout or "") + (done.stderr or "")).strip().splitlines()
-            raise RuntimeError("robot script exit %s: %s" % (done.returncode, " | ".join(said[-3:])[-400:]))
+            err = RobotScriptError("robot script exit %s: %s" % (done.returncode, " | ".join(said[-3:])[-400:]))
+            err.deleted = _deleted_from(done.stdout)
+            raise err
         return done.stdout
 
     def send(self, value):
