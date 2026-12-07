@@ -12,6 +12,11 @@
 *{box-sizing:border-box}
 html{background:#12171B}
 body{zoom:var(--ui);margin:0;background:var(--paper);color:var(--ink);font:15px/1.4 var(--font);padding-bottom:84px}
+*{scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
+*::-webkit-scrollbar{width:10px;height:10px}
+*::-webkit-scrollbar-track{background:transparent}
+*::-webkit-scrollbar-thumb{background:var(--rule);border-radius:6px;border:2px solid var(--paper)}
+*::-webkit-scrollbar-thumb:hover{background:var(--mute)}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer}
 button,select,input,textarea{font:inherit;color:inherit}

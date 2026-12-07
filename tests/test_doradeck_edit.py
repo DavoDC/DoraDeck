@@ -1305,3 +1305,9 @@ def test_page_never_uses_a_native_browser_dialog():
     html = (Path(__file__).resolve().parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
     assert not re.search(r"\b(?:window\.)?(?:alert|confirm|prompt)\s*\(", html.replace("askConfirm(", "ask("))
     assert "function askConfirm(" in html and "'Cancel'" in html
+
+
+def test_page_styles_its_scrollbars_instead_of_using_the_browser_default():
+    from pathlib import Path
+    html = (Path(__file__).resolve().parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    assert "scrollbar-color:" in html and "::-webkit-scrollbar-thumb" in html
