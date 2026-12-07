@@ -604,7 +604,11 @@ class EditHandler(BaseHTTPRequestHandler):
             return
         attrs = state.get("attributes", {}) or {}
         adds, edits, deletes = self._draft(d)
+        robot_raw = self._robot_schedule()  # the robot's own list; the HA attribute lags it
+        if robot_raw is not None:
+            attrs = dict(attrs, schedule=robot_raw)
         pv = ec.preview(attrs, adds, deletes, edits=edits)
+        pv["source"] = "ha" if robot_raw is None else "robot"
         tasks = ds.tasks_from_attribute(attrs.get("schedule"))
         existing_raw = ";".join(dw._raw(t) for t in tasks)
         if path == "/api/preview":
@@ -658,6 +662,19 @@ class EditHandler(BaseHTTPRequestHandler):
             self._json(200, {"ok": True, **r})
         finally:
             self.write_lock.release()
+
+    def _robot_schedule(self):
+        """The robot's raw schedule via transport.read(), or None (use the HA attribute) when read is missing, off or fails."""
+        read = getattr(self.transport, "read", None)
+        if not callable(read) or not getattr(self.transport, "ENABLED", False):
+            return None
+        try:
+            raw = read()
+            ds.parse_schedule(raw)  # refuse a value the parser cannot read rather than preview from garbage
+        except Exception as e:
+            sys.stderr.write(f"{datetime.now():%H:%M:%S} robot schedule read failed, using Home Assistant: {type(e).__name__}\n")
+            return None
+        return raw if isinstance(raw, str) else None
 
     def _clear_order(self, d, state):
         """Turn the custom cleaning order off so the map shows no numbered badges. Same gates as a send."""
@@ -773,7 +790,7 @@ class EditHandler(BaseHTTPRequestHandler):
                     su = cy = None  # back to the robot default for this room
                 else:
                     su, cy = (value, cur[1]) if field == "suction" else (cur[0], value)
-                saved = planner.set_room_setting(name, su, cy, backup_dir=snap_dir)
+                saved = planner.set_room_setting(name, su, cy, backup_dir=snap_dir, only=field)
             except planner.PlannerError as e:
                 self._json(400, {"ok": False, "error": str(e)})
                 return
@@ -784,6 +801,7 @@ class EditHandler(BaseHTTPRequestHandler):
             self._room_log(name, "-", field, value, "ok", f"saved locally, was {cur} now {saved.get(name)} (robot call follows if online)")
             out = {"ok": True, "room": name, "suction": saved.get(name, (None, None))[0], "cycles": saved.get(name, (None, None))[1], "robot": False}
             if value is not None and not write_block(self) and not self._payload(state)["offline"]:
+                known_pair = None not in cur  # a partner that was unknown stays filled from the robot, not from the plan's default 1
                 if None in cur:  # the robot service needs BOTH values: fill the unknown one from the robot itself, never invent it
                     cur = self._live_fill(name, cur)
                 if None in cur:
@@ -800,6 +818,8 @@ class EditHandler(BaseHTTPRequestHandler):
                         ids = [k for k, v in rooms.items() if v.get("name") == name]
                         if len(ids) == 1:
                             su, cy = (value, cur[1]) if field == "suction" else (cur[0], value)
+                            if known_pair and saved.get(name):  # the pair merged under the planner lock, never the stale pre-read
+                                su, cy = saved[name][0], saved[name][1]
                             t0 = time.time()
                             res = dw.set_room_cleaning(self.settings, ids[0], su, cy, post=getattr(self, "order_post", None))
                             self._room_log(name, ids[0], field, value, "ok", f"{res.get('body')} status {res.get('status')} in {time.time() - t0:.1f}s")

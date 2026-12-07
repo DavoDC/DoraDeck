@@ -21,6 +21,7 @@ class FakeTransport:
         self.ENABLED = enabled
         self.sent = []
         self.state = None
+        self.live = None  # what the robot itself holds before any send; None means read() fails (HA fallback)
 
     def send(self, value):
         self.sent.append(value)
@@ -29,7 +30,11 @@ class FakeTransport:
         raise AssertionError("omit mode must not call the delete action")
 
     def read(self):
-        return self.sent[-1] if self.sent else ""
+        if self.sent:
+            return self.sent[-1]
+        if self.live is None:
+            raise RuntimeError("robot read unavailable")
+        return self.live
 
 
 def start(tmp_path, fixture=None, transport=None):
@@ -1283,7 +1288,7 @@ def test_room_edit_suction_saved_locally_when_the_robot_refuses(tmp_path, monkey
     s = start_mode(tmp_path, monkeypatch)
     s.RequestHandlerClass.order_post = staticmethod(lambda p, b: None)
     saved = []
-    monkeypatch.setattr(ed.planner, "set_room_setting", lambda n, su, cy, backup_dir=None: saved.append((n, su, cy)) or {n: (su, cy)})
+    monkeypatch.setattr(ed.planner, "set_room_setting", lambda n, su, cy, backup_dir=None, **k: saved.append((n, su, cy)) or {n: (su, cy)})
 
     def refused(*a, **k):
         raise ed.dw.WriteRefused("no")
@@ -1311,3 +1316,61 @@ def test_page_styles_its_scrollbars_instead_of_using_the_browser_default():
     from pathlib import Path
     html = (Path(__file__).resolve().parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
     assert "scrollbar-color:" in html and "::-webkit-scrollbar-thumb" in html
+
+
+def test_room_edit_sends_the_pair_merged_under_the_planner_lock(tmp_path, monkeypatch):
+    """Two edits whose pre-read of the pair is stale (the other edit landed in between) still end with both values stored and sent."""
+    import shutil
+    import planner
+    path = tmp_path / "planner.json"
+    shutil.copy(planner.EXAMPLE_FILE, path)
+    planner.set_room_setting("Kitchen", 1, 1, path=path)
+    monkeypatch.setattr(planner, "PLANNER_FILE", path)
+    stale = {"room_settings": {"Kitchen": (1, 1)}}
+    s = start_mode(tmp_path, monkeypatch)
+    monkeypatch.setattr(planner, "load_config", lambda *a, **k: stale)  # every handler pre-read sees the old pair
+    posted = []
+    s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append((p, b)))
+    try:
+        tok = csrf_of(s)
+        for field, value in (("suction", 3), ("cycles", 2)):
+            status, _, out = call(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": field, "value": value}, {"X-CSRF": tok})
+            assert status == 200 and json.loads(out)["robot"] is True
+        assert posted[-1][1]["suction_level"] == [3] and posted[-1][1]["repeats"] == [2]
+        stored = json.loads(path.read_text("utf-8"))["room_settings"]["Kitchen"]
+        assert stored == [3, 2]
+        assert json.loads(out)["suction"] == 3 and json.loads(out)["cycles"] == 2
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_preview_and_apply_use_the_robots_own_list_when_ha_lags(tmp_path):
+    """The HA attribute lags the robot: preview and apply both build from transport.read() and agree on one plan_id."""
+    t = FakeTransport(True)
+    t.live = "7-1-06:00-1111111-1-1-0-0-0"  # the robot has one task the fixture's HA list does not
+    s = start(tmp_path, transport=t)
+    try:
+        tok = csrf_of(s)
+        pv = json.loads(call(s, "POST", "/api/preview", DRAFT, {"X-CSRF": tok})[2])
+        assert pv["ok"] and pv["source"] == "robot"
+        status, _, out = call(s, "POST", "/api/apply", dict(DRAFT, confirm=True, plan_id=pv["plan_id"]), {"X-CSRF": tok})
+        assert status == 200
+        assert t.sent[0].startswith("7-1-06:00-1111111-1-1-0-0-0;")  # the robot's list, not HA's, is the base
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_preview_falls_back_to_ha_and_says_so_when_read_fails(tmp_path):
+    t = FakeTransport(True)  # no live value and nothing sent: read raises
+    s = start(tmp_path, transport=t)
+    try:
+        tok = csrf_of(s)
+        pv = json.loads(call(s, "POST", "/api/preview", DRAFT, {"X-CSRF": tok})[2])
+        assert pv["ok"] and pv["source"] == "ha"
+        status, _, _ = call(s, "POST", "/api/apply", dict(DRAFT, confirm=True, plan_id=pv["plan_id"]), {"X-CSRF": tok})
+        assert status == 200
+    finally:
+        s.shutdown()
+        s.server_close()

@@ -405,3 +405,18 @@ def test_twenty_threads_setting_different_rooms_all_survive(tmp_path):
     for i, name in enumerate(names):
         assert saved[name] == [i % 4, 1 + i % 3], name
     assert not [p for p in tmp_path.iterdir() if p.name.endswith(".tmp")]
+
+
+def test_set_room_setting_only_changes_the_named_field_under_the_lock(tmp_path):
+    """`only` keeps the partner value from the file read inside the lock, so a stale caller cannot undo a concurrent edit."""
+    import shutil
+    path = tmp_path / "planner.json"
+    shutil.copy(pl.EXAMPLE_FILE, path)
+    pl.set_room_setting("Merge room", 1, 1, path=path, fallback=pl.EXAMPLE_FILE)
+    pl.set_room_setting("Merge room", 3, 1, path=path, fallback=pl.EXAMPLE_FILE)
+    out = pl.set_room_setting("Merge room", 1, 2, path=path, fallback=pl.EXAMPLE_FILE, only="cycles")  # stale suction 1 ignored
+    assert tuple(out["Merge room"]) == (3, 2)
+    out = pl.set_room_setting("Merge room", 0, 1, path=path, fallback=pl.EXAMPLE_FILE, only="suction")  # stale cycles 1 ignored
+    assert tuple(out["Merge room"]) == (0, 2)
+    out = pl.set_room_setting("New room", 2, 1, path=path, fallback=pl.EXAMPLE_FILE, only="suction")  # no entry: other stays 1
+    assert tuple(out["New room"]) == (2, 1)

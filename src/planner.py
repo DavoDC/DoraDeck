@@ -180,10 +180,12 @@ def load_config(path=None, fallback=None):
     return validate_config(cfg)
 
 
-def set_room_setting(name, suction, cycles, path=None, fallback=None, backup_dir=None):
+def set_room_setting(name, suction, cycles, path=None, fallback=None, backup_dir=None, only=None):
     """Save one room's plan suction and cycles into the owner's planner file (local only, nothing goes to the robot).
 
     suction and cycles both None removes the room (robot default). The old file is copied to backup_dir first.
+    only="suction" or "cycles" changes just that field: the partner value is the one in the file, read inside the lock,
+    so a caller holding a stale pair cannot undo a concurrent edit. The merged pair is in the returned room_settings.
     Returns the new room_settings. Raises PlannerError on a value the planner would refuse."""
     import shutil
     import time
@@ -192,6 +194,12 @@ def set_room_setting(name, suction, cycles, path=None, fallback=None, backup_dir
         src = p if p.exists() else Path(fallback or EXAMPLE_FILE)
         raw = json.loads(src.read_text(encoding="utf-8"))
         settings = dict(raw.get("room_settings") or {})
+        if only in ("suction", "cycles") and suction is not None and cycles is not None and name in settings:
+            held = settings[name]
+            if only == "suction":
+                cycles = held[1]
+            else:
+                suction = held[0]
         if suction is None and cycles is None:
             settings.pop(name, None)
         else:
