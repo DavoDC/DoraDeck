@@ -18,6 +18,7 @@ The token is never printed.
 """
 import json
 import os
+import re
 import sys
 import time
 import urllib.request
@@ -235,7 +236,7 @@ def build_task(task_id, time_str, days, room_ids, map_id, suction=0, water=0, en
     """Return one schedule task string in the integration's 9 field layout. Vacuum only: water must stay 0."""
     if water != 0:
         raise ValueError("vacuum only: a mop or water setting is never built")
-    if ":" not in time_str or len(time_str) != 5:
+    if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(time_str)):
         raise ValueError(f"time must be HH:MM, got {time_str!r}")
     bad = [x for x in days if x not in DAY_NAMES]
     if bad or not days:

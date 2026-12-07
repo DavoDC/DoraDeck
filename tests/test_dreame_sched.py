@@ -166,6 +166,15 @@ def test_build_task_rejects_bad_day_and_time():
         d.build_task(1, "1300", ["Mon"], [2], map_id=1)
 
 
+def test_build_task_rejects_malformed_times():
+    import pytest
+    for bad in ("1-:23", "ab:cd", "99:99", "24:00", "12:60", "1:300", " 9:05"):
+        with pytest.raises(ValueError):
+            d.build_task(1, bad, ["Mon"], [2], map_id=1)
+    for good in ("00:00", "09:05", "13:00", "23:59"):
+        assert f"-{good}-" in d.build_task(1, good, ["Mon"], [2], map_id=1)
+
+
 def test_plan_week_has_seven_single_day_tasks_and_no_global():
     wanted = list(dict.fromkeys(d.BASE_ROOMS + [n for ex in d.WEEK_EXTRAS.values() for n in ex]))
     names = {n: i + 2 for i, n in enumerate(wanted)}
