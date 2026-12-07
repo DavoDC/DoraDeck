@@ -1,4 +1,6 @@
 import copy
+from pathlib import Path
+
 import pytest
 
 import edit_core as ec
@@ -577,14 +579,17 @@ def test_plan_edit_leaves_tasks_the_robot_already_holds_alone():
     assert len(one["adds"]) == 1 and one["deletes"] == []
 
 
+SRC = Path(__file__).resolve().parent.parent / "src"  # anchored to this file, so pytest works from any cwd
+
+
 def test_layout_rooms_carry_their_map_colour_name():
     assert ec.ROOM_COLORS == {0: "blue", 1: "yellow", 2: "lightblue", 3: "green"}
-    html = open("src/editor_ui.html", encoding="utf-8").read()
+    html = (SRC / "editor_ui.html").read_text(encoding="utf-8")
     assert "S.colorOf[r.name] = r.color" in html and "[data-c=yellow]" in html
 
 
 def test_every_room_change_path_writes_a_room_log_line():
-    src = open("src/doradeck_edit.py", encoding="utf-8").read()
+    src = (SRC / "doradeck_edit.py").read_text(encoding="utf-8")
     assert src.count("self._room_log(") >= 8  # weekly, suction/cycles local, robot ok/fail, mode ok/fail, order ok/fail
     assert "room-log.log" in src
 
