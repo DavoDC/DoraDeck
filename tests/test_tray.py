@@ -46,3 +46,42 @@ def test_menu_has_open_and_quit_but_open_is_never_the_default():
 def test_menu_has_reload_between_open_and_quit_when_wired():
     assert tray.menu_labels(True) == ["Open", "Reload", "Quit"]
     assert tray.menu_labels(False) == ["Open", "Quit"]
+
+
+def test_fetch_state_reads_json_from_a_local_server_and_returns_none_on_failure():
+    import json
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    class H(BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = json.dumps({"ok": 1}).encode() if self.path == "/api/state" else b"not json"
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        assert tray.fetch_state(srv.server_port, timeout=3) == {"ok": 1}
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    assert tray.fetch_state(srv.server_port, timeout=1) is None  # nothing listens any more
+
+
+def test_second_acquire_of_the_same_mutex_is_refused():
+    import sys
+    import uuid
+    if sys.platform != "win32":
+        return
+    name = "DoraDeckTest-" + uuid.uuid4().hex
+    old = tray._mutex_handle
+    try:
+        assert tray.acquire_mutex(name) is True
+        assert tray.acquire_mutex(name) is False
+    finally:
+        tray._mutex_handle = old
