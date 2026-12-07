@@ -250,3 +250,47 @@ def test_device_id_in_config_gives_browser_url(tmp_path):
     assert d.device_url(d.load_settings(cfg)) == "http://localhost:8123/config/devices/device/abc123"
     cfg.write_text('{"ha_url": "http://localhost:8123", "ha_token": "t"}', encoding="utf-8")
     assert d.device_url(d.load_settings(cfg)) is None
+
+
+def _settings(token="tok"):
+    return {"token": token, "url": "http://ha.invalid", "entity": "vacuum.x"}
+
+
+def test_ha_get_without_a_real_token_stops_before_any_request(monkeypatch):
+    import pytest
+    monkeypatch.setattr(d.urllib.request, "urlopen", lambda *a, **k: pytest.fail("no request without a token"))
+    for tok in ("", "YOUR_LONG_LIVED_TOKEN_HERE"):
+        with pytest.raises(SystemExit):
+            d.ha_get("/api/states/x", _settings(tok))
+
+
+def test_cmd_read_prints_schedule_attributes_or_lists_keys(monkeypatch, capsys):
+    monkeypatch.setattr(d, "load_settings", lambda: _settings())
+    monkeypatch.setattr(d, "ha_get", lambda p, s: {"state": "docked", "attributes": {"schedule_x": "1-1", "other": 2}})
+    assert d.cmd_read() == 0
+    out = capsys.readouterr().out
+    assert "schedule_x" in out and "other" not in out
+    monkeypatch.setattr(d, "ha_get", lambda p, s: {"state": "docked", "attributes": {"b": 1, "a": 2}})
+    assert d.cmd_read() == 1
+    assert "a, b" in capsys.readouterr().out
+
+
+def test_cmd_build_is_a_dry_run_and_reports_missing_rooms(monkeypatch, capsys):
+    monkeypatch.setattr(d, "load_settings", lambda: _settings())
+    monkeypatch.setattr(d, "ha_get", lambda p, s: {"attributes": {"rooms": {}}})
+    assert d.cmd_build() == 1
+    assert "not found" in capsys.readouterr().out
+    names = sorted({n for ex in d.WEEK_EXTRAS.values() for n in ex} | set(d.BASE_ROOMS))
+    rooms = {"1": [{"name": n, "id": i + 1} for i, n in enumerate(names)]}
+    monkeypatch.setattr(d, "ha_get", lambda p, s: {"attributes": {"rooms": rooms, "selected_map_id": 1}})
+    assert d.cmd_build() == 0
+    assert "DRY RUN" in capsys.readouterr().out
+
+
+def test_main_dispatch_usage_and_missing_argument(capsys):
+    assert d.main(["x"]) == 2
+    assert d.main(["x", "bogus"]) == 2
+    assert d.main(["x", "parse"]) == 2
+    assert "quotes" in capsys.readouterr().out
+    assert d.main(["x", "parse", RAW]) == 0
+    assert d.main(["x", "check", RAW]) in (0, 1)
