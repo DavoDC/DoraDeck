@@ -46,6 +46,21 @@ def connect_ready(proto):
         raise SystemExit("connect failed: robot or cloud not reachable, nothing sent")
 
 
+def schedule_dict(raw):
+    """{id: task string} from a raw schedule value; id is the text before the first '-', empty parts ignored."""
+    out = {}
+    for part in (raw or "").split(";"):
+        part = part.strip()
+        if part:
+            out[part.split("-", 1)[0]] = part
+    return out
+
+
+def schedules_match(a, b):
+    """True when two raw schedule values hold the same tasks (order-free, per task string)."""
+    return schedule_dict(a) == schedule_dict(b)
+
+
 def main(argv):
     mode = argv[1] if len(argv) > 1 else "probe"
     data = entry_data()
@@ -104,6 +119,14 @@ def main(argv):
         job = json.loads(sys.stdin.read())
         proto = make_protocol(data)
         connect_ready(proto)
+        did = str(proto.cloud.device_id) if getattr(proto, "dreame_cloud", False) else "8.2"
+        if job.get("expect") is not None:  # stale-list guard: the live list must still be what the user reviewed
+            live = proto.get_properties([{"did": did, "siid": 8, "piid": 2}])
+            live_value = live[0].get("value") if live else None
+            if not schedules_match(job["expect"], live_value):
+                print(json.dumps({"refused": "changed", "read": live_value}))
+                return 0
+        deleted = []
         for task_id in job.get("delete") or []:
             result = proto.action(8, 1, [{"piid": 3, "value": str(task_id)}]) if hasattr(proto, "action") else None
             code = result.get("code") if isinstance(result, dict) else None
@@ -111,19 +134,22 @@ def main(argv):
                 code = result["result"].get("code")
             if code != 0:
                 print("delete", task_id, "refused:", json.dumps(result)[:300])
+                print(json.dumps({"deleted": deleted}))
                 return 1
+            deleted.append(task_id)
         if job.get("write"):
             try:
                 result = proto.set_property(8, 2, job["write"])
             except Exception as ex:
                 print("set_property raised:", type(ex).__name__, str(ex)[:200])
+                print(json.dumps({"deleted": deleted}))
                 return 1
             if not result:
                 print("set_property returned:", json.dumps(result)[:300])
+                print(json.dumps({"deleted": deleted}))
                 return 1
-        did = str(proto.cloud.device_id) if getattr(proto, "dreame_cloud", False) else "8.2"
         res = proto.get_properties([{"did": did, "siid": 8, "piid": 2}])
-        print(json.dumps({"read": res[0]["value"]}))
+        print(json.dumps({"read": res[0]["value"], "deleted": deleted}))
         return 0
     raise SystemExit("mode must be probe, read, check, write, delete or sync")
 

@@ -156,7 +156,7 @@ def test_apply_changes_stops_if_a_send_fails_and_says_so_in_plain_words(tmp_path
         def send(self, value):
             raise RuntimeError("cloud said no")
     t = Boom("")
-    with pytest.raises(w.WriteRefused, match="nothing was written"):
+    with pytest.raises(w.WriteRefused, match="may already be deleted"):
         w.apply_changes([NEW], [5], EXISTING, t, snapshot_dir=tmp_path, delete_mode="action")
     assert t.deleted == [5]  # deletes run first, so they are done when the send fails
 
@@ -354,3 +354,73 @@ def test_action_mode_uses_one_sync_call_when_the_transport_offers_it():
     r = w.apply_changes([one], [5], "5-1-13:00-1111111-1-1-0-0-1", t,
                         snapshot_dir=__import__("tempfile").mkdtemp(), delete_mode="action")
     assert t.calls == [("sync", [5], one)] and r["verified"] is True
+
+
+# --- BL-171 stale-list guard, BL-172 honest partial failure ---
+
+def _load_container_script():
+    import importlib.util
+    p = Path(__file__).parent.parent / "scripts" / "ha_container_write.py"
+    spec = importlib.util.spec_from_file_location("ha_container_write_under_test", p)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_schedules_match_compares_by_id_ignoring_order_and_empty_parts():
+    m = _load_container_script()
+    a = "5-1-13:00-1111111-1-1-0-0-1;9-1-14:00-1000000-1-1-0-0-1"
+    assert m.schedules_match(a, "9-1-14:00-1000000-1-1-0-0-1;;5-1-13:00-1111111-1-1-0-0-1;")
+    assert not m.schedules_match(a, "5-1-13:00-1111111-1-1-0-0-1")
+    assert not m.schedules_match(a, a.replace("13:00", "13:30"))
+    assert m.schedules_match("", None)
+
+
+def test_container_sync_result_refused_changed_raises_write_refused(monkeypatch):
+    import json
+    monkeypatch.setattr(w.ContainerTransport, "ENABLED", True)
+    seen = {}
+
+    def fake_run(self, mode, value=None):
+        seen["job"] = value
+        return '{"refused": "changed", "read": "1-1-x"}\n'
+    monkeypatch.setattr(w.ContainerTransport, "_run", fake_run)
+    with pytest.raises(w.WriteRefused, match="changed since you reviewed it"):
+        w.ContainerTransport().sync([5], None, expect=EXISTING)
+    assert json.loads(seen["job"])["expect"] == EXISTING
+
+
+def test_stale_refusal_passes_through_untouched_and_nothing_is_recorded(tmp_path):
+    class Stale(FakeTransport2):
+        def sync(self, ids, value, expect=None):
+            self.expect = expect
+            return w.ContainerTransport._parse_sync('{"refused": "changed", "read": "x"}')
+    t = Stale("")
+    with pytest.raises(w.WriteRefused) as ex:
+        w.apply_changes([NEW], [5], EXISTING, t, snapshot_dir=tmp_path, delete_mode="action")
+    assert str(ex.value).startswith("Dora's schedule changed since you reviewed it. Nothing was deleted or written.")
+    assert t.sent == [] and t.deleted == [] and t.expect == EXISTING
+
+
+def test_expect_is_only_passed_to_a_sync_that_accepts_it(tmp_path):
+    got = {}
+
+    class New:
+        def sync(self, ids, value, expect=None):
+            got["expect"] = expect
+            return EXISTING
+    w.apply_changes([], [5], EXISTING, New(), snapshot_dir=tmp_path, delete_mode="action")
+    assert got["expect"] == EXISTING
+
+
+def test_partial_failure_after_deletes_does_not_claim_nothing_was_written(tmp_path):
+    class Boom(FakeTransport2):
+        def send(self, value):
+            raise RuntimeError("cloud said no")
+    with pytest.raises(w.WriteRefused) as ex:
+        w.apply_changes([NEW], [5], EXISTING, Boom(""), snapshot_dir=tmp_path, delete_mode="action")
+    shown = str(ex.value)
+    assert "nothing was written" not in shown.lower()
+    assert "may already be deleted" in shown and "5" in shown and "Reload" in shown
+    raw5 = [s for s in EXISTING.split(";") if s.startswith("5-")][0]
+    assert raw5 in ex.value.detail

@@ -9,6 +9,7 @@ Gates, every one must pass before anything is sent:
 After the send the schedule is read back and compared; a mismatch is reported, never hidden.
 doradeck_web (the data layer) never imports this module (a test enforces that).
 """
+import inspect
 import subprocess
 import sys
 import time
@@ -127,7 +128,11 @@ def apply_changes(new_tasks, delete_ids, existing_raw, transport, snapshot_dir=S
     after = None
     try:
         if delete_mode == "action" and hasattr(transport, "sync"):  # one login does delete, write and read-back
-            after = transport.sync(delete_ids, value if (new_tasks or replace_tasks) else None)
+            sync_value = value if (new_tasks or replace_tasks) else None
+            if "expect" in inspect.signature(transport.sync).parameters:
+                after = transport.sync(delete_ids, sync_value, expect=existing_raw)
+            else:
+                after = transport.sync(delete_ids, sync_value)
         elif delete_mode == "action":  # live 2026-12-06: the robot ignores omitted tasks, so delete first (frees slots under the 10 cap)
             if delete_ids and hasattr(transport, "delete_many"):  # one login for all deletes (each login is several seconds)
                 transport.delete_many(delete_ids)
@@ -136,9 +141,19 @@ def apply_changes(new_tasks, delete_ids, existing_raw, transport, snapshot_dir=S
                     transport.delete(d)
         if after is None and (new_tasks or replace_tasks or delete_mode == "omit"):
             transport.send(value)
+    except WriteRefused:  # a gate inside the transport (stale list): it already says exactly what happened
+        raise
     except Exception as e:  # report where it stopped; the snapshot is the way back
-        err = WriteRefused(friendly(e))
-        err.detail = f"send failed after the snapshot: {type(e).__name__}: {e}"
+        if delete_mode == "action" and delete_ids:  # deletes may have run: never claim nothing was written
+            names = ", ".join(str(d) for d in delete_ids)
+            err = WriteRefused("Something went wrong part way through. Some of the tasks you chose to delete may already be "
+                               f"deleted from Dora (task {names}). Reload DoraDeck to see what Dora has now, then review and try again.")
+            raws = "; ".join(current[d] for d in delete_ids)
+            err.detail = (f"send failed after the snapshot: {type(e).__name__}: {e}. Tasks that may be deleted, "
+                          f"raw strings to re-enter if needed: {raws}")
+        else:
+            err = WriteRefused(friendly(e))
+            err.detail = f"send failed after the snapshot: {type(e).__name__}: {e}"
         raise err from e
     expected = dict(final)
     if after is None:
@@ -294,11 +309,26 @@ class ContainerTransport:
     def delete_many(self, task_ids):
         self._run("delete", "\n".join(str(int(t)) for t in task_ids))
 
-    def sync(self, delete_ids, value):
-        """Deletes, the whole-list write and the read-back in ONE container call (one cloud login instead of three)."""
+    STALE_MSG = "Dora's schedule changed since you reviewed it. Nothing was deleted or written. Reload and review again."
+
+    @staticmethod
+    def _parse_sync(out):
+        """The read-back from the script's last line; a stale-list refusal becomes WriteRefused."""
         import json
-        out = self._run("sync", json.dumps({"delete": [int(t) for t in delete_ids], "write": value}))
-        return json.loads(out.strip().splitlines()[-1])["read"]
+        last = json.loads(out.strip().splitlines()[-1])
+        if last.get("refused") == "changed":
+            raise WriteRefused(ContainerTransport.STALE_MSG)
+        return last["read"]
+
+    def sync(self, delete_ids, value, expect=None):
+        """Deletes, the whole-list write and the read-back in ONE container call (one cloud login instead of three).
+
+        `expect` is the raw schedule the user reviewed; the script refuses, before any delete, if the live list differs."""
+        import json
+        job = {"delete": [int(t) for t in delete_ids], "write": value}
+        if expect is not None:
+            job["expect"] = expect
+        return self._parse_sync(self._run("sync", json.dumps(job)))
 
     def read(self):
         """Ground truth: the robot's own stored value (read-only), not the HA attribute, which lags the robot."""
