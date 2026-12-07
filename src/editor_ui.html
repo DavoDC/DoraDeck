@@ -904,8 +904,15 @@ function renderModal() {
     var res = m.result;
     box.appendChild(h('h3', {text: res.ok ? (res.verified ? 'Sent and confirmed' : 'Sent, but the robot did not match') : 'Nothing was sent'}));
     box.appendChild(h('p', {text: res.ok ? (res.verified ? 'The schedule was read back from the robot and matches your draft.' : 'The schedule was written but the read-back differs. Check the app before changing anything else.') : (res.error || 'The server refused the change.')}));
+    if (res.ok && !res.verified) {  // say exactly what differs, and keep the draft so nothing has to be re-entered
+      [['missing', 'Not on the robot'], ['unexpected', 'On the robot but not in your draft'], ['changed', 'Different on the robot']].forEach(function (g) {
+        var ids = res[g[0]] || [];
+        if (ids.length) box.appendChild(h('p', {class: 'mapnote', text: g[1] + ': ' + ids.map(function (i) { return 'task ' + i; }).join(', ') + '.'}));
+      });
+      box.appendChild(h('p', {class: 'mapnote', text: 'Your draft is kept. Reload to see what the robot has now, then review and send again.'}));
+    }
     box.appendChild(h('div', {class: 'actions'}, h('button', {class: 'btn primary', type: 'button', text: 'Close', click: function () {
-      if (res.ok) S.draft = {adds: [], edits: {}, deletes: []};
+      if (res.ok && res.verified) S.draft = {adds: [], edits: {}, deletes: []};
       closeOverlay(); refresh(); }})));
     ov.appendChild(box);
     return;
