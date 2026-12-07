@@ -15,9 +15,12 @@ import io
 import json
 import math
 import sys
+import threading
 from pathlib import Path
 
 import numpy as np
+
+import atomic_io
 
 DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
@@ -26,6 +29,7 @@ EXAMPLE_FILE = CONFIG_DIR / "planner.example.json"    # synthetic, tracked
 UNITS_PER_METRE = 1000.0   # unverified: map units read as millimetres; the 13 m2 measured run in docs/RobotFacts.md checks it
 NODE_BUDGET = 400_000      # search nodes before the best plan so far is returned (flagged exact: false)
 FILL_REACH = 120          # px: how far a name pill may reach and still be filled from both sides
+_PLAN_LOCK = threading.RLock()   # held around each read-modify-write of the owner's planner file
 
 # shortcut: overlay colours of the Dreame Light scheme only, upgrade when another colour scheme is in use
 OVERLAY_RGB = ((255, 211, 38), (121, 170, 255), (141, 210, 255), (150, 217, 141))
@@ -184,22 +188,21 @@ def set_room_setting(name, suction, cycles, path=None, fallback=None, backup_dir
     import shutil
     import time
     p = Path(path or PLANNER_FILE)
-    src = p if p.exists() else Path(fallback or EXAMPLE_FILE)
-    raw = json.loads(src.read_text(encoding="utf-8"))
-    settings = dict(raw.get("room_settings") or {})
-    if suction is None and cycles is None:
-        settings.pop(name, None)
-    else:
-        settings[name] = [1 if suction is None else suction, 1 if cycles is None else cycles]
-    raw["room_settings"] = settings
-    validate_config(raw)  # refuse a bad value before anything is written
-    if p.exists() and backup_dir:
-        Path(backup_dir).mkdir(parents=True, exist_ok=True)
-        shutil.copy2(p, Path(backup_dir) / f"planner-{time.strftime('%Y%m%d-%H%M%S')}.json")
-    tmp = p.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(p)
-    return validate_config(raw)["room_settings"]
+    with _PLAN_LOCK:
+        src = p if p.exists() else Path(fallback or EXAMPLE_FILE)
+        raw = json.loads(src.read_text(encoding="utf-8"))
+        settings = dict(raw.get("room_settings") or {})
+        if suction is None and cycles is None:
+            settings.pop(name, None)
+        else:
+            settings[name] = [1 if suction is None else suction, 1 if cycles is None else cycles]
+        raw["room_settings"] = settings
+        validate_config(raw)  # refuse a bad value before anything is written
+        if p.exists() and backup_dir:
+            Path(backup_dir).mkdir(parents=True, exist_ok=True)
+            shutil.copy2(p, Path(backup_dir) / f"planner-{time.strftime('%Y%m%d-%H%M%S')}.json")
+        atomic_io.atomic_write(p, json.dumps(raw, indent=2) + "\n")
+        return validate_config(raw)["room_settings"]
 
 
 def set_weekly(name, times, path=None, fallback=None, backup_dir=None):
@@ -207,22 +210,21 @@ def set_weekly(name, times, path=None, fallback=None, backup_dir=None):
     import shutil
     import time
     p = Path(path or PLANNER_FILE)
-    src = p if p.exists() else Path(fallback or EXAMPLE_FILE)
-    raw = json.loads(src.read_text(encoding="utf-8"))
-    weekly = dict(raw.get("cleans_per_week") or {})
-    if times is None:
-        weekly.pop(name, None)
-    else:
-        weekly[name] = times
-    raw["cleans_per_week"] = weekly
-    validate_config(raw)
-    if p.exists() and backup_dir:
-        Path(backup_dir).mkdir(parents=True, exist_ok=True)
-        shutil.copy2(p, Path(backup_dir) / f"planner-{time.strftime('%Y%m%d-%H%M%S')}.json")
-    tmp = p.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(p)
-    return validate_config(raw)["cleans_per_week"]
+    with _PLAN_LOCK:
+        src = p if p.exists() else Path(fallback or EXAMPLE_FILE)
+        raw = json.loads(src.read_text(encoding="utf-8"))
+        weekly = dict(raw.get("cleans_per_week") or {})
+        if times is None:
+            weekly.pop(name, None)
+        else:
+            weekly[name] = times
+        raw["cleans_per_week"] = weekly
+        validate_config(raw)
+        if p.exists() and backup_dir:
+            Path(backup_dir).mkdir(parents=True, exist_ok=True)
+            shutil.copy2(p, Path(backup_dir) / f"planner-{time.strftime('%Y%m%d-%H%M%S')}.json")
+        atomic_io.atomic_write(p, json.dumps(raw, indent=2) + "\n")
+        return validate_config(raw)["cleans_per_week"]
 
 
 def validate_config(cfg):

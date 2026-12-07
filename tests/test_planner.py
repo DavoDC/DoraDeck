@@ -377,3 +377,31 @@ def test_real_map_matches_the_owner_reference():
         assert out[name]["m2"] == pytest.approx(want, rel=tol), name
     for g in ref.get("groups", []):
         assert sum(out[n]["m2"] for n in g["rooms"]) == pytest.approx(g["m2"], rel=g.get("tol", 0.1))
+
+
+def test_twenty_threads_setting_different_rooms_all_survive(tmp_path):
+    """set_room_setting is a read-modify-write of one file; the lock keeps concurrent saves from losing each other."""
+    import shutil
+    path = tmp_path / "planner.json"
+    shutil.copy(pl.EXAMPLE_FILE, path)
+    names = [f"Locked room {i:02d}" for i in range(20)]
+    start = threading.Barrier(len(names))
+    errors = []
+
+    def save(i):
+        try:
+            start.wait()
+            pl.set_room_setting(names[i], i % 4, 1 + i % 3, path=path, fallback=pl.EXAMPLE_FILE)
+        except Exception as e:  # surfaced below, a thread must not fail silently
+            errors.append(e)
+
+    threads = [threading.Thread(target=save, args=(i,)) for i in range(len(names))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == []
+    saved = json.loads(path.read_text(encoding="utf-8"))["room_settings"]
+    for i, name in enumerate(names):
+        assert saved[name] == [i % 4, 1 + i % 3], name
+    assert not [p for p in tmp_path.iterdir() if p.name.endswith(".tmp")]

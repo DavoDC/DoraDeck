@@ -32,6 +32,7 @@ from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import app_icon  # noqa: E402
+import atomic_io  # noqa: E402
 import doradeck_web as web  # noqa: E402
 import dreame_sched as ds  # noqa: E402
 import dreame_write as dw  # noqa: E402
@@ -268,9 +269,7 @@ def _cache_put(folder, name, data):
     try:
         folder = Path(folder)
         folder.mkdir(parents=True, exist_ok=True)
-        tmp = folder / (name + ".tmp")
-        tmp.write_bytes(data)
-        tmp.replace(folder / name)  # whole file or nothing, so a crash never leaves half a cache
+        atomic_io.atomic_write(folder / name, data)  # whole file or nothing, so a crash never leaves half a cache
     except OSError as e:
         sys.stderr.write(f"{datetime.now():%H:%M:%S} cache write failed: {type(e).__name__}: {e}\n")
 
