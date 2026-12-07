@@ -128,3 +128,38 @@ def test_every_subprocess_call_in_src_is_windowless():
     offenders = [f"{p.name}: {b!r}" for p in SRC.glob("*.py")
                  for b in console_spawns_without_flag(p.read_text(encoding="utf-8"))]
     assert offenders == []
+
+
+def test_launch_reports_a_server_that_never_answers_and_opens_no_browser(tmp_path):
+    ok = tmp_path / "config.json"
+    ok.write_text("{}")
+    logged, shown, opened = [], [], []
+    rc = launcher.launch(8478, config_path=ok, owner_of=lambda p: None, info_of=lambda p: None,
+                         kill=lambda p: None, spawn=lambda c, f: None, open_url=opened.append,
+                         sleep=lambda s: None, log=logged.append, message_box=shown.append)
+    assert rc == 1 and opened == []
+    assert logged and "not answering" in logged[0] and shown and "editor.log" in shown[0]
+
+
+def test_port_owner_reads_netstat_output(monkeypatch):
+    out = "  TCP    127.0.0.1:8478    0.0.0.0:0    LISTENING    4321\n"
+    monkeypatch.setattr(launcher.subprocess, "run",
+                        lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=out, stderr=""))
+    assert launcher.port_owner(8478) == 4321
+    assert launcher.port_owner(9999) is None
+
+
+def test_log_appends_a_timestamped_line_and_creates_the_folder(tmp_path, capsys):
+    target = tmp_path / "deep" / "launcher.log"
+    launcher._log("hello", target)
+    launcher._log("again", target)
+    lines = target.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 2 and lines[0].endswith(" hello") and lines[1].endswith(" again")
+    assert "hello" in capsys.readouterr().out
+
+
+def test_kill_uses_taskkill_without_a_console_window(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(launcher.subprocess, "run", lambda cmd, **k: seen.update(cmd=cmd, **k))
+    launcher._kill(77)
+    assert seen["cmd"][:3] == ["taskkill", "/PID", "77"] and seen["creationflags"] == launcher.NO_WINDOW
