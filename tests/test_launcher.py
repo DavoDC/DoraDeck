@@ -77,7 +77,18 @@ def test_launch_replaces_own_instance_spawns_windowless_and_opens_localhost(tmp_
     assert "--no-browser" in cmd and "--port" in cmd and "8478" in cmd
     assert "--watch" in cmd  # BL-2: a launched server restarts itself when the source changes
     assert flags & subprocess.CREATE_NO_WINDOW
-    assert calls["opened"] == ["http://localhost:8478/"]
+    assert calls["opened"] == []  # a reload: the tab already open reloads itself on the new boot, never a second tab
+
+
+def test_launch_opens_the_browser_only_on_a_fresh_start(tmp_path):
+    opened, up = [], []
+    ok = tmp_path / "config.json"
+    ok.write_text("{}")
+    rc = launcher.launch(8478, config_path=ok, owner_of=lambda p: 56 if up else None,
+                         info_of=lambda p: {"repo": "DoraDeck"} if up else None, kill=lambda p: None,
+                         spawn=lambda cmd, flags: up.append(1), open_url=opened.append, sleep=lambda s: None,
+                         log=lambda m: None)
+    assert rc == 0 and opened == ["http://localhost:8478/"]
 
 
 def test_launch_with_failed_preflight_spawns_nothing(tmp_path):

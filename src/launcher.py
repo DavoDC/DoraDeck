@@ -146,7 +146,7 @@ def launch(port, open_browser=True, config_path=CONFIG_PATH, owner_of=port_owner
         return 1
     old = owner_of(port)
     if old:
-        log(f"replacing earlier DoraDeck on port {port} (pid {old})")
+        log(f"replacing earlier DoraDeck on port {port} (pid {old}); the open page reloads itself")
         kill(old)
         for _ in range(30):
             if not owner_of(port):
@@ -163,7 +163,7 @@ def launch(port, open_browser=True, config_path=CONFIG_PATH, owner_of=port_owner
         message_box(f"DoraDeck started but is not answering on port {port}.\nSee data/logs/editor.log")
         return 1
     log(f"launched {url_for(port)}")
-    if open_browser:
+    if open_browser and not old:  # replacing a running instance: its open tab reloads itself, a new tab on every reload piles up
         open_url(url_for(port))
     return 0
 
