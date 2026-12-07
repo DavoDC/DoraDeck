@@ -83,3 +83,48 @@ def test_intensive_carpet_cleaning_is_a_read_only_setting():
     state = {"state": "docked", "attributes": {"intensive_carpet_cleaning": True, "schedule": []}}
     p = web.build_payload(state, "vacuum.dora_l40", "fixture")
     assert p["robot_settings"]["intensive_carpet_cleaning"] is True
+
+
+def test_load_raw_state_refuses_a_bad_fixture_and_a_missing_token(tmp_path):
+    bad = tmp_path / "bad.json"
+    bad.write_text("{not json", encoding="utf-8")
+    with pytest.raises(web.SourceError, match="fixture"):
+        web.load_raw_state({}, str(bad))
+    with pytest.raises(web.SourceError, match="not set"):
+        web.load_raw_state({"token": ""})
+    with pytest.raises(web.SourceError, match="not set"):
+        web.load_raw_state({"token": web.PLACEHOLDER_TOKEN})
+
+
+def test_load_raw_state_turns_network_failures_into_plain_errors(monkeypatch):
+    import urllib.error
+    s = {"token": "t", "url": "http://ha.invalid", "entity": "vacuum.x"}
+
+    def http_err(*a):
+        raise urllib.error.HTTPError("u", 401, "no", {}, None)
+
+    monkeypatch.setattr(web.ds, "ha_get", http_err)
+    with pytest.raises(web.SourceError, match="HTTP 401"):
+        web.load_raw_state(s)
+
+    def os_err(*a):
+        raise OSError("down")
+
+    monkeypatch.setattr(web.ds, "ha_get", os_err)
+    with pytest.raises(web.SourceError, match="OSError"):
+        web.load_raw_state(s)
+    monkeypatch.setattr(web.ds, "ha_get", lambda *a: {"state": "docked"})
+    assert web.load_raw_state(s) == {"state": "docked"}
+
+
+def test_schedule_key_skips_the_bool_flag_and_finds_other_names():
+    assert web._schedule_key({"schedule": "x", "scheduled_clean": True}) == "schedule"
+    assert web._schedule_key({"scheduled_clean": True, "my_schedule": []}) == "my_schedule"
+    assert web._schedule_key({"scheduled_clean": True}) is None
+    assert web._pick({"Foo_Bar": 1}, "foo", "bar") == "Foo_Bar" and web._pick({"a": 1}, "z") is None
+
+
+def test_robot_name_shows_a_doubled_friendly_name_once():
+    assert web.robot_name({"friendly_name": "Dora L40+  Dora L40+"}) == "Dora L40+"
+    assert web.robot_name({"friendly_name": "Dora One"}) == "Dora One"
+    assert web.robot_name({}) == "Dora"
