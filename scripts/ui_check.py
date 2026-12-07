@@ -33,13 +33,28 @@ def edit_flow(page, out):
     page.set_viewport_size({"width": WIDTHS["desktop"], "height": 900})
     page.get_by_role("button", name="+ Add Mon").first.click()
     page.fill("#f-time", "13:00")
-    page.get_by_role("button", name="Room A").click()
+    page.get_by_role("button", name="Kitchen", exact=True).click()  # a room the fixture's own state lists (the drawer shows those)
     page.screenshot(path=str(out / "edit-drawer.png"))
     page.get_by_role("button", name="Save to draft").click()
     expect("No changes" not in page.inner_text("#bar"), "draft bar still says no changes after saving a task")
     page.locator("#week button", has_text="task 12").first.click()
     expect("Edit task 12" in page.inner_text("#overlay"), "existing task did not open for editing")
     page.get_by_role("button", name="Cancel").click()
+    # one room dropdown on the Map table: a change asks first, the dialog names it, Cancel sends nothing
+    page.get_by_role("tab", name="Map table", exact=True).click()
+    room = page.get_by_label("suction for Room A", exact=True)
+    room.wait_for(timeout=8000)
+    before = room.input_value()
+    room.select_option(next(v for v in ("0", "1", "2", "3") if v != before))
+    page.wait_for_selector("[role=alertdialog]", timeout=8000)
+    dialog = page.locator("[role=alertdialog]").inner_text()
+    expect("Change Room A suction?" in dialog, "confirm dialog title does not name the room dropdown change")
+    expect("Set Room A suction to" in dialog, "confirm dialog text does not say what the change will do")
+    page.screenshot(path=str(out / "edit-confirm.png"))
+    page.locator("[role=alertdialog]").get_by_role("button", name="Cancel").click()
+    expect(page.locator("[role=alertdialog]").count() == 0, "confirm dialog did not close on Cancel")
+    expect(room.input_value() == before, "room dropdown kept the new value after Cancel")
+    page.get_by_role("tab", name="Schedule").click()
     page.get_by_role("button", name="Review changes").click()
     page.wait_for_selector("[role=dialog] h3:has-text('Review changes')", timeout=5000)
     page.screenshot(path=str(out / "edit-review.png"))
@@ -156,6 +171,10 @@ def main(argv):
     settings = {"url": "http://127.0.0.1:1", "token": "x", "entity": "vacuum.dora_l40"}
     if args.page == "map":
         srv = make_map_server(args.fixture, str(out / "logs"))
+    elif args.page == "edit":  # the Map table (and its room dropdowns) needs a map: the same made-up one as the map check
+        _isolate()
+        srv = doradeck_edit.make_server("127.0.0.1", 0, settings, args.fixture, transport=FakeTransport(), log_dir=str(out / "logs"),
+                                        map_source=synthetic_map)  # the fake transport: the review's preview never reads the robot
     else:
         srv = doradeck_edit.make_server("127.0.0.1", 0, settings, args.fixture, log_dir=str(out / "logs"))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
