@@ -362,6 +362,72 @@ def test_all_truncates_long_lists_and_shows_full_length(dirs, tmp_path, capsys):
     state["attributes"]["capabilities"] = ["x" * 50] * 6
     path = tmp_path / "state.json"
     path.write_text(json.dumps(state), encoding="utf-8")
-    probe.main(["--all", "--fixture", str(path)])
+    probe.main(["--all", "--width", "400", "--fixture", str(path)])
     line = next(ln for ln in capsys.readouterr().out.splitlines() if ln.lstrip().startswith("capabilities="))
     assert "full length" in line and len(line) < 260
+
+
+# --- slice 1: --audit, --width, --brief, paths from the file location ---
+
+def run_main(argv, capsys):
+    """probe.main with argparse's SystemExit turned into a return code, so a missing flag fails as an assert."""
+    try:
+        rc = probe.main(argv)
+    except SystemExit as e:
+        rc = e.code
+    captured = capsys.readouterr()
+    return rc, captured.out, captured.err
+
+
+def test_audit_clean_fixture_prints_audit_ok_and_exits_zero(dirs, capsys):
+    rc, out, err = run_main(["--audit", "--fixture", str(FIXTURE)], capsys)
+    assert rc == 0, out + err
+    assert out.strip() == "audit ok"
+
+
+def test_audit_doctored_model_exits_one_and_names_each_gap(dirs, monkeypatch, capsys):
+    real_collect = probe.collect
+
+    def doctored(*args, **kwargs):
+        model = real_collect(*args, **kwargs)
+        model["tasks"] = [t for t in model["tasks"] if t["id"] != 5]  # schedule task 5 dropped from probe tasks
+        model["all_attributes"].pop("mop_pad_left")  # a raw attribute dropped from probe output
+        renamed = next(r for t in model["tasks"] for r in t["rooms"])
+        renamed["name"] = "Wrong Name"  # a room name that disagrees with the selected map
+        return model
+
+    monkeypatch.setattr(probe, "collect", doctored)
+    rc, out, err = run_main(["--audit", "--fixture", str(FIXTURE)], capsys)
+    assert rc == 1, out + err
+    assert "task 5 missing from probe tasks" in out
+    assert "attribute missing from probe output: mop_pad_left" in out
+    assert "Wrong Name" in out
+    assert "audit ok" not in out
+
+
+def test_audit_runs_from_another_directory(tmp_path):
+    proc = subprocess.run([sys.executable, str(SRC / "probe.py"), "--audit", "--fixture", str(FIXTURE)],
+                          cwd=tmp_path, capture_output=True, text=True, timeout=60)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert proc.stdout.strip() == "audit ok"
+
+
+def test_json_runs_from_another_directory(tmp_path):
+    proc = subprocess.run([sys.executable, str(SRC / "probe.py"), "--json", "--fixture", str(FIXTURE)],
+                          cwd=tmp_path, capture_output=True, text=True, timeout=60)
+    assert proc.returncode == 0, proc.stderr
+    assert json.loads(proc.stdout)["source"] == "fixture"
+
+
+def test_width_truncates_every_text_line(dirs, capsys):
+    rc, out, err = run_main(["--all", "--width", "60", "--fixture", str(FIXTURE)], capsys)
+    assert rc == 0, err
+    lines = out.splitlines()
+    assert lines and all(len(ln) <= 60 for ln in lines), [len(ln) for ln in lines]
+
+
+def test_brief_is_one_status_line(dirs, capsys):
+    rc, out, err = run_main(["--brief", "--fixture", str(FIXTURE)], capsys)
+    assert rc == 0, err
+    assert len(out.strip().splitlines()) == 1, out
+    assert re.fullmatch(r"robot ONLINE \| state .+ \| battery .+ \| tasks \d+ \| next fire .+", out.strip()), out

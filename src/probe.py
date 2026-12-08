@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """probe: one read-only screen with the robot, its tasks, next fire times, last sends and log ages.
 
-Usage:  python src/probe.py [--json] [--all] [--fixture FILE]
+Usage:  python src/probe.py [--json] [--all] [--brief] [--audit] [--width N] [--fixture FILE]
    or:  python src/dreame_sched.py probe [--json] [--all] [--fixture FILE]
 
 --all adds every robot attribute, grouped by category (text), or as all_attributes (json).
+--brief prints one status line. --audit prints only the gaps between the raw state and the probe, or "audit ok".
+--width N cuts every text line to N chars (default 200; JSON is not cut).
 
 Reads through doradeck_web (Home Assistant GET only, or a saved fixture, or the last cache). Never writes
 anything: not the robot, not Home Assistant, not the cache. Exit 0 when online, offline or with no data;
@@ -221,10 +223,11 @@ def _model(status, now, **fields):
     return base
 
 
-def collect(settings, fixture=None, cache_dir=None, data_dir=None, now=None, all_attrs=False):
+def collect(settings, fixture=None, cache_dir=None, data_dir=None, now=None, all_attrs=False, raw_out=None):
     """Gather everything the screen shows. Source order: --fixture file, then live GET, then the cache.
 
     all_attrs=True also adds every raw robot attribute (see _attach_all).
+    raw_out, a dict, receives the raw state under "state" (for --audit).
     """
     now = now or datetime.now()
     cache_dir = Path(cache_dir) if cache_dir is not None else CACHE_DIR
@@ -245,6 +248,8 @@ def collect(settings, fixture=None, cache_dir=None, data_dir=None, now=None, all
                 state, saved_at = cached
                 source = "cache"
     ages = log_ages(data_dir, now)
+    if raw_out is not None:
+        raw_out["state"] = state
     if state is None:
         return _attach_all(_model("no data", now, reason=reason or "no cache file", log_ages=ages), None, all_attrs)
 
@@ -335,14 +340,74 @@ def _all_section(m):
     return [""] + _all_lines(m)
 
 
+def audit_gaps(state, model):
+    """Every place the probe model disagrees with the raw state. [] means the probe shows all of it."""
+    attrs = (state or {}).get("attributes") or {}
+    shown = model.get("all_attributes") or {}
+    gaps = []
+    for key in attrs:
+        if key != "schedule" and key not in shown:
+            gaps.append(f"attribute missing from probe output: {key}")
+    probe_tasks = {t["id"]: t for t in model["tasks"]}
+    for raw in ds.tasks_from_attribute(attrs.get("schedule")):
+        p = probe_tasks.get(raw["id"])
+        if p is None:
+            gaps.append(f"task {raw['id']} missing from probe tasks")
+            continue
+        days = ds.repeats_to_days(raw["repeats"])
+        if (p["time"], p["enabled"], p["days"]) != (raw["time"], raw["enabled"], days):
+            gaps.append(f"task {raw['id']} differs from the raw schedule (time, enabled or days)")
+    rooms = attrs.get("rooms") or {}
+    want = {int(r["id"]): r["name"] for r in rooms.get(attrs.get("selected_map")) or []}
+    for t in model["tasks"]:
+        for r in t["rooms"]:
+            if r["id"] in want and r["name"] != want[r["id"]]:
+                gaps.append(f"task {t['id']} room {r['id']} is named '{r['name']}', selected map says "
+                            f"'{want[r['id']]}'")
+    return gaps
+
+
+def render_brief(m):
+    """One status line: link, state, battery, task count and the next fire."""
+    if m["status"] != "ok":
+        return f"robot {m['status']} | reason: {m['reason']}"
+    r = m["robot"]
+    link = "OFFLINE" if m["offline"] else "ONLINE"
+    battery = "not reported" if r["battery"] is None else f"{r['battery']}%"
+    fires = sorted(v for v in m["next_fire"].values() if v)
+    nxt = datetime.fromisoformat(fires[0]).strftime("%a %d %b %H:%M") if fires else "none"
+    return f"robot {link} | state {r['state']} | battery {battery} | tasks {len(m['tasks'])} | next fire {nxt}"
+
+
+def fit_width(text, width):
+    """Every line cut to `width` characters."""
+    return "\n".join(line[:width] for line in text.splitlines())
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="probe", description="Read-only view of the robot, tasks and logs.")
     p.add_argument("--json", action="store_true", help="machine-readable output")
     p.add_argument("--all", action="store_true", help="also show every robot attribute (read-only)")
+    p.add_argument("--brief", action="store_true", help="one status line")
+    p.add_argument("--audit", action="store_true", help="print only gaps against the raw state; exit 1 if any")
+    p.add_argument("--width", type=int, default=200, metavar="N", help="cut every text line to N chars (default 200)")
     p.add_argument("--fixture", metavar="FILE", help="saved state file instead of Home Assistant")
     args = p.parse_args(sys.argv[1:] if argv is None else argv)
-    model = collect(ds.load_settings(), fixture=args.fixture, all_attrs=args.all)
-    print(json.dumps(model, indent=2, default=str) if args.json else render_text(model))
+    if args.width < 1:
+        p.error("--width must be at least 1")
+    raw = {}
+    model = collect(ds.load_settings(), fixture=args.fixture, all_attrs=args.all or args.audit, raw_out=raw)
+    if args.audit:
+        if model["status"] != "ok":
+            gaps = [f"no state to audit: {model['reason'] or model['status']}"]
+        else:
+            gaps = audit_gaps(raw.get("state"), model)
+        print(fit_width("\n".join(gaps) if gaps else "audit ok", args.width))
+        return 1 if gaps else 0
+    if args.json:
+        print(json.dumps(model, indent=2, default=str))
+    else:
+        print(fit_width(render_brief(model) if args.brief else render_text(model), args.width))
     return 1 if model["status"] == "error" else 0
 
 
