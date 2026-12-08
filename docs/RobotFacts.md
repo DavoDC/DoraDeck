@@ -59,5 +59,5 @@ These facts come from the manufacturer's user manual for the L40 Plus (robot mod
 
 ## Offline schedules (observed 2026-12-07)
 
-- One observed test: a one-off scheduled task saved while online still ran on time after Wi-Fi was turned off (app showed Offline). The robot appears to keep schedules locally and run them from its own clock.
+- Two observed tests (2026-12-07, 2026-12-08): a one-off task and a daily recurring task, both saved while online, ran on time after Wi-Fi was turned off (app showed Offline), and each run appeared in Cleaning History once the robot reconnected. Both were offline only about 10 minutes before the run. The robot appears to keep schedules locally and run them from its own clock.
 - Not established: long term clock drift while offline, whether an online sync is needed after a time zone or daylight saving change, and why one earlier daily task did not run while the robot had been offline since midnight. Treat as open until a repeated test settles it.
