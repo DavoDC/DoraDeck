@@ -653,3 +653,53 @@ def test_fixture_with_history_makes_no_http_and_no_history_cache(dirs, monkeypat
     assert rc == 0, err
     assert transport.methods == []
     assert not (dirs["cache"] / "history.json").exists()
+
+
+# --- a history 404 is cached for the 30 s window in its own file; --live and other statuses are not ---
+
+class HistoryStatusTransport(RoutingTransport):
+    """RoutingTransport whose history sensor always answers with the given HTTP status. GET only; counts history GETs."""
+
+    def __init__(self, state_body, status):
+        super().__init__(state_body, history_body=None)
+        self.status = status
+        self.history_gets = 0
+
+    def __call__(self, req, timeout=None):
+        if "/api/states/sensor." not in req.full_url:
+            return super().__call__(req, timeout)
+        method = req.get_method()
+        self.methods.append(method)
+        if method != "GET":
+            raise AssertionError(f"non-GET request blocked: {method}")
+        self.history_gets += 1
+        raise urllib.error.HTTPError(req.full_url, self.status, "status", {}, BytesIO(b""))
+
+
+def test_live_history_404_is_cached_for_30s(dirs, monkeypatch, capsys):
+    transport = HistoryStatusTransport(FIXTURE.read_bytes(), 404)
+    monkeypatch.setattr(ds.urllib.request, "urlopen", transport)
+    for _ in range(2):
+        rc, out, err = run_main(["--json"], capsys)
+        assert rc == 0, err
+        assert json.loads(out)["history_status"] == "not found"
+    assert transport.history_gets == 1, transport.methods  # the second run reuses the 404 marker
+    assert not (dirs["cache"] / "history.json").exists()  # a miss never writes a fake history
+
+
+def test_live_flag_forces_the_history_get_past_a_404_marker(dirs, monkeypatch, capsys):
+    transport = HistoryStatusTransport(FIXTURE.read_bytes(), 404)
+    monkeypatch.setattr(ds.urllib.request, "urlopen", transport)
+    run_main(["--json"], capsys)
+    rc, out, err = run_main(["--json", "--live"], capsys)
+    assert rc == 0, err
+    assert transport.history_gets == 2, transport.methods
+
+
+def test_http_500_history_is_not_cached(dirs, monkeypatch, capsys):
+    transport = HistoryStatusTransport(FIXTURE.read_bytes(), 500)
+    monkeypatch.setattr(ds.urllib.request, "urlopen", transport)
+    for _ in range(2):
+        rc, out, err = run_main(["--json"], capsys)
+        assert rc == 0, err
+    assert transport.history_gets == 2, transport.methods  # an error is retried on the next run

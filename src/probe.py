@@ -237,6 +237,7 @@ def log_ages(data_dir, now):
 CACHE_WINDOW_S = 30  # a default read reuses the cache file for this many seconds
 STATE_CACHE = "state.json"
 HISTORY_CACHE = "history.json"
+HISTORY_404_CACHE = "history_404.json"  # marker: the history sensor answered 404 (kept apart so history.json is never fake)
 
 
 def read_cache(cache_dir, name=STATE_CACHE):
@@ -316,7 +317,8 @@ def fetch_history(settings, vacuum_entity):
 
 def read_history(settings, fixture, history_fixture, cache_dir, now, live, vacuum_failed):
     """(state, status, reason) for the history sensor. Fixture mode reads only history_fixture (none means absent).
-    Live mode uses data/cache/history.json inside the 30 s window, else one GET. When the vacuum read itself failed,
+    Live mode uses data/cache/history.json inside the 30 s window, else one GET. A 404 is cached as a marker in
+    history_404.json for the same window; --live skips it. An error is never cached. When the vacuum read itself failed,
     no GET is spent: the cached history is used, or the read is shown as failed."""
     if fixture:
         if not history_fixture:
@@ -329,12 +331,20 @@ def read_history(settings, fixture, history_fixture, cache_dir, now, live, vacuu
         cached = read_cache(cache_dir, HISTORY_CACHE)
         if cached:
             return cached[0], "ok", None
+    if not live and cache_is_fresh(cache_dir, now, HISTORY_404_CACHE):
+        return None, "not found", None
     if vacuum_failed:
         cached = read_cache(cache_dir, HISTORY_CACHE)
         return (cached[0], "ok", None) if cached else (None, "error", "Home Assistant not reached")
     state, status, reason = fetch_history(settings, settings["entity"])
     if state is not None:
         write_cache(cache_dir, state, now, HISTORY_CACHE)
+        try:
+            (Path(cache_dir) / HISTORY_404_CACHE).unlink()
+        except OSError:
+            pass  # no marker to drop
+    elif status == "not found":
+        write_cache(cache_dir, {"not_found": True}, now, HISTORY_404_CACHE)
     return state, status, reason
 
 
