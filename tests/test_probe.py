@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import sys
+import urllib.error
 from datetime import datetime
 from io import BytesIO
 from pathlib import Path
@@ -172,9 +173,9 @@ def test_json_has_the_required_keys_and_parses(dirs, capsys):
     rc = probe.main(["--json", "--fixture", str(FIXTURE)])
     out = json.loads(capsys.readouterr().out)
     assert rc == 0
-    for key in ("offline", "tasks", "next_fire", "log_ages", "not_exposed"):
+    for key in ("offline", "tasks", "next_fire", "log_ages", "not_exposed", "last_runs", "last_run_summary"):
         assert key in out
-    assert "Cleaning History" in out["not_exposed"]
+    assert "Cleaning History" not in out["not_exposed"]
     assert out["offline"] is False
 
 
@@ -261,9 +262,9 @@ def test_live_path_makes_only_get_calls(dirs, monkeypatch):
     transport = GetOnlyTransport(FIXTURE.read_bytes())
     monkeypatch.setattr(ds.urllib.request, "urlopen", transport)
     model = probe.collect(SETTINGS, cache_dir=dirs["cache"], data_dir=dirs["data"], now=NOW)
-    assert transport.methods == ["GET"]
+    assert transport.methods == ["GET", "GET"]  # state, then the history sensor
     assert model["source"] == "live" and model["offline"] is False and model["tasks"]
-    assert (dirs["cache"] / "state.json").exists()  # a live read refreshes the cache, nothing else is written
+    assert (dirs["cache"] / "state.json").exists()  # a live read refreshes the two caches, nothing else is written
 
 
 # --- the dreame_sched verb and the standalone script ---
@@ -334,7 +335,7 @@ def test_all_makes_only_get_calls(dirs, monkeypatch, capsys):
     monkeypatch.setattr(ds.urllib.request, "urlopen", transport)
     rc = probe.main(["--all", "--json"])
     assert rc == 0
-    assert transport.methods == ["GET"]
+    assert transport.methods == ["GET", "GET"]
     assert json.loads(capsys.readouterr().out)["all_attributes"]
 
 
@@ -435,23 +436,23 @@ def test_brief_is_one_status_line(dirs, capsys):
 
 # --- slice 2: read budget. Default reads use data/cache/state.json for 30 s; --live forces the one GET ---
 
-def test_three_runs_within_30s_make_one_get(dirs, monkeypatch, capsys):
-    transport = GetOnlyTransport(FIXTURE.read_bytes())
+def test_three_runs_within_30s_make_at_most_two_gets(dirs, monkeypatch, capsys):
+    transport = RoutingTransport(FIXTURE.read_bytes(), HISTORY_FIXTURE.read_bytes())
     monkeypatch.setattr(ds.urllib.request, "urlopen", transport)
     sources = []
     for _ in range(3):
         rc, out, err = run_main(["--json"], capsys)
         assert rc == 0, err
         sources.append(json.loads(out)["source"])
-    assert transport.methods == ["GET"], transport.methods
+    assert transport.methods == ["GET", "GET"], transport.methods  # state once, history once
     assert sources == ["live", "cache", "cache"]
     rc, out, err = run_main(["--json", "--live"], capsys)
     assert rc == 0, err
     assert json.loads(out)["source"] == "live"
-    assert transport.methods == ["GET", "GET"], transport.methods
+    assert transport.methods == ["GET"] * 4, transport.methods  # --live forces both reads
 
 
-def test_stale_cache_is_refreshed_with_one_get(dirs, monkeypatch, capsys):
+def test_stale_cache_is_refreshed_with_a_get_for_state_and_history(dirs, monkeypatch, capsys):
     dirs["cache"].mkdir(parents=True)
     path = dirs["cache"] / "state.json"
     path.write_text(json.dumps({"saved_at": "2026-12-08T11:00:00", "state": json.loads(FIXTURE.read_text(encoding="utf-8"))}),
@@ -463,10 +464,129 @@ def test_stale_cache_is_refreshed_with_one_get(dirs, monkeypatch, capsys):
     rc, out, err = run_main(["--json"], capsys)
     assert rc == 0, err
     assert json.loads(out)["source"] == "live"
-    assert transport.methods == ["GET"], transport.methods
+    assert transport.methods == ["GET", "GET"], transport.methods
 
 
 def test_fixture_reads_never_touch_the_cache(dirs, capsys):
     rc, out, err = run_main(["--json", "--fixture", str(FIXTURE)], capsys)
     assert rc == 0, err
     assert not (dirs["cache"] / "state.json").exists()
+
+
+# --- cleaning history: the separate sensor.<object>_cleaning_history, one GET, its own 30 s cache ---
+
+HISTORY_FIXTURE = Path(__file__).parent / "fixtures" / "ha_history_sample.json"
+HISTORY_ID = "sensor.dora_l40_cleaning_history"
+NEWEST_TS = 1796727600  # 12-08 11:00 in the history fixture
+OLDEST_TS = 1796390400  # 12-04 13:20, the sixth run: cut from the five newest
+
+
+class RoutingTransport:
+    """urlopen stand-in: the state body for the vacuum, the history body (or a 404) for the sensor. GET only."""
+
+    def __init__(self, state_body, history_body=None):
+        self.methods = []
+        self.state_body = state_body
+        self.history_body = history_body
+
+    def __call__(self, req, timeout=None):
+        method = req.get_method()
+        self.methods.append(method)
+        if method != "GET":
+            raise AssertionError(f"non-GET request blocked: {method}")
+        if "/api/states/sensor." in req.full_url:
+            if self.history_body is None:
+                raise urllib.error.HTTPError(req.full_url, 404, "Not Found", {}, BytesIO(b""))
+            return _Resp(self.history_body)
+        return _Resp(self.state_body)
+
+
+def fixture_model(dirs, **kwargs):
+    return probe.collect(SETTINGS, fixture=str(FIXTURE), cache_dir=dirs["cache"], data_dir=dirs["data"], now=NOW,
+                         **kwargs)
+
+
+def test_history_entity_id_is_the_sensor_next_to_the_vacuum():
+    assert probe.history_entity_id("vacuum.dora_l40") == HISTORY_ID
+
+
+def test_last_runs_are_the_five_newest_of_six_newest_first(dirs):
+    runs = fixture_model(dirs, history_fixture=str(HISTORY_FIXTURE))["last_runs"]
+    stamps = [r["timestamp"] for r in runs]
+    assert len(runs) == 5
+    assert stamps == sorted(stamps, reverse=True)
+    assert stamps[0] == NEWEST_TS and OLDEST_TS not in stamps
+    assert runs[0]["duration"] == "11 min" and runs[0]["area"] == "4 m²" and runs[0]["status"] == "completed"
+    assert "status" not in runs[1]  # the fixture leaves status out of this run
+    assert runs[3]["status"] == "interrupted"
+
+
+def test_text_shows_last_runs_with_local_start_times(dirs):
+    text = probe.render_text(fixture_model(dirs, history_fixture=str(HISTORY_FIXTURE)))
+    assert "Last runs" in text
+    assert datetime.fromtimestamp(NEWEST_TS).strftime("%Y-%m-%d %H:%M") in text
+    assert datetime.fromtimestamp(OLDEST_TS).strftime("%Y-%m-%d %H:%M") not in text
+    assert "11 min" in text and "4 m²" in text
+
+
+def test_absent_history_sensor_prints_not_found_with_the_id_tried(dirs):
+    model = fixture_model(dirs)
+    text = probe.render_text(model)
+    assert model["history_entity"] == HISTORY_ID and model["history_status"] == "not found"
+    assert f"Cleaning History: sensor not found ({HISTORY_ID})" in text
+    assert "Cleaning History: not exposed" not in text
+    assert model["last_runs"] == []
+
+
+def test_live_history_404_prints_not_found(dirs, monkeypatch, capsys):
+    transport = RoutingTransport(FIXTURE.read_bytes(), history_body=None)
+    monkeypatch.setattr(ds.urllib.request, "urlopen", transport)
+    rc, out, err = run_main(["--live"], capsys)
+    assert rc == 0, err
+    assert f"Cleaning History: sensor not found ({HISTORY_ID})" in out
+    assert transport.methods == ["GET", "GET"]
+
+
+def test_history_is_cached_in_its_own_file(dirs, monkeypatch, capsys):
+    transport = RoutingTransport(FIXTURE.read_bytes(), HISTORY_FIXTURE.read_bytes())
+    monkeypatch.setattr(ds.urllib.request, "urlopen", transport)
+    rc, out, err = run_main(["--json"], capsys)
+    assert rc == 0, err
+    assert len(json.loads(out)["last_runs"]) == 5
+    assert (dirs["cache"] / "state.json").exists() and (dirs["cache"] / "history.json").exists()
+
+
+def test_json_has_last_runs_and_last_run_summary(dirs, capsys):
+    rc, out, err = run_main(["--json", "--fixture", str(FIXTURE), "--history-fixture", str(HISTORY_FIXTURE)], capsys)
+    data = json.loads(out)
+    assert rc == 0, err
+    assert len(data["last_runs"]) == 5
+    assert data["last_run_summary"]["cleaning_count"] == 57
+
+
+def test_last_run_summary_line_skips_missing_keys(dirs, tmp_path):
+    state = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    state["attributes"]["startup_method"] = "manual"
+    del state["attributes"]["total_cleaning_time"]
+    path = tmp_path / "state.json"
+    path.write_text(json.dumps(state), encoding="utf-8")
+    model = probe.collect(SETTINGS, fixture=str(path), cache_dir=dirs["cache"], data_dir=dirs["data"], now=NOW)
+    assert model["last_run_summary"]["startup_method"] == "manual"
+    assert "total_cleaning_time" not in model["last_run_summary"]
+    line = next(ln for ln in probe.render_text(model).splitlines() if ln.startswith("Last run summary:"))
+    assert "startup_method=manual" in line and "cleaning_count=57" in line and "total_cleaning_time" not in line
+
+
+def test_audit_with_history_fixture_is_ok(dirs, capsys):
+    rc, out, err = run_main(["--audit", "--fixture", str(FIXTURE), "--history-fixture", str(HISTORY_FIXTURE)], capsys)
+    assert rc == 0, err
+    assert out.strip() == "audit ok"
+
+
+def test_fixture_with_history_makes_no_http_and_no_history_cache(dirs, monkeypatch, capsys):
+    transport = GetOnlyTransport(b"{}")
+    monkeypatch.setattr(ds.urllib.request, "urlopen", transport)
+    rc, out, err = run_main(["--json", "--fixture", str(FIXTURE), "--history-fixture", str(HISTORY_FIXTURE)], capsys)
+    assert rc == 0, err
+    assert transport.methods == []
+    assert not (dirs["cache"] / "history.json").exists()

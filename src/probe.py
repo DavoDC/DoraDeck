@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """probe: one read-only screen with the robot, its tasks, next fire times, last sends and log ages.
 
-Usage:  python src/probe.py [--json] [--all] [--brief] [--audit] [--live] [--width N] [--fixture FILE]
+Usage:  python src/probe.py [--json] [--all] [--brief] [--audit] [--live] [--width N] [--fixture FILE] [--history-fixture FILE]
    or:  python src/dreame_sched.py probe [--json] [--all] [--fixture FILE]
 
 --all adds every robot attribute, grouped by category (text), or as all_attributes (json).
@@ -10,7 +10,9 @@ Usage:  python src/probe.py [--json] [--all] [--brief] [--audit] [--live] [--wid
 
 Reads through doradeck_web (Home Assistant GET only, or a saved fixture, or the last cache). A cache
 read under 30 s old is used with no HTTP call; otherwise one GET refreshes data/cache/state.json. --live
-forces that one GET. Never writes to the robot or to Home Assistant. The only file it writes is the cache.
+forces that one GET. The cleaning history is the sensor sensor.<vacuum object id>_cleaning_history: one more
+GET, cached the same way in data/cache/history.json. --history-fixture FILE reads it from a saved file instead.
+Never writes to the robot or to Home Assistant. The only files it writes are the two caches.
 Exit 0 when online, offline or with no data; exit 1 only when an explicit --fixture file cannot be read.
 """
 import argparse
@@ -18,6 +20,7 @@ import json
 import os
 import re
 import sys
+import urllib.error
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -30,7 +33,10 @@ DATA_DIR = REPO_ROOT / "data"
 CACHE_DIR = DATA_DIR / "cache"
 # Fields the Home Assistant integration does not give us. Shown as not exposed, never guessed.
 # (label, key in robot_settings or None when no key can ever carry it)
-NOT_EXPOSED = (("firmware", "firmware_version"), ("time zone", "timezone"), ("Cleaning History", None))
+NOT_EXPOSED = (("firmware", "firmware_version"), ("time zone", "timezone"))
+HISTORY_RUNS = 5  # the newest cleaning runs shown
+SUMMARY_KEYS = ("cleaning_time", "cleaned_area", "startup_method", "cleaning_count", "total_cleaned_area",
+                "total_cleaning_time")  # vacuum attributes for "Last run summary"; a missing one is skipped
 
 TIME_RE = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
 SENT_RE = re.compile(r"\| sent=([^|]*)")
@@ -206,12 +212,14 @@ def log_ages(data_dir, now):
 
 
 CACHE_WINDOW_S = 30  # a default read reuses the cache file for this many seconds
+STATE_CACHE = "state.json"
+HISTORY_CACHE = "history.json"
 
 
-def read_cache(cache_dir):
-    """(state, saved_at) from data/cache/state.json, or None when the file is missing or garbled."""
+def read_cache(cache_dir, name=STATE_CACHE):
+    """(state, saved_at) from data/cache/<name>, or None when the file is missing or garbled."""
     try:
-        d = json.loads((Path(cache_dir) / "state.json").read_text(encoding="utf-8"))
+        d = json.loads((Path(cache_dir) / name).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     if isinstance(d, dict) and isinstance(d.get("state"), dict):
@@ -219,18 +227,18 @@ def read_cache(cache_dir):
     return None
 
 
-def cache_is_fresh(cache_dir, now):
+def cache_is_fresh(cache_dir, now, name=STATE_CACHE):
     """True when the cache file was written 0 to CACHE_WINDOW_S seconds before `now`. A future date is not fresh."""
     try:
-        mtime = (Path(cache_dir) / "state.json").stat().st_mtime
+        mtime = (Path(cache_dir) / name).stat().st_mtime
     except OSError:
         return False
     return 0 <= now.timestamp() - mtime < CACHE_WINDOW_S
 
 
-def write_cache(cache_dir, state, now):
-    """Replace data/cache/state.json whole (temp file, then rename). A write failure is ignored: the screen still shows the read."""
-    path = Path(cache_dir) / "state.json"
+def write_cache(cache_dir, state, now, name=STATE_CACHE):
+    """Replace data/cache/<name> whole (temp file, then rename). A write failure is ignored: the screen still shows the read."""
+    path = Path(cache_dir) / name
     tmp = path.with_suffix(".json.tmp")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -241,21 +249,89 @@ def write_cache(cache_dir, state, now):
         pass
 
 
+def history_entity_id(entity):
+    """The cleaning history sensor of a vacuum: vacuum.<object_id> -> sensor.<object_id>_cleaning_history."""
+    return "sensor." + entity.partition(".")[2] + "_cleaning_history"
+
+
+def history_runs(hist_state):
+    """The newest HISTORY_RUNS runs, newest first. Each value is {timestamp (epoch), cleaning_time, cleaned_area, status?}.
+    An entry with no numeric timestamp is skipped. start is local time, "YYYY-MM-DD HH:MM"."""
+    attrs = (hist_state or {}).get("attributes") or {}
+    runs = []
+    for value in attrs.values():
+        ts = value.get("timestamp") if isinstance(value, dict) else None
+        if not isinstance(ts, (int, float)) or isinstance(ts, bool):
+            continue
+        try:
+            start = datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M")
+        except (ValueError, OverflowError, OSError):
+            continue
+        run = {"timestamp": ts, "start": start, "duration": value.get("cleaning_time"),
+               "area": value.get("cleaned_area")}
+        if "status" in value:
+            run["status"] = value["status"]
+        runs.append(run)
+    runs.sort(key=lambda r: r["timestamp"], reverse=True)
+    return runs[:HISTORY_RUNS]
+
+
+def run_summary(attrs):
+    """The SUMMARY_KEYS the vacuum state has; a missing or null one is left out."""
+    return {k: attrs[k] for k in SUMMARY_KEYS if attrs.get(k) is not None}
+
+
+def fetch_history(settings, vacuum_entity):
+    """(state, status, reason): one GET of the history sensor. status is "ok", "not found" (404) or "error"."""
+    try:
+        return ds.ha_get("/api/states/" + history_entity_id(vacuum_entity), settings), "ok", None
+    except urllib.error.HTTPError as e:
+        return None, ("not found" if e.code == 404 else "error"), f"HTTP {e.code}"
+    except (OSError, ValueError) as e:
+        return None, "error", type(e).__name__
+
+
+def read_history(settings, fixture, history_fixture, cache_dir, now, live, vacuum_failed):
+    """(state, status, reason) for the history sensor. Fixture mode reads only history_fixture (none means absent).
+    Live mode uses data/cache/history.json inside the 30 s window, else one GET. When the vacuum read itself failed,
+    no GET is spent: the cached history is used, or the read is shown as failed."""
+    if fixture:
+        if not history_fixture:
+            return None, "not found", None
+        try:
+            return json.loads(Path(history_fixture).read_text(encoding="utf-8")), "ok", None
+        except (OSError, ValueError):
+            return None, "error", "history fixture unreadable"
+    if not live and cache_is_fresh(cache_dir, now, HISTORY_CACHE):
+        cached = read_cache(cache_dir, HISTORY_CACHE)
+        if cached:
+            return cached[0], "ok", None
+    if vacuum_failed:
+        cached = read_cache(cache_dir, HISTORY_CACHE)
+        return (cached[0], "ok", None) if cached else (None, "error", "Home Assistant not reached")
+    state, status, reason = fetch_history(settings, settings["entity"])
+    if state is not None:
+        write_cache(cache_dir, state, now, HISTORY_CACHE)
+    return state, status, reason
+
+
 def _model(status, now, **fields):
     base = {"status": status, "ok": status == "ok", "offline": True, "source": None, "reason": None,
             "cache_saved_at": None, "generated_at": now.isoformat(timespec="seconds"), "robot": None,
             "robot_settings": {}, "tasks": [], "next_fire": {}, "not_exposed": [], "log_ages": {},
-            "build": web.BUILD}
+            "last_runs": [], "last_run_summary": {}, "history_entity": None, "history_status": None,
+            "history_reason": None, "build": web.BUILD}
     base.update(fields)
     return base
 
 
 def collect(settings, fixture=None, cache_dir=None, data_dir=None, now=None, all_attrs=False, raw_out=None,
-            live=False):
+            live=False, history_fixture=None):
     """Gather everything the screen shows. Source order: --fixture file, then a fresh cache, then one live GET, then the cache.
 
     live=True skips the fresh-cache step. all_attrs=True also adds every raw robot attribute (see _attach_all).
-    raw_out, a dict, receives the raw state under "state" (for --audit).
+    raw_out, a dict, receives the raw state under "state" (for --audit). history_fixture, a file, stands in for the
+    cleaning history sensor (absent when None).
     """
     now = now or datetime.now()
     cache_dir = Path(cache_dir) if cache_dir is not None else CACHE_DIR
@@ -302,11 +378,16 @@ def collect(settings, fixture=None, cache_dir=None, data_dir=None, now=None, all
             "next_fire": fires[str(t["id"])], "last_send": last.get(t["id"]),
         })
     settings_seen = payload["robot_settings"]
+    hist_state, hist_status, hist_reason = read_history(settings, fixture, history_fixture, cache_dir, now, live,
+                                                        vacuum_failed=reason is not None)
     model = _model("ok", now, offline=True if (source == "cache" and reason) else bool(payload["offline"]), source=source,
                    reason=reason, cache_saved_at=saved_at, robot=payload["robot"], robot_settings=settings_seen,
                    tasks=tasks, next_fire=fires,
-                   not_exposed=[label for label, key in NOT_EXPOSED if key is None or key not in settings_seen],
-                   log_ages=ages)
+                   not_exposed=[label for label, key in NOT_EXPOSED if key not in settings_seen],
+                   log_ages=ages, last_runs=history_runs(hist_state) if hist_status == "ok" else [],
+                   last_run_summary=run_summary((state or {}).get("attributes") or {}),
+                   history_entity=history_entity_id(settings["entity"]), history_status=hist_status,
+                   history_reason=hist_reason)
     return _attach_all(model, state, all_attrs)
 
 
@@ -351,6 +432,7 @@ def render_text(m):
         lines.append("settings present: none")
     for label in m["not_exposed"]:
         lines.append(f"{label}: not exposed by the integration")
+    lines.extend(_history_lines(m))
     lines.append(f"tasks ({len(m['tasks'])}); s = suction code, c = cycles, per room")
     lines.append("  id  time   days                     state    next fire         last send         rooms")
     for t in m["tasks"]:
@@ -366,6 +448,28 @@ def render_text(m):
         sent = t["last_send"] or "never logged"
         lines.append(f"{t['id']:>4}  {t['time']:<5}  {days:<23}  {state:<7}  {fire:<16}  {sent:<16}  {rooms}")
     return "\n".join(lines + _log_lines(m) + _all_section(m))
+
+
+def _history_lines(m):
+    """The cleaning history: the newest runs, or the sensor id tried when it is absent; then the vacuum's run summary."""
+    status = m.get("history_status")
+    if status == "not found":
+        lines = [f"Cleaning History: sensor not found ({m['history_entity']})"]
+    elif status == "error":
+        lines = [f"Cleaning History: read failed ({m['history_reason']})"]
+    elif m["last_runs"]:
+        lines = [f"Last runs (newest first, up to {HISTORY_RUNS}); duration, area, status when logged:"]
+        for run in m["last_runs"]:
+            status_text = f"  {run['status']}" if "status" in run else ""
+            lines.append(f"  {run['start']}  {run['duration'] or '-':<8}  {run['area'] or '-':<6}{status_text}".rstrip())
+    else:
+        lines = ["Last runs: none in the cleaning history sensor"]
+    summary = m["last_run_summary"]
+    if summary:
+        lines.append("Last run summary: " + ", ".join(f"{k}={v}" for k, v in summary.items()))
+    else:
+        lines.append("Last run summary: none in the state read")
+    return lines
 
 
 def _all_section(m):
@@ -428,12 +532,13 @@ def main(argv=None):
     p.add_argument("--audit", action="store_true", help="print only gaps against the raw state; exit 1 if any")
     p.add_argument("--width", type=int, default=200, metavar="N", help="cut every text line to N chars (default 200)")
     p.add_argument("--fixture", metavar="FILE", help="saved state file instead of Home Assistant")
+    p.add_argument("--history-fixture", metavar="FILE", help="saved cleaning history sensor file instead of Home Assistant")
     args = p.parse_args(sys.argv[1:] if argv is None else argv)
     if args.width < 1:
         p.error("--width must be at least 1")
     raw = {}
     model = collect(ds.load_settings(), fixture=args.fixture, all_attrs=args.all or args.audit, raw_out=raw,
-                    live=args.live)
+                    live=args.live, history_fixture=args.history_fixture)
     if args.audit:
         if model["status"] != "ok":
             gaps = [f"no state to audit: {model['reason'] or model['status']}"]

@@ -38,13 +38,13 @@ Optional: copy `config/planner.example.json` to `config/planner.json` for the re
 python src/dreame_sched.py parse "<raw schedule string>"
 python src/dreame_sched.py read
 python src/dreame_sched.py check "<raw schedule string>"
-python src/dreame_sched.py probe [--json] [--all] [--brief] [--audit] [--live] [--width N] [--fixture FILE]
+python src/dreame_sched.py probe [--json] [--all] [--brief] [--audit] [--live] [--width N] [--fixture FILE] [--history-fixture FILE]
 ```
 
 - `parse` decodes the raw string into a table of tasks.
 - `read` fetches the vacuum entity from Home Assistant and prints any schedule attributes.
 - `check` compares the decoded tasks with a planned run time.
-- `probe` is a read-only one-screen view: robot, tasks with room names, next fire times, last sends and log ages. `--json` for machine use. Read budget: a probe run within 30 s of the last read reuses `data/cache/state.json` and makes no HTTP call; an older cache gets exactly one GET that refreshes it; `--live` forces that one GET. Only GET is ever sent. The GET goes to Home Assistant only (one long-lived token, no per-call sign-in); the vacuum integration polls the vendor cloud itself (iot_class cloud_polling), so a probe never adds cloud load or a vendor sign-in.
+- `probe` is a read-only one-screen view: robot, tasks with room names, next fire times, last sends, the five newest cleaning runs (from the `sensor.<vacuum>_cleaning_history` sensor), a last-run summary and log ages. `--json` for machine use. Read budget: a probe run within 30 s of the last read reuses `data/cache/state.json` and `data/cache/history.json` and makes no HTTP call; an older cache gets one GET per sensor that refreshes it; `--live` forces those GETs. Only GET is ever sent. The GET goes to Home Assistant only (one long-lived token, no per-call sign-in); the vacuum integration polls the vendor cloud itself (iot_class cloud_polling), so a probe never adds cloud load or a vendor sign-in.
 
 The editor has a windowless launcher. Double-click `scripts/DoraDeck.bat`, or from a terminal:
 

@@ -1,0 +1,13 @@
+{
+  "entity_id": "sensor.dora_l40_cleaning_history",
+  "state": "2026-12-08T11:00:00",
+  "attributes": {
+    "friendly_name": "Dora L40 Cleaning History",
+    "12-04 13:20": {"timestamp": 1796390400, "cleaning_time": "9 min", "cleaned_area": "3 m²", "status": "completed", "suction_level": "Quiet", "water_volume": "Low", "completed": true},
+    "12-05 07:40": {"timestamp": 1796456400, "cleaning_time": "52 min", "cleaned_area": "29 m²", "suction_level": "Balanced", "water_volume": "Medium", "completed": true},
+    "12-06 20:05": {"timestamp": 1796587500, "cleaning_time": "15 min", "cleaned_area": "8 m²", "status": "interrupted", "suction_level": "Quiet", "water_volume": "Low", "completed": false},
+    "12-07 09:15": {"timestamp": 1796634900, "cleaning_time": "24 min", "cleaned_area": "13 m²", "status": "completed", "suction_level": "Balanced", "water_volume": "Low", "completed": true},
+    "12-07 18:30": {"timestamp": 1796668200, "cleaning_time": "38 min", "cleaned_area": "21 m²", "suction_level": "Balanced", "water_volume": "Medium", "completed": true},
+    "12-08 11:00": {"timestamp": 1796727600, "cleaning_time": "11 min", "cleaned_area": "4 m²", "status": "completed", "suction_level": "Quiet", "water_volume": "Low", "completed": true}
+  }
+}
