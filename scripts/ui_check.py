@@ -33,7 +33,7 @@ def edit_flow(page, out):
     page.set_viewport_size({"width": WIDTHS["desktop"], "height": 900})
     page.get_by_role("button", name="+ Add Mon").first.click()
     page.fill("#f-time", "13:00")
-    page.get_by_role("button", name="Kitchen", exact=True).click()  # a room the fixture's own state lists (the drawer shows those)
+    page.get_by_role("button", name="Zone A", exact=True).click()  # a room the fixture's own state lists (the drawer shows those)
     page.screenshot(path=str(out / "edit-drawer.png"))
     page.get_by_role("button", name="Save to draft").click()
     expect("No changes" not in page.inner_text("#bar"), "draft bar still says no changes after saving a task")

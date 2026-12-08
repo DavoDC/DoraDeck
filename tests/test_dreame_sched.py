@@ -56,9 +56,9 @@ def test_missing_config_falls_back_to_defaults(tmp_path, monkeypatch):
 
 
 # Verified 2026-12-06 against the real robot. Hex 0x43021102 = 1124208898 (room 2, count 2).
-ROOMS = {"MapName": [{"id": 2, "name": "Kitchen"}, {"id": 9, "name": "Living Room"},
-                     {"id": 10, "name": "Dining Table"}, {"id": 11, "name": "Entrance"},
-                     {"id": 13, "name": "Master Bedroom"}]}
+ROOMS = {"MapName": [{"id": 2, "name": "Zone A"}, {"id": 9, "name": "Zone B"},
+                     {"id": 10, "name": "Zone C"}, {"id": 11, "name": "Zone D"},
+                     {"id": 13, "name": "Zone E"}]}
 
 
 def test_tasks_from_live_list_shape():
@@ -103,7 +103,7 @@ def test_decode_options_two_rooms_daily_fixture():
     t = d.parse_schedule("5-1-13:00-1111111-1-1-0-0-1124208898,1124208907")[0]
     o = d.decode_options(t["options"], ROOMS)
     assert o["global"] is False
-    assert [r["name"] for r in o["rooms"]] == ["Kitchen", "Entrance"]
+    assert [r["name"] for r in o["rooms"]] == ["Zone A", "Zone D"]
     assert [r["id"] for r in o["rooms"]] == [2, 11]
     assert o["room_count"] == 2
     assert o["flags"] == "0x11"
@@ -112,7 +112,7 @@ def test_decode_options_two_rooms_daily_fixture():
 def test_decode_options_sunday_single_room_fixture():
     t = d.parse_schedule("12-1-14:00-1000000-1-1-0-0-1124143370")[0]
     o = d.decode_options(t["options"], ROOMS)
-    assert [r["name"] for r in o["rooms"]] == ["Dining Table"]
+    assert [r["name"] for r in o["rooms"]] == ["Zone C"]
     assert o["room_count"] == 1
     assert d.repeats_to_days(t["repeats"]) == ["Sun"]
 
@@ -207,7 +207,7 @@ def test_load_plan_rejects_unknown_day_and_bad_shape(tmp_path):
 
 def test_default_plan_falls_back_to_the_example_when_no_real_plan(tmp_path):
     base, _ = d.load_plan(tmp_path / "missing.json", fallback=d.EXAMPLE_PLAN)
-    assert base == ["Kitchen", "Hall"]
+    assert base == ["Zone A", "Hall"]
 
 
 def test_a_disabled_task_is_state_zero_not_two():

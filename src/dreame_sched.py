@@ -144,7 +144,7 @@ def decode_options(options, rooms):
 
     Each room option is an integer: low byte = room id, byte 2 = flags (0x11 constant, shown raw),
     byte 3 = suction (0 Quiet, 1 Standard, 2 Intense, 3 Max), top byte 0x43; cycles are the low nibble of byte 2. Names come from the HA `rooms` attribute
-    shaped {"MapName": [{"id": 2, "name": "Kitchen"}, ...]}.
+    shaped {"MapName": [{"id": 2, "name": "Zone A"}, ...]}.
     """
     if options is None:
         return {"global": True, "rooms": [], "room_count": 0, "flags": None}

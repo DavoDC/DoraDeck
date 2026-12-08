@@ -7,8 +7,8 @@ import edit_core as ec
 
 ATTRS = {
     "selected_map_id": 1,
-    "rooms": {"M": [{"id": 2, "name": "Kitchen"}, {"id": 11, "name": "Entrance"},
-                    {"id": 9, "name": "Living Room"}, {"id": 10, "name": "Dining Table"}]},
+    "rooms": {"M": [{"id": 2, "name": "Zone A"}, {"id": 11, "name": "Zone D"},
+                    {"id": 9, "name": "Zone B"}, {"id": 10, "name": "Zone C"}]},
     "schedule": [
         {"id": 5, "enabled": True, "invalid": False, "time": "13:00", "repeats": "1111111", "once": False,
          "map_id": "1", "suction_level": 0, "water_volume": 0, "options": ["1124208898", "1124208907"]},
@@ -19,7 +19,7 @@ ATTRS = {
 
 
 def test_rooms_list_has_ids_and_names():
-    assert ec.rooms_list(ATTRS)[0] == {"id": 2, "name": "Kitchen"}
+    assert ec.rooms_list(ATTRS)[0] == {"id": 2, "name": "Zone A"}
     assert len(ec.rooms_list(ATTRS)) == 4
 
 
@@ -32,7 +32,7 @@ def test_preview_builds_strings_and_names():
     assert r["ok"] is True
     t = r["new_tasks"][0]
     assert t["id"] == 12 and t["string"].startswith("12-1-13:00-0100000-1-1-0-0-")
-    assert t["room_names"] == ["Kitchen", "Entrance", "Living Room"]
+    assert t["room_names"] == ["Zone A", "Zone D", "Zone B"]
     assert r["deletes"][0]["id"] == 11 and r["deletes"][0]["global"] is True
 
 
@@ -41,7 +41,7 @@ def test_preview_edit_keeps_id_suction_and_state():
     assert r["ok"] is True and r["new_tasks"] == []
     e = r["edits"][0]
     assert e["id"] == 5 and e["string"].startswith("5-1-13:30-0100100-1-1-0-0-")
-    assert e["room_names"] == ["Kitchen", "Living Room"]
+    assert e["room_names"] == ["Zone A", "Zone B"]
 
 
 def test_preview_edit_rejects_unknown_id_and_bad_rooms():
@@ -225,17 +225,17 @@ def test_week_stretches_multi_day_tasks_across_their_days_and_cards_show_setting
 
 def test_plan_settings_file_gives_each_planned_room_its_suction_and_cycles(tmp_path):
     p = tmp_path / "plan.json"
-    p.write_text('{"base_rooms": ["Kitchen"], "week_extras": {}, "settings": {"Kitchen": [2, 1]}}', encoding="utf-8")
-    assert ec.ds.load_plan_settings(p) == {"Kitchen": (2, 1)}
+    p.write_text('{"base_rooms": ["Zone A"], "week_extras": {}, "settings": {"Zone A": [2, 1]}}', encoding="utf-8")
+    assert ec.ds.load_plan_settings(p) == {"Zone A": (2, 1)}
     q = tmp_path / "none.json"
-    q.write_text('{"base_rooms": ["Kitchen"], "week_extras": {}}', encoding="utf-8")
+    q.write_text('{"base_rooms": ["Zone A"], "week_extras": {}}', encoding="utf-8")
     assert ec.ds.load_plan_settings(q) == {}
 
 
 def test_plan_settings_rejects_out_of_range(tmp_path):
     import pytest
     p = tmp_path / "plan.json"
-    p.write_text('{"base_rooms": ["Kitchen"], "week_extras": {}, "settings": {"Kitchen": [9, 1]}}', encoding="utf-8")
+    p.write_text('{"base_rooms": ["Zone A"], "week_extras": {}, "settings": {"Zone A": [9, 1]}}', encoding="utf-8")
     with pytest.raises(ValueError, match="suction"):
         ec.ds.load_plan_settings(p)
 
@@ -254,14 +254,14 @@ CAM = {"calibration_points": [{"vacuum": {"x": 0, "y": 0}, "map": {"x": 454, "y"
                               {"vacuum": {"x": 1000, "y": 0}, "map": {"x": 454, "y": 978}},
                               {"vacuum": {"x": 0, "y": 1000}, "map": {"x": 534, "y": 898}}],
        "rooms": {"1": {"room_id": 1, "name": "FALSE", "visibility": "Hidden", "x0": -5200, "y0": 9450, "x1": -300, "y1": 12000},
-                 "2": {"room_id": 2, "name": "Kitchen", "x0": -700, "y0": 3650, "x1": 2700, "y1": 6500}}}
+                 "2": {"room_id": 2, "name": "Zone A", "x0": -700, "y0": 3650, "x1": 2700, "y1": 6500}}}
 
 
 def test_map_layout_turns_robot_coordinates_into_pixel_boxes_and_skips_hidden_rooms():
     lay = ec.map_layout(CAM)
     assert [r["id"] for r in lay["rooms"]] == [2]
     k = lay["rooms"][0]
-    assert (k["name"], k["x"], k["y"], k["w"], k["h"]) == ("Kitchen", 746, 842, 228, 272)
+    assert (k["name"], k["x"], k["y"], k["w"], k["h"]) == ("Zone A", 746, 842, 228, 272)
 
 
 def test_map_layout_is_empty_without_calibration():
@@ -525,9 +525,9 @@ def test_set_weekly_saves_validates_and_backs_up(tmp_path):
 
 
 def test_room_table_rows_carry_weekly_and_daily():
-    cam = {"rooms": {"1": {"room_id": 1, "name": "Kitchen"}, "2": {"room_id": 2, "name": "Den"}, "3": {"room_id": 3, "name": "Study"}}}
-    rows = {r["name"]: r for r in ec.room_table(cam, None, {}, {"Den": 2}, ["Kitchen"])}
-    assert rows["Kitchen"]["daily"] and rows["Kitchen"]["weekly"] == 7
+    cam = {"rooms": {"1": {"room_id": 1, "name": "Zone A"}, "2": {"room_id": 2, "name": "Den"}, "3": {"room_id": 3, "name": "Study"}}}
+    rows = {r["name"]: r for r in ec.room_table(cam, None, {}, {"Den": 2}, ["Zone A"])}
+    assert rows["Zone A"]["daily"] and rows["Zone A"]["weekly"] == 7
     assert rows["Den"]["weekly"] == 2 and not rows["Den"]["daily"]
     assert rows["Study"]["weekly"] == 1
 
@@ -712,7 +712,7 @@ def test_preview_gives_every_row_a_reason_and_names_deleted_rooms():
     assert pv["ok"]
     assert pv["new_tasks"][0]["reason"] == "plan adds it"
     by_id = {d["id"]: d for d in pv["deletes"]}
-    assert by_id[5]["room_names"] == ["Kitchen", "Entrance"] or by_id[5]["room_names"]
+    assert by_id[5]["room_names"] == ["Zone A", "Zone D"] or by_id[5]["room_names"]
     assert "Room " not in " ".join(by_id[5]["room_names"])
     assert by_id[5]["reason"] == "plan replaces it"
     assert by_id[11]["room_names"] == [] and by_id[11]["global"] is True

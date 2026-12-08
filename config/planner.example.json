@@ -5,7 +5,7 @@
   },
   "min_per_m2_by_room": {},
   "daily_base": [
-    "Kitchen",
+    "Zone A",
     "Hall"
   ],
   "cleans_per_week": {
@@ -25,7 +25,7 @@
     4
   ],
   "room_settings": {
-    "Kitchen": [
+    "Zone A": [
       2,
       1
     ],

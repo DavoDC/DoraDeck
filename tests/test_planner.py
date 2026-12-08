@@ -172,28 +172,28 @@ def brute(areas, c):
     return best
 
 
-AREAS = {"Kitchen": 6.0, "Hall": 2.0, "Lounge": 14.0, "Dining": 16.0, "Bath": 2.0, "Study": 4.0, "Bed": 11.0, "Den": 8.0}
+AREAS = {"Zone A": 6.0, "Hall": 2.0, "Lounge": 14.0, "Dining": 16.0, "Bath": 2.0, "Study": 4.0, "Bed": 11.0, "Den": 8.0}
 
 
 def test_the_search_is_exact_against_brute_force():
-    c = cfg(daily_base=["Kitchen", "Hall"], cleans_per_week={"Lounge": 2, "Dining": 2}, overhead_min={"Dining": 6})
+    c = cfg(daily_base=["Zone A", "Hall"], cleans_per_week={"Lounge": 2, "Dining": 2}, overhead_min={"Dining": 6})
     p = pl.plan_week(AREAS, c)
     assert (p["longest"], round(sum(d["minutes"] ** 2 for d in p["days"]), 6)) == pytest.approx(brute(AREAS, c))
 
 
 def test_every_room_lands_the_right_number_of_times():
-    c = cfg(daily_base=["Kitchen"], cleans_per_week={"Lounge": 2})
+    c = cfg(daily_base=["Zone A"], cleans_per_week={"Lounge": 2})
     p = pl.plan_week(AREAS, c)
     count = {}
     for d in p["days"]:
         for r in d["extras"]:
             count[r] = count.get(r, 0) + 1
-    assert count["Lounge"] == 2 and all(count[r] == 1 for r in AREAS if r not in ("Kitchen", "Lounge"))
-    assert "Kitchen" not in count and p["base"] == ["Kitchen"]
+    assert count["Lounge"] == 2 and all(count[r] == 1 for r in AREAS if r not in ("Zone A", "Lounge"))
+    assert "Zone A" not in count and p["base"] == ["Zone A"]
 
 
 def test_twice_a_week_rooms_are_spaced_3_and_4_days_apart():
-    c = cfg(daily_base=["Kitchen"], cleans_per_week={"Lounge": 2, "Dining": 2})
+    c = cfg(daily_base=["Zone A"], cleans_per_week={"Lounge": 2, "Dining": 2})
     p = pl.plan_week(AREAS, c)
     for room_name in ("Lounge", "Dining"):
         days = [i for i, d in enumerate(p["days"]) if room_name in d["extras"]]
@@ -202,63 +202,63 @@ def test_twice_a_week_rooms_are_spaced_3_and_4_days_apart():
 
 
 def test_pins_and_forbidden_days_are_honoured():
-    c = cfg(daily_base=["Kitchen"], pinned_days={"Bath": ["Tue"]}, forbidden_days={"Bed": ["Mon", "Sun"]})
+    c = cfg(daily_base=["Zone A"], pinned_days={"Bath": ["Tue"]}, forbidden_days={"Bed": ["Mon", "Sun"]})
     p = pl.plan_week(AREAS, c)
     day_of = {r: d["day"] for d in p["days"] for r in d["extras"]}
     assert day_of["Bath"] == "Tue" and day_of["Bed"] not in ("Mon", "Sun")
 
 
 def test_balance_is_better_than_the_naive_plan_and_near_the_floor():
-    c = cfg(daily_base=["Kitchen"])
+    c = cfg(daily_base=["Zone A"])
     p = pl.plan_week(AREAS, c)
-    big = max(pl.room_minutes(r, a, c) for r, a in AREAS.items() if r != "Kitchen")
+    big = max(pl.room_minutes(r, a, c) for r, a in AREAS.items() if r != "Zone A")
     floor = max(p["week_minutes"] / 7, p["base_minutes"] + big)           # no plan can beat the average or the biggest room
     assert p["longest"] == pytest.approx(floor, abs=1e-6)                 # and this one reaches it
 
 
 def test_week_minutes_add_up():
-    c = cfg(daily_base=["Kitchen"], cleans_per_week={"Lounge": 2})
+    c = cfg(daily_base=["Zone A"], cleans_per_week={"Lounge": 2})
     p = pl.plan_week(AREAS, c)
     assert p["week_minutes"] == pytest.approx(sum(d["minutes"] for d in p["days"]))
-    expect = sum(pl.room_minutes(r, a, c) * (2 if r == "Lounge" else 1) for r, a in AREAS.items() if r != "Kitchen") + 7 * pl.room_minutes("Kitchen", 6.0, c)
+    expect = sum(pl.room_minutes(r, a, c) * (2 if r == "Lounge" else 1) for r, a in AREAS.items() if r != "Zone A") + 7 * pl.room_minutes("Zone A", 6.0, c)
     assert p["week_minutes"] == pytest.approx(expect, abs=0.5)
 
 
 def test_the_cap_is_reported_not_enforced():
-    c = cfg(daily_base=["Kitchen"], day_cap_min=20)
+    c = cfg(daily_base=["Zone A"], day_cap_min=20)
     assert pl.plan_week(AREAS, c)["over_cap"]
 
 
 def test_a_missing_base_room_is_reported():
-    c = cfg(daily_base=["Kitchen", "Nowhere"])
+    c = cfg(daily_base=["Zone A", "Nowhere"])
     p = pl.plan_week(AREAS, c)
-    assert p["missing_base"] == ["Nowhere"] and p["base"] == ["Kitchen"]
+    assert p["missing_base"] == ["Nowhere"] and p["base"] == ["Zone A"]
 
 
 def test_a_room_that_can_go_nowhere_is_a_clear_error():
-    c = cfg(daily_base=["Kitchen"], forbidden_days={"Bath": list(pl.DAYS)})
+    c = cfg(daily_base=["Zone A"], forbidden_days={"Bath": list(pl.DAYS)})
     with pytest.raises(pl.PlannerError):
         pl.plan_week(AREAS, c)
 
 
 def test_the_plan_is_deterministic():
-    c = cfg(daily_base=["Kitchen"], cleans_per_week={"Lounge": 2})
+    c = cfg(daily_base=["Zone A"], cleans_per_week={"Lounge": 2})
     assert pl.plan_week(AREAS, c) == pl.plan_week(AREAS, c)
 
 
 def test_a_config_area_override_wins_over_the_map():
     box = (50, 50, 250, 200)
     png = make_png(lambda d, im: d.rectangle(box, fill=GREEN))
-    attrs = box_attrs(room(1, "Kitchen", (48, 48, 252, 202), 3))
-    out = pl.analyse(attrs, png, cfg(daily_base=["Kitchen"], area_override_m2={"Kitchen": 9.0}))
-    assert out["areas"]["Kitchen"]["m2"] == 9.0 and out["areas"]["Kitchen"]["source"] == "config"
+    attrs = box_attrs(room(1, "Zone A", (48, 48, 252, 202), 3))
+    out = pl.analyse(attrs, png, cfg(daily_base=["Zone A"], area_override_m2={"Zone A": 9.0}))
+    assert out["areas"]["Zone A"]["m2"] == 9.0 and out["areas"]["Zone A"]["source"] == "config"
     assert out["base_minutes"] == pytest.approx(9.0 * 2.15, abs=0.1)
 
 
 def test_summary_is_small_and_flags_rough_rooms():
     box = (50, 50, 250, 200)
     png = make_png(lambda d, im: d.rectangle(box, fill=GREEN))
-    out = pl.analyse(box_attrs(room(1, "Kitchen", (48, 48, 252, 202), 3)), png, cfg(daily_base=["Kitchen"]))
+    out = pl.analyse(box_attrs(room(1, "Zone A", (48, 48, 252, 202), 3)), png, cfg(daily_base=["Zone A"]))
     s = pl.summary(out)
     assert set(s) >= {"days", "week_minutes", "longest", "shortest", "over_cap", "rough"} and len(s["days"]) == 7
 
@@ -288,7 +288,7 @@ def get_plan(srv):
 
 def fixture_map():
     """A synthetic map whose rooms carry the names the state fixture knows."""
-    names = ["Kitchen", "Living Room", "Dining Table", "Entrance", "Master Bedroom"]
+    names = ["Zone A", "Zone B", "Zone C", "Zone D", "Zone E"]
     cols = [3, 1, 0, 2, 3]
 
     def draw(d, im):
@@ -300,7 +300,7 @@ def fixture_map():
 
 def test_the_plan_endpoint_balances_from_the_map(tmp_path, monkeypatch):
     c = tmp_path / "planner.json"
-    c.write_text(json.dumps({"daily_base": ["Kitchen", "Entrance"], "cleans_per_week": {"Living Room": 2}}))
+    c.write_text(json.dumps({"daily_base": ["Zone A", "Zone D"], "cleans_per_week": {"Zone B": 2}}))
     monkeypatch.setattr(pl, "PLANNER_FILE", c)
     attrs, png = fixture_map()
     s = serve(tmp_path, lambda: (attrs, png))
@@ -310,14 +310,14 @@ def test_the_plan_endpoint_balances_from_the_map(tmp_path, monkeypatch):
         s.shutdown(), s.server_close()
     assert d["missing"] == [] and 1 < len(d["adds"]) <= 8 and d["analysis"]["longest"] > 0
     assert len(d["analysis"]["days"]) == 7
-    living = [a for a in d["adds"] if 9 in a["rooms"]]                  # Living Room is room id 9 in the state fixture
-    assert len(living) == 2
+    zone_b = [a for a in d["adds"] if 9 in a["rooms"]]                  # Zone B is room id 9 in the state fixture
+    assert len(zone_b) == 2
 
 
 def test_the_plan_carries_the_configured_room_suction(tmp_path, monkeypatch):
     c = tmp_path / "planner.json"
-    c.write_text(json.dumps({"daily_base": ["Kitchen", "Entrance"], "room_settings": {"Kitchen": [2, 1], "Dining Table": [2, 1]},
-                             "cleans_per_week": {"Living Room": 1}}))
+    c.write_text(json.dumps({"daily_base": ["Zone A", "Zone D"], "room_settings": {"Zone A": [2, 1], "Zone C": [2, 1]},
+                             "cleans_per_week": {"Zone B": 1}}))
     monkeypatch.setattr(pl, "PLANNER_FILE", c)
     attrs, png = fixture_map()
     s = serve(tmp_path, lambda: (attrs, png))
@@ -325,17 +325,17 @@ def test_the_plan_carries_the_configured_room_suction(tmp_path, monkeypatch):
         d = get_plan(s)
     finally:
         s.shutdown(), s.server_close()
-    kitchen = [a for a in d["adds"] if 2 in a["rooms"]]                 # Kitchen is room id 2 in the state fixture
-    assert len(kitchen) == 1 and kitchen[0]["days"] == list(ed.ec.DISPLAY_DAYS) and kitchen[0]["settings"]["2"] == [2, 1]
-    assert all("11" not in a.get("settings", {}) for a in d["adds"])   # Entrance is not listed: robot default
+    zone_a = [a for a in d["adds"] if 2 in a["rooms"]]                 # Zone A is room id 2 in the state fixture
+    assert len(zone_a) == 1 and zone_a[0]["days"] == list(ed.ec.DISPLAY_DAYS) and zone_a[0]["settings"]["2"] == [2, 1]
+    assert all("11" not in a.get("settings", {}) for a in d["adds"])   # Zone D is not listed: robot default
 
 
 def test_room_settings_are_validated():
     with pytest.raises(pl.PlannerError):
-        pl.validate_config({"room_settings": {"Kitchen": [4, 1]}})
+        pl.validate_config({"room_settings": {"Zone A": [4, 1]}})
     with pytest.raises(pl.PlannerError):
-        pl.validate_config({"room_settings": {"Kitchen": [2, 0]}})
-    assert pl.validate_config({"room_settings": {"Kitchen": [2, 1]}})["room_settings"] == {"Kitchen": (2, 1)}
+        pl.validate_config({"room_settings": {"Zone A": [2, 0]}})
+    assert pl.validate_config({"room_settings": {"Zone A": [2, 1]}})["room_settings"] == {"Zone A": (2, 1)}
 
 
 def test_the_ui_draft_keeps_the_planned_settings():

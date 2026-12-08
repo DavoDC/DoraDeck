@@ -8,11 +8,11 @@
     "selected_map_id": 1,
     "rooms": {
       "MapA": [
-        {"id": 2, "name": "Kitchen"},
-        {"id": 9, "name": "Living Room"},
-        {"id": 10, "name": "Dining Table"},
-        {"id": 11, "name": "Entrance"},
-        {"id": 13, "name": "Master Bedroom"}
+        {"id": 2, "name": "Zone A"},
+        {"id": 9, "name": "Zone B"},
+        {"id": 10, "name": "Zone C"},
+        {"id": 11, "name": "Zone D"},
+        {"id": 13, "name": "Zone E"}
       ]
     },
     "scheduled_clean": true,

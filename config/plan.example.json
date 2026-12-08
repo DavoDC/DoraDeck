@@ -1,5 +1,5 @@
 {
-  "base_rooms": ["Kitchen", "Hall"],
+  "base_rooms": ["Zone A", "Hall"],
   "week_extras": {
     "Mon": ["Lounge"],
     "Tue": ["Bathroom", "Study"],
@@ -10,7 +10,7 @@
     "Sun": ["Bedroom"]
   },
   "settings": {
-    "Kitchen": [2, 1],
+    "Zone A": [2, 1],
     "Hall": [2, 1]
   }
 }

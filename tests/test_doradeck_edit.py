@@ -99,7 +99,7 @@ def test_state_lists_rooms_tasks_and_robot(srv):
     status, _, body = call(srv, "GET", "/api/state")
     d = json.loads(body)
     assert status == 200 and d["ok"] is True
-    assert {"id": 2, "name": "Kitchen"} in d["rooms"]
+    assert {"id": 2, "name": "Zone A"} in d["rooms"]
     assert d["tasks"] and d["writes_enabled"] is False
     assert d["write_block"]
 
@@ -118,7 +118,7 @@ def test_preview_validates_a_draft(srv):
     body = {"adds": [{"days": ["Mon"], "time": "13:00", "rooms": [2, 11]}], "edits": [], "deletes": []}
     status, _, out = call(srv, "POST", "/api/preview", body, {"X-CSRF": tok})
     d = json.loads(out)
-    assert status == 200 and d["ok"] is True and d["new_tasks"][0]["room_names"] == ["Kitchen", "Entrance"]
+    assert status == 200 and d["ok"] is True and d["new_tasks"][0]["room_names"] == ["Zone A", "Zone D"]
 
 
 DRAFT = {"adds": [{"days": ["Mon"], "time": "13:00", "rooms": [2, 11]}], "edits": [], "deletes": []}
@@ -295,7 +295,7 @@ PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + (900).to_bytes(4, "big") + (700).
 CAMERA = {"calibration_points": [{"vacuum": {"x": 0, "y": 0}, "map": {"x": 454, "y": 898}},
                                  {"vacuum": {"x": 1000, "y": 0}, "map": {"x": 454, "y": 978}},
                                  {"vacuum": {"x": 0, "y": 1000}, "map": {"x": 534, "y": 898}}],
-          "rooms": {"2": {"room_id": 2, "name": "Kitchen", "x0": -700, "y0": 3650, "x1": 2700, "y1": 6500}}}
+          "rooms": {"2": {"room_id": 2, "name": "Zone A", "x0": -700, "y0": 3650, "x1": 2700, "y1": 6500}}}
 
 
 def start_with_map(tmp_path, source):
@@ -311,7 +311,7 @@ def test_api_map_gives_room_boxes_and_image_size_and_png_is_served(tmp_path):
         status, _, body = call(s, "GET", "/api/map")
         m = json.loads(body)
         assert status == 200 and m["available"] and (m["w"], m["h"]) == (900, 700)
-        assert m["rooms"][0]["name"] == "Kitchen"
+        assert m["rooms"][0]["name"] == "Zone A"
         port = s.server_address[1]
         req = urllib.request.Request(f"http://127.0.0.1:{port}/api/map.png", headers={"Host": f"localhost:{port}"})
         with urllib.request.urlopen(req, timeout=5) as r:
@@ -412,7 +412,7 @@ def test_map_falls_back_to_the_last_saved_map_when_the_robot_gives_no_layout(tmp
         assert json.loads(body)["rooms"] and "stale_at" not in json.loads(body)
         _, _, body = call(s, "GET", "/api/map")
         m = json.loads(body)
-        assert m["rooms"][0]["name"] == "Kitchen" and m["stale_at"]
+        assert m["rooms"][0]["name"] == "Zone A" and m["stale_at"]
     finally:
         s.shutdown()
         s.server_close()
@@ -536,7 +536,7 @@ def test_set_room_cleaning_mode_is_refused_when_suction_or_passes_are_unknown():
 
 def start_mode(tmp_path, monkeypatch, offline=False, settings_pair=(2, 1)):
     import planner
-    monkeypatch.setattr(planner, "load_config", lambda *a, **k: {"room_settings": {"Kitchen": settings_pair}})
+    monkeypatch.setattr(planner, "load_config", lambda *a, **k: {"room_settings": {"Zone A": settings_pair}})
     state = json.loads(FIXTURE.read_text("utf-8"))
     if offline:
         state["state"] = "unavailable"
@@ -553,12 +553,12 @@ def test_room_edit_mode_accepts_only_vac_and_sends_one_call_with_the_saved_value
     try:
         tok = csrf_of(s)
         for bad in (1, 2, 3, None):
-            status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "mode", "value": bad}, {"X-CSRF": tok})
+            status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Zone A", "field": "mode", "value": bad}, {"X-CSRF": tok})
             assert status == 400 and json.loads(out)["error"] == "DoraDeck can only set a room to Vac."
         assert posted == []
-        status, _, out = rcall(s, "POST", "/api/room-edit?map=" + SAVED_KEY, {"room": "Kitchen", "field": "mode", "value": 0}, {"X-CSRF": tok})
+        status, _, out = rcall(s, "POST", "/api/room-edit?map=" + SAVED_KEY, {"room": "Zone A", "field": "mode", "value": 0}, {"X-CSRF": tok})
         assert status == 409 and posted == []
-        status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "mode", "value": 0}, {"X-CSRF": tok})
+        status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Zone A", "field": "mode", "value": 0}, {"X-CSRF": tok})
         assert status == 200 and json.loads(out)["mode"] == 0
         assert posted == [(ed.dw.ROOM_SERVICE, {"entity_id": "vacuum.dora_l40", "segment_id": [2], "suction_level": [2],
                                                 "repeats": [1], "cleaning_mode": [0]})]
@@ -573,7 +573,7 @@ def test_room_edit_mode_refused_when_offline_or_passes_unknown(tmp_path, monkeyp
     s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append(b))
     try:
         tok = csrf_of(s)
-        status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "mode", "value": 0}, {"X-CSRF": tok})
+        status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Zone A", "field": "mode", "value": 0}, {"X-CSRF": tok})
         assert status == 409 and "offline" in json.loads(out)["error"] and posted == []
     finally:
         s.shutdown()
@@ -582,7 +582,7 @@ def test_room_edit_mode_refused_when_offline_or_passes_unknown(tmp_path, monkeyp
     s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append(b))
     try:
         tok = csrf_of(s)
-        status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "mode", "value": 0}, {"X-CSRF": tok})
+        status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Zone A", "field": "mode", "value": 0}, {"X-CSRF": tok})
         assert status == 409 and "Current suction and passes are unknown" in json.loads(out)["error"] and posted == []
     finally:
         s.shutdown()
@@ -591,12 +591,12 @@ def test_room_edit_mode_refused_when_offline_or_passes_unknown(tmp_path, monkeyp
 
 def test_room_table_rows_carry_area_minutes_plan_settings_and_map_order():
     import edit_core as ec
-    cam = {"rooms": {"1": {"name": "Kitchen", "order": 3, "visibility": "Visible"},
+    cam = {"rooms": {"1": {"name": "Zone A", "order": 3, "visibility": "Visible"},
                      "2": {"name": "Attic", "order": 0, "visibility": "Hidden"},
                      "3": {"name": "Bath", "visibility": "Visible"}}}
-    an = {"areas": {"Kitchen": {"m2": 8.5, "rough": False}, "Bath": {"m2": 1.5, "rough": True}}, "room_minutes": {"Kitchen": 18.3, "Bath": 3.2}}
-    rows = ec.room_table(cam, an, {"Kitchen": (2, 1)})
-    assert [r["name"] for r in rows] == ["Bath", "Kitchen"]  # hidden room left out, sorted by name
+    an = {"areas": {"Zone A": {"m2": 8.5, "rough": False}, "Bath": {"m2": 1.5, "rough": True}}, "room_minutes": {"Zone A": 18.3, "Bath": 3.2}}
+    rows = ec.room_table(cam, an, {"Zone A": (2, 1)})
+    assert [r["name"] for r in rows] == ["Bath", "Zone A"]  # hidden room left out, sorted by name
     k = rows[1]
     assert (k["m2"], k["minutes"], k["suction"], k["cycles"], k["order"]) == (8.5, 18.3, "Intense", 1, 3)
     assert rows[0]["rough"] and rows[0]["suction"] is None and rows[0]["order"] is None
@@ -741,7 +741,7 @@ def test_a_listed_saved_floor_gives_its_rooms_and_its_own_png(tmp_path):
     s = start_maps(tmp_path, lambda: MAPS, saved)
     try:
         m = json.loads(call(s, "GET", "/api/map?map=" + SAVED_KEY)[2])
-        assert m["available"] and m["rooms"][0]["name"] == "Kitchen" and (m["w"], m["h"]) == (900, 700)
+        assert m["available"] and m["rooms"][0]["name"] == "Zone A" and (m["w"], m["h"]) == (900, 700)
         status, ctype, png = fetch_bytes(s, "/api/map.png?map=" + SAVED_KEY)
         assert status == 200 and ctype == "image/png" and png == PNG
         assert set(seen) == {SAVED_KEY}
@@ -1003,7 +1003,7 @@ def test_saved_rooms_is_the_one_place_that_reads_the_room_list():
 def start_setting(tmp_path, monkeypatch, pair):
     import planner
     saved = {}
-    monkeypatch.setattr(planner, "load_config", lambda *a, **k: {"room_settings": {"Kitchen": pair} if pair else {}})
+    monkeypatch.setattr(planner, "load_config", lambda *a, **k: {"room_settings": {"Zone A": pair} if pair else {}})
     monkeypatch.setattr(planner, "set_room_setting", lambda name, su, cy, **k: saved.update({name: (1 if su is None else su, 1 if cy is None else cy)}) or saved)
     return start_mode(tmp_path, monkeypatch, settings_pair=pair or (None, None)), saved
 
@@ -1014,7 +1014,7 @@ def test_room_edit_suction_sends_both_known_values_and_never_invents_the_other(t
     s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append((p, b)))
     try:
         tok = csrf_of(s)
-        status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "suction", "value": 3}, {"X-CSRF": tok})
+        status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Zone A", "field": "suction", "value": 3}, {"X-CSRF": tok})
         assert status == 200 and json.loads(out)["robot"] is True
         assert posted == [(ed.dw.ROOM_SERVICE, {"entity_id": "vacuum.dora_l40", "segment_id": [2], "suction_level": [3], "repeats": [3]})]
     finally:
@@ -1025,7 +1025,7 @@ def test_room_edit_suction_sends_both_known_values_and_never_invents_the_other(t
     s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append((p, b)))
     try:
         tok = csrf_of(s)
-        status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "cycles", "value": 2}, {"X-CSRF": tok})
+        status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Zone A", "field": "cycles", "value": 2}, {"X-CSRF": tok})
         d = json.loads(out)
         assert status == 200 and d["robot"] is False and "other value" in d["warning"] and posted == []
     finally:
@@ -1040,7 +1040,7 @@ def test_room_edit_suction_cycles_and_order_refuse_a_saved_floor(tmp_path, monke
     try:
         tok = csrf_of(s)
         for field in ("suction", "cycles", "order"):
-            status, _, out = rcall(s, "POST", "/api/room-edit?map=" + SAVED_KEY, {"room": "Kitchen", "field": field, "value": 1}, {"X-CSRF": tok})
+            status, _, out = rcall(s, "POST", "/api/room-edit?map=" + SAVED_KEY, {"room": "Zone A", "field": field, "value": 1}, {"X-CSRF": tok})
             assert status == 409 and posted == [], field
     finally:
         s.shutdown()
@@ -1056,7 +1056,7 @@ def test_room_edit_fills_the_unknown_other_value_from_the_robot_itself(tmp_path,
     s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append(b))
     try:
         tok = csrf_of(s)
-        status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "suction", "value": 1}, {"X-CSRF": tok})
+        status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Zone A", "field": "suction", "value": 1}, {"X-CSRF": tok})
         assert status == 200 and json.loads(out)["robot"] is True
         assert posted == [{"entity_id": "vacuum.dora_l40", "segment_id": [2], "suction_level": [1], "repeats": [2]}]
     finally:
@@ -1070,11 +1070,11 @@ def test_room_edit_order_sends_exactly_one_sequence_and_refuses_bad_values_and_r
     s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append((p, b)))
     try:
         tok = csrf_of(s)
-        for bad in ({"room": "Kitchen", "field": "order", "value": 0}, {"room": "Kitchen", "field": "order", "value": -2},
-                    {"room": "No such room", "field": "order", "value": 1}, {"room": "Kitchen", "field": "order", "value": "1"}):
+        for bad in ({"room": "Zone A", "field": "order", "value": 0}, {"room": "Zone A", "field": "order", "value": -2},
+                    {"room": "No such room", "field": "order", "value": 1}, {"room": "Zone A", "field": "order", "value": "1"}):
             assert rcall(s, "POST", "/api/room-edit", bad, {"X-CSRF": tok})[0] == 400
         assert posted == []  # nothing reaches the robot on a refused change
-        status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "order", "value": 1}, {"X-CSRF": tok})
+        status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Zone A", "field": "order", "value": 1}, {"X-CSRF": tok})
         assert status == 200 and len(posted) == 1
         service, body = posted[0]
         assert service == ed.dw.SEQUENCE_SERVICE and body["entity_id"] == "vacuum.dora_l40"
@@ -1090,7 +1090,7 @@ def test_room_edit_mode_never_invents_suction_or_cycles(tmp_path, monkeypatch):
     s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append((p, b)))
     try:
         tok = csrf_of(s)
-        status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "mode", "value": 0}, {"X-CSRF": tok})
+        status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Zone A", "field": "mode", "value": 0}, {"X-CSRF": tok})
         assert status == 409 and "suction" in json.loads(out)["error"].lower()
         assert posted == []
     finally:
@@ -1105,7 +1105,7 @@ def test_room_edit_mode_prefers_the_robots_live_values_over_the_plan(tmp_path, m
     s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append((p, b)))
     try:
         tok = csrf_of(s)
-        status, _, _ = rcall(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "mode", "value": 0}, {"X-CSRF": tok})
+        status, _, _ = rcall(s, "POST", "/api/room-edit", {"room": "Zone A", "field": "mode", "value": 0}, {"X-CSRF": tok})
         assert status == 200
         assert posted[0][1]["suction_level"] == [3] and posted[0][1]["repeats"] == [2]
     finally:
@@ -1150,12 +1150,12 @@ def test_room_edit_robot_failure_keeps_the_local_save_warns_logs_and_frees_the_l
     s.RequestHandlerClass.order_post = staticmethod(boom)
     try:
         tok = csrf_of(s)
-        status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "suction", "value": 3}, {"X-CSRF": tok})
+        status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Zone A", "field": "suction", "value": 3}, {"X-CSRF": tok})
         res = json.loads(out)
         assert status == 200 and res["robot"] is False and "did not accept it" in res["warning"]
-        assert saved["Kitchen"] == (3, 3)  # the local plan keeps the change
+        assert saved["Zone A"] == (3, 3)  # the local plan keeps the change
         log = (tmp_path / "room-log.log").read_text("utf-8")
-        assert "FAILED" in log and "Kitchen" in log
+        assert "FAILED" in log and "Zone A" in log
         assert s.RequestHandlerClass.write_lock.acquire(blocking=False)  # the lock was released
         s.RequestHandlerClass.write_lock.release()
     finally:
@@ -1244,8 +1244,8 @@ def test_live_table_reads_each_rooms_own_values_with_one_get_only(monkeypatch):
               {"entity_id": "select.dora_l40_room_3_suction_level", "state": "unavailable"}]
     monkeypatch.setattr(ed.ds, "ha_get", lambda path, settings: seen.append(path) or states)
     h = types.SimpleNamespace(settings={"entity": "vacuum.dora_l40"})
-    cam = {"rooms": {"2": {"name": "Kitchen", "room_id": 2}, "3": {"name": "Hall", "room_id": 3}}}
-    assert ed.EditHandler._live_table(h, cam) == {"Kitchen": (3, 2)}
+    cam = {"rooms": {"2": {"name": "Zone A", "room_id": 2}, "3": {"name": "Hall", "room_id": 3}}}
+    assert ed.EditHandler._live_table(h, cam) == {"Zone A": (3, 2)}
     assert seen == ["/api/states"]
 
 
@@ -1264,9 +1264,9 @@ def test_room_edit_rejects_malformed_requests_before_touching_anything(tmp_path,
     try:
         tok = csrf_of(s)
         bad = [{"room": "", "field": "suction", "value": 1}, {"room": 5, "field": "suction", "value": 1},
-               {"room": "K" * 61, "field": "suction", "value": 1}, {"room": "Kitchen", "field": "colour", "value": 1},
-               {"room": "Kitchen", "field": "suction", "value": True}, {"room": "Kitchen", "field": "suction", "value": "2"},
-               {"room": "Kitchen", "field": "suction", "value": 1.5}]
+               {"room": "K" * 61, "field": "suction", "value": 1}, {"room": "Zone A", "field": "colour", "value": 1},
+               {"room": "Zone A", "field": "suction", "value": True}, {"room": "Zone A", "field": "suction", "value": "2"},
+               {"room": "Zone A", "field": "suction", "value": 1.5}]
         for body in bad:
             status, _, out = rcall(s, "POST", "/api/room-edit", body, {"X-CSRF": tok})
             assert status == 400 and json.loads(out)["ok"] is False, body
@@ -1289,7 +1289,7 @@ def test_room_edit_save_failures_answer_plainly_without_leaking_detail(tmp_path,
         monkeypatch.setattr(ed.planner, "set_weekly", disk_full)
         monkeypatch.setattr(ed.planner, "set_room_setting", disk_full)
         for field in ("weekly", "suction"):
-            status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": field, "value": 1}, {"X-CSRF": tok})
+            status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Zone A", "field": field, "value": 1}, {"X-CSRF": tok})
             assert status == 500 and "See the log" in json.loads(out)["error"] and "secret" not in out, field
         assert posted == []  # a failed local save never reaches the robot
 
@@ -1297,7 +1297,7 @@ def test_room_edit_save_failures_answer_plainly_without_leaking_detail(tmp_path,
             raise ed.planner.PlannerError("not allowed")
 
         monkeypatch.setattr(ed.planner, "set_weekly", refused)
-        status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "weekly", "value": 9}, {"X-CSRF": tok})
+        status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Zone A", "field": "weekly", "value": 9}, {"X-CSRF": tok})
         assert status == 400 and json.loads(out)["error"] == "not allowed"
     finally:
         s.shutdown()
@@ -1308,7 +1308,7 @@ def test_room_edit_mode_failure_branches_answer_plainly(tmp_path, monkeypatch):
     s = start_mode(tmp_path, monkeypatch)
     posted = []
     s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append(b))
-    body = {"room": "Kitchen", "field": "mode", "value": 0}
+    body = {"room": "Zone A", "field": "mode", "value": 0}
     try:
         tok = csrf_of(s)
         status, _, out = rcall(s, "POST", "/api/room-edit", dict(body, room="Nowhere"), {"X-CSRF": tok})
@@ -1351,9 +1351,9 @@ def test_room_edit_suction_saved_locally_when_the_robot_refuses(tmp_path, monkey
 
     monkeypatch.setattr(ed.dw, "set_room_cleaning", refused)
     try:
-        status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "suction", "value": 3}, {"X-CSRF": csrf_of(s)})
+        status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Zone A", "field": "suction", "value": 3}, {"X-CSRF": csrf_of(s)})
         d = json.loads(out)
-        assert saved == [("Kitchen", 3, 1)] and d["ok"] is True and d["robot"] is False
+        assert saved == [("Zone A", 3, 1)] and d["ok"] is True and d["robot"] is False
     finally:
         s.shutdown()
         s.server_close()
@@ -1380,9 +1380,9 @@ def test_room_edit_sends_the_pair_merged_under_the_planner_lock(tmp_path, monkey
     import planner
     path = tmp_path / "planner.json"
     shutil.copy(planner.EXAMPLE_FILE, path)
-    planner.set_room_setting("Kitchen", 1, 1, path=path)
+    planner.set_room_setting("Zone A", 1, 1, path=path)
     monkeypatch.setattr(planner, "PLANNER_FILE", path)
-    stale = {"room_settings": {"Kitchen": (1, 1)}}
+    stale = {"room_settings": {"Zone A": (1, 1)}}
     s = start_mode(tmp_path, monkeypatch)
     monkeypatch.setattr(planner, "load_config", lambda *a, **k: stale)  # every handler pre-read sees the old pair
     posted = []
@@ -1390,10 +1390,10 @@ def test_room_edit_sends_the_pair_merged_under_the_planner_lock(tmp_path, monkey
     try:
         tok = csrf_of(s)
         for field, value in (("suction", 3), ("cycles", 2)):
-            status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": field, "value": value}, {"X-CSRF": tok})
+            status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Zone A", "field": field, "value": value}, {"X-CSRF": tok})
             assert status == 200 and json.loads(out)["robot"] is True
         assert posted[-1][1]["suction_level"] == [3] and posted[-1][1]["repeats"] == [2]
-        stored = json.loads(path.read_text("utf-8"))["room_settings"]["Kitchen"]
+        stored = json.loads(path.read_text("utf-8"))["room_settings"]["Zone A"]
         assert stored == [3, 2]
         assert json.loads(out)["suction"] == 3 and json.loads(out)["cycles"] == 2
     finally:
@@ -1440,9 +1440,9 @@ def test_room_edit_sends_the_robots_live_partner_value_not_the_plan_files(tmp_pa
     s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append((p, b)))
     try:
         tok = csrf_of(s)
-        assert rcall(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "suction", "value": 3}, {"X-CSRF": tok})[0] == 200
+        assert rcall(s, "POST", "/api/room-edit", {"room": "Zone A", "field": "suction", "value": 3}, {"X-CSRF": tok})[0] == 200
         assert posted[-1][1]["suction_level"] == [3] and posted[-1][1]["repeats"] == [1]  # cycles from the robot, not the file's 3
-        assert rcall(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "cycles", "value": 2}, {"X-CSRF": tok})[0] == 200
+        assert rcall(s, "POST", "/api/room-edit", {"room": "Zone A", "field": "cycles", "value": 2}, {"X-CSRF": tok})[0] == 200
         assert posted[-1][1]["suction_level"] == [0] and posted[-1][1]["repeats"] == [2]  # suction from the robot, not the file's 2
     finally:
         s.shutdown()
@@ -1455,7 +1455,7 @@ def test_room_edit_falls_back_to_the_plan_partner_only_when_the_robot_cannot_be_
     posted = []
     s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append((p, b)))
     try:
-        assert rcall(s, "POST", "/api/room-edit", {"room": "Kitchen", "field": "suction", "value": 1}, {"X-CSRF": csrf_of(s)})[0] == 200
+        assert rcall(s, "POST", "/api/room-edit", {"room": "Zone A", "field": "suction", "value": 1}, {"X-CSRF": csrf_of(s)})[0] == 200
         assert posted[-1][1]["suction_level"] == [1] and posted[-1][1]["repeats"] == [3]
     finally:
         s.shutdown()
@@ -1470,16 +1470,16 @@ def test_room_edit_to_the_robot_is_refused_without_a_valid_confirm_token(tmp_pat
     try:
         tok = csrf_of(s)
         hdr = {"X-CSRF": tok}
-        body = {"room": "Kitchen", "field": "suction", "value": 3}
+        body = {"room": "Zone A", "field": "suction", "value": 3}
         for field, value in (("suction", 3), ("cycles", 2), ("order", 1), ("mode", 0)):
-            b = {"room": "Kitchen", "field": field, "value": value}
+            b = {"room": "Zone A", "field": field, "value": value}
             assert call(s, "POST", "/api/room-edit", b, hdr)[0] == 400
             assert call(s, "POST", "/api/room-edit", dict(b, plan_id="nope"), hdr)[0] == 400
             assert call(s, "POST", "/api/room-edit", dict(b, plan_id=123, confirm=True), hdr)[0] == 400
         assert posted == [] and saved == {}
         status, _, out = call(s, "POST", "/api/room-edit", dict(body, preview=True), hdr)
         pv = json.loads(out)
-        assert status == 200 and pv["preview"] is True and "Kitchen" in pv["summary"] and "Max" in pv["summary"]
+        assert status == 200 and pv["preview"] is True and "Zone A" in pv["summary"] and "Max" in pv["summary"]
         assert posted == [] and saved == {}  # a preview writes nothing, locally or to the robot
         other = dict(body, value=2, plan_id=pv["plan_id"])  # a token for different inputs is refused
         assert call(s, "POST", "/api/room-edit", other, hdr)[0] == 400
@@ -1530,7 +1530,7 @@ def test_a_confirm_token_is_not_valid_for_another_csrf_session(tmp_path, monkeyp
     s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append((p, b)))
     try:
         hdr = {"X-CSRF": csrf_of(s)}
-        body = {"room": "Kitchen", "field": "suction", "value": 3}
+        body = {"room": "Zone A", "field": "suction", "value": 3}
         pid = json.loads(call(s, "POST", "/api/room-edit", dict(body, preview=True), hdr)[2])["plan_id"]
         s.RequestHandlerClass.csrf = "a-different-page-token"  # a restarted page holds a new token: the old plan_id no longer matches
         assert call(s, "POST", "/api/room-edit", dict(body, plan_id=pid), {"X-CSRF": "a-different-page-token"})[0] == 400
