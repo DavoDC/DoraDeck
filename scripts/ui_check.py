@@ -87,6 +87,8 @@ def synthetic_map():
         d.rectangle((x0, y0, x1 - 1, y1 - 1), fill=ROOM_RGB[ci] + (255,))
         rooms[str(rid)] = {"room_id": rid, "name": name, "color_index": ci,
                            "x0": (y0 - 20) / 0.08, "y0": (x0 - 20) / 0.08, "x1": (y1 - 20) / 0.08, "y1": (x1 - 20) / 0.08}
+        rooms[str(rid)].update(x=(rooms[str(rid)]["x0"] + rooms[str(rid)]["x1"]) / 2,  # the seed inside the room: planner.measure_areas needs it
+                               y=(rooms[str(rid)]["y0"] + rooms[str(rid)]["y1"]) / 2)
     buf = io.BytesIO()
     im.save(buf, "PNG")
     cam = {"calibration_points": [{"vacuum": {"x": 0, "y": 0}, "map": {"x": 20, "y": 20}},
@@ -123,8 +125,23 @@ def _isolate():
     socket.create_connection = create
 
 
-def make_map_server(fixture, log_dir):
+def daily_planner_file(out, room):
+    """A copy of the example planner with one room saved as Daily (cleans_per_week 7). Written under the ui-check folder,
+    never the owner's config/planner.json or the tracked example."""
+    import planner
+    cfg = json.loads(Path(planner.EXAMPLE_FILE).read_text("utf-8"))
+    cfg.setdefault("cleans_per_week", {})[room] = 7
+    path = Path(out) / "planner-ui-check.json"
+    path.write_text(json.dumps(cfg, indent=2) + "\n", "utf-8")
+    return path
+
+
+def make_map_server(fixture, out):
+    """Returns (server, robot). robot is the state dict the server reads on every request: set robot['state'] to
+    'unavailable' to take the robot offline on the running server (no src/ change: the loader is the only switch)."""
     _isolate()
+    import planner
+    planner.PLANNER_FILE = daily_planner_file(out, "Room B")  # Room B is Daily; set_weekly writes only this copy
     settings = {"url": "http://127.0.0.1:1", "token": "x", "entity": "vacuum.dora_l40"}
     state = json.loads(Path(fixture).read_text("utf-8"))
     state["state"] = "docked"  # the floor switch is only offered while docked
@@ -133,9 +150,10 @@ def make_map_server(fixture, log_dir):
     # the online robot: a live read in robot units, inside the synthetic map (the server's /api/live reads this name at call time)
     doradeck_edit.live_read = lambda _settings: {"ok": True, "state": "cleaning", "cleaning_time": 12.4, "cleaned_area": 8.7,
                                                  "robot_position": {"x": 500, "y": 500}, "charger_position": None, "generated_at": "ui-check"}
-    return doradeck_edit.make_server("127.0.0.1", 0, settings, None, transport=FakeTransport(), loader=lambda: state,
-                                     log_dir=log_dir, map_source=synthetic_map, maps_source=lambda: floors,
-                                     saved_source=lambda k: synthetic_map())
+    srv = doradeck_edit.make_server("127.0.0.1", 0, settings, None, transport=FakeTransport(), loader=lambda: state,
+                                    log_dir=str(out / "logs"), snapshot_dir=str(out / "snapshots"), map_source=synthetic_map,
+                                    maps_source=lambda: floors, saved_source=lambda k: synthetic_map())
+    return srv, state
 
 
 def map_flow(page, out):
@@ -175,6 +193,46 @@ def map_flow(page, out):
     return fails
 
 
+def offline_map_flow(page, out):
+    """Robot offline (the server reads 'unavailable'): every Per week dropdown stays enabled, the Daily room too, a change
+    sticks, and the Set all control is not clipped. Returns failures."""
+    fails = []
+
+    def expect(cond, what):
+        if not cond:
+            fails.append("flow: " + what)
+
+    page.get_by_role("tab", name="Map table", exact=True).click()
+    room = page.get_by_label("suction for Room A", exact=True)
+    try:
+        room.wait_for(timeout=8000)
+    except Exception:
+        return fails + ["flow: offline: no suction row for Room A; table reads: " + page.inner_text("#tablebox")[:300].replace("\n", " | ")]
+    expect(room.is_disabled(), "offline: suction for Room A is enabled, so the page did not read the robot as offline")
+    wk = page.locator("select[aria-label^='weekly for']")  # every Per week dropdown, Daily rows included
+    expect(wk.count() >= 4, "offline: fewer than four Per week dropdowns on the Map table (%d)" % wk.count())
+    off = [wk.nth(i).get_attribute("aria-label") for i in range(wk.count()) if wk.nth(i).is_disabled()]
+    expect(not off, "offline: Per week dropdown(s) disabled: %s" % ", ".join(off))
+    daily = page.get_by_label("weekly for Room B", exact=True)
+    expect(daily.input_value() == "7", "offline: Room B is not Daily (value %s)" % daily.input_value())
+    print("offline per week:", ", ".join("%s=%s" % (wk.nth(i).get_attribute("aria-label"), wk.nth(i).input_value())
+                                         for i in range(wk.count())))
+    setall = page.get_by_label("Set Per week for every room", exact=True)
+    sw, cw = setall.evaluate("e => [e.scrollWidth, e.clientWidth]")
+    expect(sw <= cw, "offline: Set all rooms control is clipped (scrollWidth %d, clientWidth %d)" % (sw, cw))
+    setall.scroll_into_view_if_needed()
+    page.locator("#roomtab").screenshot(path=str(out / "map-offline-table.png"))
+    for name, value in (("Room B", "2"), ("Room A", "7")):  # Daily -> 2, then 1 or 2 -> Daily: a change sticks and the row stays editable
+        sel = page.get_by_label("weekly for " + name, exact=True)
+        sel.select_option(value)
+        page.wait_for_function("t => ((document.querySelector('#tablebox p.mapnote[role=status]') || {}).textContent || '').includes(t)",
+                               arg=name + " saved.", timeout=8000)
+        expect(sel.input_value() == value, "offline: %s Per week did not change to %s (now %s)" % (name, value, sel.input_value()))
+        expect(sel.is_enabled(), "offline: %s Per week is disabled after the change" % name)
+    page.locator("#roomtab").screenshot(path=str(out / "map-offline-after.png"))
+    return fails
+
+
 SETTINGS_VIEWPORTS = ((1670, 645), (1280, 720))
 
 
@@ -198,6 +256,14 @@ def settings_flow(page, out):
     return fails
 
 
+def watch(page, problems):
+    """Collect console errors and warnings, page errors and failed requests into problems."""
+    page.on("console", lambda m: problems.append(f"console.{m.type}: {m.text}") if m.type in ("error", "warning") else None)
+    page.on("pageerror", lambda e: problems.append(f"pageerror: {e}"))
+    page.on("requestfailed", lambda r: problems.append(f"requestfailed: {r.url}"))
+    return page
+
+
 def main(argv):
     t0 = time.time()
     ap = argparse.ArgumentParser(description=__doc__)
@@ -214,7 +280,7 @@ def main(argv):
     out.mkdir(parents=True, exist_ok=True)
     settings = {"url": "http://127.0.0.1:1", "token": "x", "entity": "vacuum.dora_l40"}
     if args.page == "map":
-        srv = make_map_server(args.fixture, str(out / "logs"))
+        srv, robot = make_map_server(args.fixture, out)
     elif args.page in ("edit", "settings"):  # the Map table (and its room dropdowns) needs a map: the same made-up one as the map check
         _isolate()
         srv = doradeck_edit.make_server("127.0.0.1", 0, settings, args.fixture, transport=FakeTransport(), log_dir=str(out / "logs"),
@@ -226,11 +292,7 @@ def main(argv):
     problems = []
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome", headless=True)
-        page = browser.new_page(viewport={"width": WIDTHS["desktop"], "height": 900})
-        page.on("console", lambda m: problems.append(f"console.{m.type}: {m.text}")
-                if m.type in ("error", "warning") else None)
-        page.on("pageerror", lambda e: problems.append(f"pageerror: {e}"))
-        page.on("requestfailed", lambda r: problems.append(f"requestfailed: {r.url}"))
+        page = watch(browser.new_page(viewport={"width": WIDTHS["desktop"], "height": 900}), problems)
         page.goto(url)
         page.wait_for_timeout(1500)
         print("title:", page.title())
@@ -240,6 +302,11 @@ def main(argv):
             problems.extend(edit_flow(page, out))
         if args.page == "map":
             problems.extend(map_flow(page, out))
+            robot["state"] = "unavailable"  # same server, robot now offline: the offline variant
+            page = watch(browser.new_page(viewport={"width": WIDTHS["desktop"], "height": 900}), problems)  # fresh page: the online pass left FirstMap selected
+            page.goto(url)
+            page.wait_for_timeout(1500)
+            problems.extend(offline_map_flow(page, out))
         if args.page == "settings":
             problems.extend(settings_flow(page, out))
         for name, width in WIDTHS.items():
