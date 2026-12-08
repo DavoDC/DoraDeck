@@ -64,13 +64,15 @@ def test_fetch_state_reads_json_from_a_local_server_and_returns_none_on_failure(
             pass
 
     srv = HTTPServer(("127.0.0.1", 0), H)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    # poll_interval: serve_forever wakes every 0.5s by default, and shutdown() waits for that wake-up.
+    threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
     try:
         assert tray.fetch_state(srv.server_port, timeout=3) == {"ok": 1}
     finally:
         srv.shutdown()
         srv.server_close()
-    assert tray.fetch_state(srv.server_port, timeout=1) is None  # nothing listens any more
+    # A closed port on loopback makes the client wait out its timeout, so keep that timeout short.
+    assert tray.fetch_state(srv.server_port, timeout=0.2) is None  # nothing listens any more
 
 
 def test_second_acquire_of_the_same_mutex_is_refused():

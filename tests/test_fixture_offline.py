@@ -48,7 +48,8 @@ def live_calls(monkeypatch):
 
 def call_post(srv, path, body, csrf):
     port = srv.server_address[1]
-    req = urllib.request.Request(f"http://localhost:{port}{path}", data=json.dumps(body).encode("utf-8"), method="POST",
+    # 127.0.0.1, not localhost: on Windows "localhost" tries ::1 first and waits ~2s before falling back to IPv4.
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=json.dumps(body).encode("utf-8"), method="POST",
                                  headers={"Host": f"localhost:{port}", "Content-Type": "application/json", "X-CSRF": csrf})
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
@@ -59,7 +60,7 @@ def call_post(srv, path, body, csrf):
 
 def csrf_of(srv):
     port = srv.server_address[1]
-    with urllib.request.urlopen(f"http://localhost:{port}/", timeout=10) as r:
+    with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=10) as r:
         return re.search(r'name="csrf" content="([^"]+)"', r.read().decode("utf-8")).group(1)
 
 
