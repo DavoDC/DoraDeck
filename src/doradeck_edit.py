@@ -115,6 +115,7 @@ def reminders_view(raw, today):
         })
     return out
 MAX_PLANS = 20
+_PLANS_LOCK = threading.Lock()  # guards the plan list: a check and its remove must not interleave with a racing request
 
 
 def floor_label(n):
@@ -393,7 +394,11 @@ def load_names(folder):
         pass
     try:
         for f in sorted(Path(folder).glob("floor-*.json")):
-            attrs = (json.loads(f.read_bytes()) or {}).get("attrs") or {}
+            try:
+                body = json.loads(f.read_bytes()) or {}
+                attrs = body.get("attrs") or {} if isinstance(body, dict) else {}
+            except (OSError, ValueError, AttributeError, TypeError):
+                continue  # one unreadable floor file skips that file only
             name = attrs.get("map_name") or attrs.get("custom_name") or ""
             if name and not name.startswith("Current"):
                 ec.learn_floor(store, name, _cam_names(attrs), attrs.get("map_id"))
@@ -434,8 +439,9 @@ def remembered(source, folder):
         if meta and png:
             try:
                 d = json.loads(meta)
-                return d["attrs"], png, d["saved_at"]
-            except (ValueError, KeyError):
+                if isinstance(d, dict):
+                    return d["attrs"], png, d["saved_at"]
+            except (ValueError, KeyError, TypeError):
                 pass
         if got is None:
             raise OSError("no live map and none saved")
@@ -660,8 +666,9 @@ class EditHandler(BaseHTTPRequestHandler):
         if meta and pic:
             try:
                 d = json.loads(meta)
-                return d["attrs"], pic, d["saved_at"]
-            except (ValueError, KeyError):
+                if isinstance(d, dict):
+                    return d["attrs"], pic, d["saved_at"]
+            except (ValueError, KeyError, TypeError):
                 pass
         return cam, png, stale_at
 
@@ -753,9 +760,12 @@ class EditHandler(BaseHTTPRequestHandler):
         return d if isinstance(d, dict) else None
 
     def _draft(self, d):
-        adds = [a for a in d.get("adds", []) if isinstance(a, dict)]
-        edits = [a for a in d.get("edits", []) if isinstance(a, dict)]
-        deletes = [x for x in d.get("deletes", []) if isinstance(x, int)]
+        def as_list(key):  # a non-list value (5, null, "x") counts as no entries
+            v = d.get(key)
+            return v if isinstance(v, list) else []
+        adds = [a for a in as_list("adds") if isinstance(a, dict)]
+        edits = [a for a in as_list("edits") if isinstance(a, dict)]
+        deletes = [x for x in as_list("deletes") if isinstance(x, int)]
         return adds, edits, deletes
 
     def do_POST(self):
@@ -804,8 +814,9 @@ class EditHandler(BaseHTTPRequestHandler):
         if path == "/api/preview":
             if pv["ok"]:
                 pv["plan_id"] = plan_id(self.csrf, existing_raw, pv)
-                self.plans.append(pv["plan_id"])
-                del self.plans[:-MAX_PLANS]
+                with _PLANS_LOCK:
+                    self.plans.append(pv["plan_id"])
+                    del self.plans[:-MAX_PLANS]
             self._json(200, pv)
             return
         block = write_block(self)
@@ -829,10 +840,13 @@ class EditHandler(BaseHTTPRequestHandler):
             self._json(409, {"ok": False, "error": "Another write is running. Wait for it to finish."})
             return
         try:
-            if pid not in self.plans:  # consumed by a racing request
+            with _PLANS_LOCK:
+                used = pid not in self.plans  # consumed by a racing request
+                if not used:
+                    self.plans.remove(pid)  # single use, even if the write then fails
+            if used:
                 self._json(400, {"ok": False, "error": "This review was already used. Review again."})
                 return
-            self.plans.remove(pid)  # single use, even if the write then fails
             if plan_id(self.csrf, existing_raw, pv) != pid:
                 self._json(409, {"ok": False, "error": "The draft or the robot changed since the review. "
                                                       "Review again."})
@@ -916,15 +930,19 @@ class EditHandler(BaseHTTPRequestHandler):
         The real call must carry that plan_id. Returns True when the caller may go on, False when it already answered."""
         pid = hashlib.sha256("|".join([self.csrf, "edit", json.dumps(action, sort_keys=True, default=str)]).encode("utf-8")).hexdigest()[:32]
         if d.get("preview") is True:
-            self.plans.append(pid)
-            del self.plans[:-MAX_PLANS]
+            with _PLANS_LOCK:
+                self.plans.append(pid)
+                del self.plans[:-MAX_PLANS]
             self._json(200, {"ok": True, "preview": True, "plan_id": pid, "summary": summary})
             return False
         given = d.get("plan_id")
-        if not isinstance(given, str) or given != pid or pid not in self.plans:
+        with _PLANS_LOCK:
+            ok = isinstance(given, str) and given == pid and pid in self.plans
+            if ok:
+                self.plans.remove(pid)  # single use, even if the write then fails
+        if not ok:
             self._json(400, {"ok": False, "error": "Confirm the change first, then it is sent. Nothing was changed."})
             return False
-        self.plans.remove(pid)  # single use, even if the write then fails
         return True
 
     def _room_summary(self, state, name, field, value):
