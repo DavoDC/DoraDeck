@@ -435,9 +435,20 @@ def settings_flow(page, out):
     return fails
 
 
-def watch(page, problems):
-    """Collect console errors and warnings, page errors and failed requests into problems."""
-    page.on("console", lambda m: problems.append(f"console.{m.type}: {m.text}") if m.type in ("error", "warning") else None)
+def is_expected_console_noise(text, url):
+    """True only for the offline /api/live poll's 503 (the flow asserts it). A 503 from any other URL is a problem."""
+    return "status of 503" in text and ("/api/live" in url or "/api/live" in text)
+
+
+def watch(page, problems, console_urls):
+    """Collect console errors and warnings, page errors and failed requests into problems.
+    console_urls maps a console problem's index in problems to the URL Chromium reports for that message."""
+    def on_console(m):
+        if m.type in ("error", "warning"):
+            console_urls[len(problems)] = (m.location or {}).get("url", "")
+            problems.append(f"console.{m.type}: {m.text}")
+
+    page.on("console", on_console)
     page.on("pageerror", lambda e: problems.append(f"pageerror: {e}"))
     page.on("requestfailed", lambda r: problems.append(f"requestfailed: {r.url}"))
     return page
@@ -469,9 +480,10 @@ def main(argv):
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://localhost:{srv.server_address[1]}/"
     problems = []
+    console_urls = {}
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome", headless=True)
-        page = watch(browser.new_page(viewport={"width": WIDTHS["desktop"], "height": 900}), problems)
+        page = watch(browser.new_page(viewport={"width": WIDTHS["desktop"], "height": 900}), problems, console_urls)
         page.goto(url)
         page.wait_for_timeout(1500)
         print("title:", page.title())
@@ -482,15 +494,15 @@ def main(argv):
         if args.page == "map":
             problems.extend(map_flow(page, out, robot))
             robot["state"] = "unavailable"  # same server, robot now offline: the offline variant
-            page = watch(browser.new_page(viewport={"width": WIDTHS["desktop"], "height": 900}), problems)  # fresh page: the online pass left FirstMap selected
+            page = watch(browser.new_page(viewport={"width": WIDTHS["desktop"], "height": 900}), problems, console_urls)  # fresh page: the online pass left FirstMap selected
             page.goto(url)
             page.wait_for_timeout(1500)
             n = len(problems)
             problems.extend(offline_map_flow(page, out))
-            # the offline /api/live poll is meant to 503 (the flow asserts it); drop only those console lines from this page
             problems.extend(offline_floor_switch(page, out))
             problems.extend(offline_schedule_names(page, out))
-            problems[n:] = [p for p in problems[n:] if "status of 503" not in p]
+            # the offline /api/live poll is meant to 503 (the flow asserts it); drop only that console line from this page
+            problems[n:] = [p for i, p in enumerate(problems[n:], n) if not is_expected_console_noise(p, console_urls.get(i, ""))]
         if args.page == "settings":
             problems.extend(settings_flow(page, out))
         for name, width in WIDTHS.items():
