@@ -200,6 +200,21 @@ def test_every_room_lands_the_right_number_of_times():
     assert "Zone A" not in count and p["base"] == ["Zone A"]
 
 
+def test_a_daily_seven_room_lands_on_every_allowed_day_and_two_and_one_stay_put():
+    c = cfg(daily_base=["Zone A"], cleans_per_week={"Lounge": 7, "Dining": 2, "Bath": 1})
+    p = pl.plan_week(AREAS, c)
+    day_of = {}
+    for d in p["days"]:
+        for r in d["extras"]:
+            day_of.setdefault(r, []).append(d["day"])
+    assert day_of["Lounge"] == list(pl.DAYS)
+    assert len(day_of["Dining"]) == 2 and len(day_of["Bath"]) == 1
+    c2 = cfg(daily_base=["Zone A"], cleans_per_week={"Lounge": 7}, forbidden_days={"Lounge": ["Sun"]})
+    p2 = pl.plan_week(AREAS, c2)
+    lounge = [d["day"] for d in p2["days"] if "Lounge" in d["extras"]]
+    assert lounge == [d for d in pl.DAYS if d != "Sun"]
+
+
 def test_twice_a_week_rooms_are_spaced_3_and_4_days_apart():
     c = cfg(daily_base=["Zone A"], cleans_per_week={"Lounge": 2, "Dining": 2})
     p = pl.plan_week(AREAS, c)

@@ -289,6 +289,8 @@ def _day_options(name, cfg, cleans):
     pins = [DAYS.index(d) for d in cfg["pinned_days"].get(name, [])]
     banned = {DAYS.index(d) for d in cfg["forbidden_days"].get(name, [])}
     allowed = [d for d in range(7) if d not in banned]
+    if cleans == 7:   # Daily: one option holding every allowed day (pins do not apply)
+        return [tuple(allowed)] if allowed else []
     if cleans == 1:
         return [(d,) for d in (pins or allowed) if d not in banned]
     pairs = set()
