@@ -1542,3 +1542,13 @@ def test_a_confirm_token_is_not_valid_for_another_csrf_session(tmp_path, monkeyp
 
 def test_floor_label_matches_the_page_display_name():
     assert ed.floor_label("firstmap") == "FirstMap" and ed.floor_label("groundmap") == "GroundMap" and ed.floor_label("up") == "Up"
+
+
+def test_preview_passes_reasons_through_to_every_row(srv):
+    tok = csrf_of(srv)
+    body = {"adds": [{"days": ["Mon"], "time": "13:00", "rooms": [2, 11], "reason": "plan adds it"}],
+            "edits": [], "deletes": [], "reasons": {"deletes": {}}}
+    d = json.loads(call(srv, "POST", "/api/preview", body, {"X-CSRF": tok})[2])
+    assert d["ok"] and d["new_tasks"][0]["reason"] == "plan adds it"
+    d = json.loads(call(srv, "POST", "/api/preview", {"adds": [], "edits": [], "deletes": [], "reasons": "junk"}, {"X-CSRF": tok})[2])
+    assert "ok" in d

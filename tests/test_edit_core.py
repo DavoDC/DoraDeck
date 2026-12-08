@@ -676,3 +676,56 @@ def test_sharpen_map_snaps_blurred_edges_to_the_main_colours_and_keeps_size():
 def test_sharpen_map_returns_bad_input_unchanged_and_never_raises():
     assert ec.sharpen_map(b"not a png") == b"not a png"
     assert ec.sharpen_map(b"") == b""
+
+
+def _plan_attrs(extra_tasks=()):
+    attrs = copy.deepcopy(ATTRS)
+    names = list(dict.fromkeys(ec.ds.BASE_ROOMS + [n for ex in ec.ds.WEEK_EXTRAS.values() for n in ex]))
+    attrs["rooms"] = {"M": [{"id": i + 2, "name": n} for i, n in enumerate(names)]}
+    attrs["schedule"] = list(attrs["schedule"]) + list(extra_tasks)
+    return attrs
+
+
+HAND_MADE = {"id": 31, "enabled": True, "invalid": False, "time": "11:00", "repeats": "0010000", "once": False,
+             "map_id": "1", "suction_level": 1, "water_volume": 0, "options": ["1124208898"]}
+
+
+def test_plan_edit_keeps_tasks_the_plan_does_not_know_and_flags_them():
+    e = ec.plan_edit(_plan_attrs([HAND_MADE]))
+    assert 31 not in e["deletes"]
+    assert [u["id"] for u in e["unknown"]] == [31]
+    assert e["unknown"][0]["reason"] == "not in the plan" and e["unknown"][0]["time"] == "11:00"
+    assert e["unknown"][0]["room_names"]
+
+
+def test_plan_edit_gives_every_replaced_task_and_add_a_reason():
+    e = ec.plan_edit(_plan_attrs([HAND_MADE]))
+    assert sorted(e["deletes"]) == [5, 11]
+    assert all(e["delete_reasons"][i] for i in (5, 11))
+    assert "14:00" in e["delete_reasons"][11]
+    assert all(a["reason"] for a in e["adds"])
+
+
+def test_preview_gives_every_row_a_reason_and_names_deleted_rooms():
+    reasons = {"deletes": {5: "plan replaces it", 11: "plan moves Mon-Fri to 14:00"}}
+    pv = ec.preview(ATTRS, [{"days": ["Mon"], "time": "13:00", "rooms": [2], "reason": "plan adds it"}], [5, 11], reasons=reasons)
+    assert pv["ok"]
+    assert pv["new_tasks"][0]["reason"] == "plan adds it"
+    by_id = {d["id"]: d for d in pv["deletes"]}
+    assert by_id[5]["room_names"] == ["Kitchen", "Entrance"] or by_id[5]["room_names"]
+    assert "Room " not in " ".join(by_id[5]["room_names"])
+    assert by_id[5]["reason"] == "plan replaces it"
+    assert by_id[11]["room_names"] == [] and by_id[11]["global"] is True
+
+
+def test_preview_default_reasons_when_none_given():
+    pv = ec.preview(ATTRS, [{"days": ["Mon"], "time": "13:00", "rooms": [2]}], [11],
+                    edits=[{"id": 5, "days": ["Mon"], "time": "13:00", "rooms": [2]}])
+    assert pv["new_tasks"][0]["reason"] and pv["edits"][0]["reason"] and pv["deletes"][0]["reason"]
+
+
+def test_preview_cap_error_still_plain_when_unknown_tasks_are_kept():
+    attrs = copy.deepcopy(ATTRS)
+    attrs["schedule"] = [dict(HAND_MADE, id=20 + i) for i in range(10)]
+    pv = ec.preview(attrs, [{"days": ["Mon"], "time": "13:00", "rooms": [2]}], [])
+    assert not pv["ok"] and "at most 10 tasks" in pv["errors"][0]

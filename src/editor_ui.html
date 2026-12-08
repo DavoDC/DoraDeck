@@ -411,9 +411,10 @@ function draftCount() {
 }
 function draftPayload() {
   return {
-    adds: S.draft.adds.map(function (a) { return {days: a.days, time: a.time, rooms: a.rooms, settings: a.settings, enabled: a.enabled !== false}; }),
+    adds: S.draft.adds.map(function (a) { return {days: a.days, time: a.time, rooms: a.rooms, settings: a.settings, enabled: a.enabled !== false, reason: a.reason}; }),
     edits: Object.keys(S.draft.edits).map(function (k) { var e = S.draft.edits[k]; return {id: e.id, days: e.days, time: e.time, rooms: e.rooms, settings: e.settings, enabled: e.enabled !== false}; }),
-    deletes: S.draft.deletes.slice()
+    deletes: S.draft.deletes.slice(),
+    reasons: {deletes: S.draft.reasons || {}}
   };
 }
 
@@ -818,7 +819,7 @@ function loadPlan() {
     var p = r.json || {};
     if (!r.ok) { note(p.error || 'Cannot read the robot, so the plan cannot be loaded.'); return; }
     if (p.missing && p.missing.length) { note('The robot map has no room named: ' + p.missing.join(', ') + '.'); return; }
-    S.draft = {adds: p.adds.map(function (a) { return {key: ++S.seq, days: a.days, time: a.time, rooms: a.rooms, settings: a.settings}; }), edits: {}, deletes: p.deletes.slice()};
+    S.draft = {adds: p.adds.map(function (a) { return {key: ++S.seq, days: a.days, time: a.time, rooms: a.rooms, settings: a.settings, reason: a.reason}; }), edits: {}, deletes: p.deletes.slice(), reasons: p.delete_reasons || {}, unknown: p.unknown || []};
     S.planDays = dayMinutes(p.analysis);
     renderWeek(); renderBar();
     var an = p.analysis;
@@ -844,8 +845,27 @@ function review() {
   });
 }
 
+function keepRows() {  // tasks the plan does not know: Keep is ticked by default, unticking deletes the task
+  var rows = [];
+  ((S.draft && S.draft.unknown) || []).forEach(function (u) {
+    var kept = S.draft.deletes.indexOf(u.id) < 0;
+    var box = h('input', {type: 'checkbox', class: 'keep', 'aria-label': 'Keep task ' + u.id});
+    box.checked = kept;
+    box.addEventListener('change', function () {
+      S.draft.deletes = S.draft.deletes.filter(function (i) { return i !== u.id; });
+      if (!box.checked) S.draft.deletes.push(u.id);
+      renderBar(); review();
+    });
+    rows.push(h('div', {class: 'row keep'}, h('b', {text: 'Not in your plan'}),
+      dayText(u.days) + ' ' + u.time + ': ' + (u.global ? 'Global cleaning' : u.room_names.join(', ')) + ' (' + u.reason + ') ',
+      h('label', {}, box, ' Keep')));
+  });
+  return rows;
+}
+function whyText(t) { return t.reason ? ' (' + t.reason + ')' : ''; }
 function offText(t) { return t.enabled === false ? ' (switched off)' : ''; }
 function deletedRooms(t) {
+  if (t.room_names) return t.global ? 'Global cleaning' : t.room_names.join(', ');
   var o = ((S.data && S.data.tasks) || []).filter(function (x) { return x.id === t.id; })[0];
   if (!o) return t.global ? 'Global cleaning' : '';
   return o.global ? 'Global cleaning' : o.rooms.map(function (r) { return r.name || roomName(r.id); }).join(', ');
@@ -853,10 +873,10 @@ function deletedRooms(t) {
 
 function reviewRows(pv) {
   var rows = [];
-  (pv.new_tasks || []).forEach(function (t) { rows.push(h('div', {class: 'row new'}, h('b', {text: 'New'}), dayText(t.days) + ' ' + t.time + ': ' + t.room_names.join(', ') + offText(t))); });
-  (pv.edits || []).forEach(function (t) { rows.push(h('div', {class: 'row edited'}, h('b', {text: 'Change task ' + t.id}), dayText(t.days) + ' ' + t.time + ': ' + t.room_names.join(', ') + offText(t))); });
-  (pv.deletes || []).forEach(function (t) { rows.push(h('div', {class: 'row deleted'}, h('b', {text: 'Delete task ' + t.id}), dayText(t.days) + ' ' + t.time + ': ' + deletedRooms(t))); });
-  return rows;
+  (pv.new_tasks || []).forEach(function (t) { rows.push(h('div', {class: 'row new'}, h('b', {text: 'New'}), dayText(t.days) + ' ' + t.time + ': ' + t.room_names.join(', ') + offText(t) + whyText(t))); });
+  (pv.edits || []).forEach(function (t) { rows.push(h('div', {class: 'row edited'}, h('b', {text: 'Change task ' + t.id}), dayText(t.days) + ' ' + t.time + ': ' + t.room_names.join(', ') + offText(t) + whyText(t))); });
+  (pv.deletes || []).forEach(function (t) { rows.push(h('div', {class: 'row deleted'}, h('b', {text: 'Delete task ' + t.id}), dayText(t.days) + ' ' + t.time + ': ' + deletedRooms(t) + whyText(t))); });
+  return keepRows().concat(rows);
 }
 
 function planDialog(box, m) {

@@ -340,7 +340,7 @@ def test_room_settings_are_validated():
 
 def test_the_ui_draft_keeps_the_planned_settings():
     html = (ROOT / "src" / "editor_ui.html").read_text(encoding="utf-8")
-    assert "rooms: a.rooms, settings: a.settings}; }), edits: {}, deletes: p.deletes.slice()" in html
+    assert "rooms: a.rooms, settings: a.settings, reason: a.reason}; }), edits: {}, deletes: p.deletes.slice()" in html
 
 
 def test_the_plan_endpoint_falls_back_to_the_plan_file_when_the_map_fails(tmp_path):

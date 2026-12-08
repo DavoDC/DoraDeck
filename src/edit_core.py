@@ -66,13 +66,25 @@ def _build(attrs, names, tid, a, label, keep=None):
 MAX_TASKS = 10  # the Dreame app refused an 11th task (screenshot 2026-12-05); exact robot cap unconfirmed
 
 
-def preview(attrs, adds, deletes, edits=()):
+def _task_room_names(t, names):
+    """Room names of a robot task in cleaning order; a room the robot does not list falls back to 'Room N'."""
+    if t["options"] is None:
+        return []
+    return [names.get(int(o) & 0xFF, f"Room {int(o) & 0xFF}") for o in t["options"]]
+
+
+def preview(attrs, adds, deletes, edits=(), reasons=None):
+    """Validate a draft. `reasons` = {"deletes": {task id: why}}; adds and edits carry their own optional "reason".
+    Every row comes back with a short reason, and delete rows name their rooms."""
+    del_reasons = (reasons or {}).get("deletes") or {}
     names = {r["id"]: r["name"] for r in rooms_list(attrs)}
     existing = {t["id"]: t for t in _tasks(attrs)}
     errors, warnings, new_tasks, dels, edited = [], [], [], [], []
     ids = next_ids(attrs, len(adds))
     for tid, a in zip(ids, adds):
         built, err = _build(attrs, names, tid, a, "new task")
+        if built:
+            built["reason"] = str(a.get("reason") or "new task you added")
         (errors.append(err) if err else new_tasks.append(built))
     for a in edits:
         tid = a.get("id")
@@ -82,6 +94,8 @@ def preview(attrs, adds, deletes, edits=()):
             errors.append(f"task {tid} is both edited and deleted")
         else:
             built, err = _build(attrs, names, tid, a, "edited task", keep=existing[tid])
+            if built:
+                built["reason"] = str(a.get("reason") or "you changed it")
             (errors.append(err) if err else edited.append(built))
     for d in deletes:
         t = existing.get(d)
@@ -89,7 +103,8 @@ def preview(attrs, adds, deletes, edits=()):
             errors.append(f"task {d} is not on the robot")
             continue
         dels.append({"id": d, "time": t["time"], "days": ds.repeats_to_days(t["repeats"]),
-                     "global": t["options"] is None})
+                     "global": t["options"] is None, "room_names": _task_room_names(t, names),
+                     "reason": str(del_reasons.get(d) or del_reasons.get(str(d)) or "you removed it")})
     after = len(existing) - len(set(deletes) & set(existing)) + len(new_tasks)
     if after > MAX_TASKS:
         errors.append(f"The robot holds at most {MAX_TASKS} tasks and this would leave {after}. Delete {after - MAX_TASKS} first.")
@@ -172,9 +187,12 @@ def plan_edit(attrs, week=None, settings=None):
 
     if base:
         add_task(DISPLAY_DAYS, ds.PLAN_TIME, base)
+        adds[-1]["reason"] = f"plan cleans the base rooms every day at {ds.PLAN_TIME}"
     for day in DISPLAY_DAYS:
         if extras.get(day):
             add_task([day], ds.EXTRA_TIME, list(extras[day]))
+            adds[-1]["reason"] = f"plan cleans these rooms on {day} at {ds.EXTRA_TIME}"
+
     # A planned task that the robot already holds (same everything but the id) stays untouched: no delete, no re-add.
     names = {v: k for k, v in by_name.items()}
     existing = {}
@@ -190,7 +208,20 @@ def plan_edit(attrs, week=None, settings=None):
             kept.add(existing[tail].pop(0))
         else:
             fresh.append(a)
-    return {"adds": fresh, "deletes": sorted(t["id"] for t in _tasks(attrs) if t["id"] not in kept), "missing": []}
+    # A task at a time the plan uses is replaced by the plan; a task at any other time is not in the plan, so it is kept unless the owner unticks Keep.
+    plan_times = {a["time"] for a in adds}
+    deletes, reasons, unknown = [], {}, []
+    for t in _tasks(attrs):
+        if t["id"] in kept:
+            continue
+        if t["time"] in plan_times:
+            deletes.append(t["id"])
+            reasons[t["id"]] = f"plan replaces your {t['time']} task with its own {t['time']} tasks"
+        else:
+            unknown.append({"id": t["id"], "time": t["time"], "days": ds.repeats_to_days(t["repeats"]),
+                            "global": t["options"] is None, "room_names": _task_room_names(t, names),
+                            "reason": "not in the plan"})
+    return {"adds": fresh, "deletes": sorted(deletes), "delete_reasons": reasons, "unknown": unknown, "missing": []}
 
 
 SUCTION_NAMES = ("Quiet", "Standard", "Intense", "Max")

@@ -634,7 +634,8 @@ class EditHandler(BaseHTTPRequestHandler):
         robot_raw = self._robot_schedule()  # the robot's own list; the HA attribute lags it
         if robot_raw is not None:
             attrs = dict(attrs, schedule=robot_raw)
-        pv = ec.preview(attrs, adds, deletes, edits=edits)
+        rs = d.get("reasons")
+        pv = ec.preview(attrs, adds, deletes, edits=edits, reasons=rs if isinstance(rs, dict) else None)
         pv["source"] = "ha" if robot_raw is None or self.read_source == "ha" else "robot"
         tasks = ds.tasks_from_attribute(attrs.get("schedule"))
         existing_raw = ";".join(dw._raw(t) for t in tasks)
