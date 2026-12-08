@@ -192,7 +192,9 @@ def live_read(settings):
     ent = settings["entity"]
     vacuum = ds.ha_get("/api/states/" + ent, settings)
     try:  # the map camera is optional here: a missing or failing camera keeps the robot state, positions null
-        cam = ds.ha_get("/api/states/camera." + ent.split(".", 1)[1] + "_map", settings).get("attributes") or {}
+        reply = ds.ha_get("/api/states/camera." + ent.split(".", 1)[1] + "_map", settings)
+        attrs = reply.get("attributes") if isinstance(reply, dict) else None  # valid JSON but not an object: no attributes
+        cam = attrs if isinstance(attrs, dict) else {}
     except (OSError, ValueError) as e:  # urllib HTTPError/URLError/timeout; ValueError = a bad JSON reply; SystemExit (no token) still propagates
         cam = {}
         now = time.monotonic()

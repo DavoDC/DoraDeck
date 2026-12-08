@@ -9,6 +9,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import pytest
+
 import doradeck_edit as ed
 import dreame_sched as ds
 
@@ -30,6 +32,8 @@ def fake_ha(calls, flags):
             raise OSError("map camera missing (HTTP 404 in this test)")
         if flags.get("camera_bad_json") and path == CAMERA_PATH:
             raise ValueError("Expecting value: line 1 column 1 (char 0) in this test")
+        if "camera_reply" in flags and path == CAMERA_PATH:  # valid JSON that is not a camera object
+            return flags["camera_reply"]
         if path == CAMERA_PATH:
             return {"attributes": CAM_ATTRS}
         assert path == VACUUM_PATH, path
@@ -120,6 +124,21 @@ def test_camera_read_failure_keeps_the_robot_state(tmp_path, monkeypatch):
 
 def test_camera_bad_json_reply_keeps_the_robot_state(tmp_path, monkeypatch):
     calls, flags = [], {"camera_bad_json": True}
+    srv = start(tmp_path, monkeypatch, fake_ha(calls, flags))
+    try:
+        status, out = get_json(srv)
+    finally:
+        stop(srv)
+    assert CAMERA_PATH in calls
+    assert status == 200 and out["ok"] is True
+    assert set(out) == KEYS
+    assert out["state"] == "docked"
+    assert out["robot_position"] is None and out["charger_position"] is None
+
+
+@pytest.mark.parametrize("reply", [[], "x", 5, None, {"attributes": []}])
+def test_camera_valid_json_but_not_a_camera_object_keeps_the_robot_state(tmp_path, monkeypatch, reply):
+    calls, flags = [], {"camera_reply": reply}
     srv = start(tmp_path, monkeypatch, fake_ha(calls, flags))
     try:
         status, out = get_json(srv)
