@@ -245,9 +245,10 @@ def set_room_cleaning(settings, room_id, suction=None, cycles=None, post=None, c
             resp = e.read().decode("utf-8", "replace")[:300]  # HA's reply text, for the log only
         except Exception:
             pass
-        why = ("Dora has not sent this room's settings yet. Re-apply the floor in the Dreame app, then try again."
-               if getattr(e, "code", None) == 500 else "See the log for details.")  # HA 500 = the integration has no saved settings for the room (KeyError in set_segment_suction_level, 2026-12-06)
-        err = WriteRefused("Saved in DoraDeck, but the robot did not accept it. " + why)
+        if getattr(e, "code", None) == 500:  # HA 500 = the integration has no saved settings for the room (KeyError in set_segment_suction_level, 2026-12-06)
+            err = WriteRefused("Saved in DoraDeck, but Dora has no stored settings for this room yet. Open the room once in the Dreame app, then try again.")
+        else:
+            err = WriteRefused("Saved in DoraDeck, but the robot did not accept it. See the log for details.")
         err.detail = f"room cleaning change failed: {type(e).__name__}: {e} | http: {getattr(e, 'code', None)} | reply: {resp or 'none'} | sent: {body}"
         raise err from e
     return {"sent": True, "status": status, "body": body}
