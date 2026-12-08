@@ -309,6 +309,10 @@ def cmd_build():
 
 
 def main(argv):
+    if len(argv) >= 2 and argv[1] in ("parse", "read", "check", "build", "probe"):
+        from doradeck_web import BUILD  # lazy: doradeck_web imports this module, so a top-level import would be circular
+        b = BUILD
+        print(f"DoraDeck {b['sha']} {b['date']}" + (" dirty" if b["dirty"] else ""), file=sys.stderr)
     if len(argv) >= 2 and argv[1] == "build":
         return cmd_build()
     if len(argv) >= 2 and argv[1] == "probe":

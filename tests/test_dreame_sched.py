@@ -1,9 +1,17 @@
 import json
+import re
 
 import dreame_sched as d
 
 # Synthetic fixture built from the documented format (NOT a real robot string).
 RAW = "1-1-13:00-1111111-1-1-1-0-0;2-2-14:00-0100000-1-1-1-0-0;3-3-09:00-0000001-0-1-2-1-5,6"
+
+
+def test_main_prints_provenance_line_to_stderr_only(capsys):
+    assert d.main(["x", "parse", RAW]) == 0
+    out, err = capsys.readouterr()
+    assert re.match(r"^DoraDeck \S+ \S+", err), err
+    assert "DoraDeck" not in out
 
 
 def test_parse_count_and_fields():
