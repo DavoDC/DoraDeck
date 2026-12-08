@@ -403,12 +403,20 @@ function logError(msg) {
 window.addEventListener('error', function (ev) { logError(String(ev.message || 'script error')); });
 window.addEventListener('unhandledrejection', function (ev) { logError(String(ev.reason || 'request failed')); });
 
-function roomName(id) {
-  if (S.mapNames && S.mapNames[id]) return S.mapNames[id];  // the floor on screen wins: another floor's plan can reuse the same room id
-  var rs = (S.data && S.data.rooms) || [];
-  for (var i = 0; i < rs.length; i++) if (rs[i].id === id) return rs[i].name;
+function roomName(id, floor) {
+  var fn = (S.data && S.data.floor_names) || {};
+  if (floor && fn[floor] && fn[floor][id]) return fn[floor][id];  // the task's own floor: the same id is a different room on another floor
+  if (!floor || !fn[floor]) {  // floor unknown: the screen's floor, then a real name from any floor, before a default
+    if (S.mapNames && S.mapNames[id] && !/^Room \d+$/.test(S.mapNames[id])) return S.mapNames[id];
+    var rs0 = (S.data && S.data.rooms) || [];
+    for (var j = 0; j < rs0.length; j++) if (rs0[j].id === id && !/^Room \d+$/.test(rs0[j].name)) return rs0[j].name;
+    for (var f in fn) if (fn[f][id] && !/^Room \d+$/.test(fn[f][id])) return fn[f][id];
+    if (S.mapNames && S.mapNames[id]) return S.mapNames[id];
+    for (var k = 0; k < rs0.length; k++) if (rs0[k].id === id) return rs0[k].name;
+  }
   return 'Room ' + id;
 }
+function mapRoomName(id) { return (S.mapNames && S.mapNames[id]) || roomName(id); }  // the Map page labels: the floor on screen, as drawn
 function pickerRooms() {
   var rs = (S.data && S.data.rooms) || [];
   if (rs.length) return rs;
@@ -447,11 +455,11 @@ function views() {
       days: ed ? ed.days : t.days, time: ed ? ed.time : t.time,
       rooms: ed ? ed.rooms : t.rooms.map(function (r) { return r.id; }),
       settings: ed && ed.settings ? ed.settings : origSettings(t),
-      global: !ed && t.global, enabled: ed ? ed.enabled !== false : t.enabled, orig: t});
+      global: !ed && t.global, enabled: ed ? ed.enabled !== false : t.enabled, orig: t, floor: t.floor});
   });
   S.draft.adds.forEach(function (a) {
     out.push({key: 'n' + a.key, kind: 'add', status: 'new', days: a.days, time: a.time, rooms: a.rooms,
-      settings: a.settings || {}, global: false, enabled: a.enabled !== false, add: a});
+      settings: a.settings || {}, global: false, enabled: a.enabled !== false, add: a, floor: S.data && S.data.robot && S.data.robot.selected_map});
   });
   return out;
 }
@@ -533,7 +541,7 @@ function taskCard(v, run) {
   var tag = {new: 'New', edited: 'Changed', deleted: 'Will be deleted'}[v.status] || (v.enabled === false ? 'Off' : '');
   var rooms = h('div', {class: 'rooms'});
   if (v.global) rooms.appendChild(h('span', {class: 'chip global', text: 'All rooms (Global cleaning)'}));
-  else v.rooms.forEach(function (id) { rooms.appendChild(h('span', {class: 'chip', style: '--c:' + color(id), text: roomName(id)})); });
+  else v.rooms.forEach(function (id) { rooms.appendChild(h('span', {class: 'chip', style: '--c:' + color(id), text: roomName(id, v.floor)})); });
   var meta = v.kind === 'existing' ? h('div', {class: 'meta', text: 'task ' + v.id}) : null;
   var style = run ? 'grid-column:' + (run[0] + 1) + ' / span ' + run[1] + ';grid-row:auto' : '';
   return h('button', {class: cls, type: 'button', style: style, click: function () { openDrawer(v); }},
@@ -764,14 +772,14 @@ function renderDrawer() {
     Array.prototype.forEach.call(pick.children, function (b) { b.setAttribute('aria-pressed', e.rooms.indexOf(Number(b.dataset.id)) >= 0 ? 'true' : 'false'); });
     e.rooms.forEach(function (id, i) {
       var cur = e.settings[id] || (e.settings[id] = [1, 1]);
-      var su = segRow('Suction for ' + roomName(id), ['Quiet', 'Standard', 'Intense', 'Max'].map(function (nm, k) { return [k, nm]; }),
+      var su = segRow('Suction for ' + roomName(id, e.v && e.v.floor), ['Quiet', 'Standard', 'Intense', 'Max'].map(function (nm, k) { return [k, nm]; }),
         cur[0], function (v) { e.settings[id][0] = v; });
-      var cy = segRow('Cycles for ' + roomName(id), [1, 2, 3].map(function (n) { return [n, 'x' + n]; }),
+      var cy = segRow('Cycles for ' + roomName(id, e.v && e.v.floor), [1, 2, 3].map(function (n) { return [n, 'x' + n]; }),
         cur[1], function (v) { e.settings[id][1] = v; });
-      order.appendChild(h('li', null, h('span', {class: 'nm', text: roomName(id)}), su, cy,
-        h('button', {class: 'mini', type: 'button', text: 'Up', disabled: i === 0, 'aria-label': 'Move ' + roomName(id) + ' earlier', click: function () { e.rooms.splice(i - 1, 0, e.rooms.splice(i, 1)[0]); drawOrder(); }}),
-        h('button', {class: 'mini', type: 'button', text: 'Down', disabled: i === e.rooms.length - 1, 'aria-label': 'Move ' + roomName(id) + ' later', click: function () { e.rooms.splice(i + 1, 0, e.rooms.splice(i, 1)[0]); drawOrder(); }}),
-        h('button', {class: 'mini', type: 'button', text: 'Remove', 'aria-label': 'Remove ' + roomName(id), click: function () { e.rooms.splice(i, 1); drawOrder(); }})));
+      order.appendChild(h('li', null, h('span', {class: 'nm', text: roomName(id, e.v && e.v.floor)}), su, cy,
+        h('button', {class: 'mini', type: 'button', text: 'Up', disabled: i === 0, 'aria-label': 'Move ' + roomName(id, e.v && e.v.floor) + ' earlier', click: function () { e.rooms.splice(i - 1, 0, e.rooms.splice(i, 1)[0]); drawOrder(); }}),
+        h('button', {class: 'mini', type: 'button', text: 'Down', disabled: i === e.rooms.length - 1, 'aria-label': 'Move ' + roomName(id, e.v && e.v.floor) + ' later', click: function () { e.rooms.splice(i + 1, 0, e.rooms.splice(i, 1)[0]); drawOrder(); }}),
+        h('button', {class: 'mini', type: 'button', text: 'Remove', 'aria-label': 'Remove ' + roomName(id, e.v && e.v.floor), click: function () { e.rooms.splice(i, 1); drawOrder(); }})));
     });
   }
   var pr = pickerRooms();
@@ -848,7 +856,7 @@ function loadPlan() {
 }
 
 function dayText(days) { return days.join(' '); }
-function roomsText(ids) { return ids.map(roomName).join(', '); }
+function roomsText(ids) { return ids.map(function (id) { return roomName(id); }).join(', '); }
 
 function review() {
   var payload = draftPayload();
@@ -1127,7 +1135,7 @@ function renderMap(m, floor) {  // floor: null for the live floor, else the save
       paintSwitch(note);
     } else {
       var old = m.stale_at ? 'Last saved map from ' + String(m.stale_at).replace('T', ' ') + ' (robot offline). ' : '';
-      note.textContent = old + (S.mapSel.length ? 'Selected: ' + S.mapSel.map(roomName).join(', ') + '. Starting a clean from here comes later.' : '' + (offline ? 'Robot offline: the map is view only.' : 'Click rooms on the map to select them.'));
+      note.textContent = old + (S.mapSel.length ? 'Selected: ' + S.mapSel.map(mapRoomName).join(', ') + '. Starting a clean from here comes later.' : '' + (offline ? 'Robot offline: the map is view only.' : 'Click rooms on the map to select them.'));
     }
     renderSetup(); markRooms(); layoutTags();
   }
@@ -1460,7 +1468,7 @@ function markRooms() {
   var t = document.getElementById('roomtab');
   if (!t) return;
   Array.prototype.forEach.call(t.querySelectorAll('tbody tr'), function (tr) {
-    tr.classList.toggle('sel', S.mapSel.some(function (id) { return roomName(id) === tr.getAttribute('data-room'); }));
+    tr.classList.toggle('sel', S.mapSel.some(function (id) { return mapRoomName(id) === tr.getAttribute('data-room'); }));
   });
 }
 S.sort = {key: 'name', dir: 1};

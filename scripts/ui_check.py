@@ -10,6 +10,7 @@ error or warning, page error, failed request or CSP violation. Needs playwright 
 import argparse
 import io
 import json
+import re
 import sys
 import threading
 import time
@@ -367,6 +368,22 @@ def offline_map_flow(page, out):
     return fails
 
 
+def offline_schedule_names(page, out):
+    """Robot offline: no room chip on the Schedule reads 'Room N' while the names are known (the fixture's rooms are all named)."""
+    fails = []
+    page.get_by_role("tab", name="Schedule", exact=True).click()
+    page.wait_for_selector(".rooms .chip", timeout=8000)
+    chips = page.locator(".rooms .chip").all_inner_texts()
+    bad = [c for c in chips if re.match(r"^Room \d+$", c.strip())]
+    if not chips:
+        fails.append("flow: offline schedule: no room chips")
+    if bad:
+        fails.append("flow: offline schedule: default room names shown: " + ", ".join(bad[:6]))
+    page.screenshot(path=str(out / "schedule-offline.png"))
+    print("offline schedule chips:", ", ".join(chips[:8]))
+    return fails
+
+
 def offline_floor_switch(page, out):
     """Offline: first floor -> second floor -> first floor. Every floor draws its room labels and room colours from its saved layout."""
     fails = []
@@ -472,6 +489,7 @@ def main(argv):
             problems.extend(offline_map_flow(page, out))
             # the offline /api/live poll is meant to 503 (the flow asserts it); drop only those console lines from this page
             problems.extend(offline_floor_switch(page, out))
+            problems.extend(offline_schedule_names(page, out))
             problems[n:] = [p for p in problems[n:] if "status of 503" not in p]
         if args.page == "settings":
             problems.extend(settings_flow(page, out))

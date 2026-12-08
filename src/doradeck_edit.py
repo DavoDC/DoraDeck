@@ -365,6 +365,46 @@ def save_state(folder, state):
                                                      "state": state}).encode("utf-8"))
 
 
+NAMES_FILE = "names.json"
+
+
+def _cam_names(cam):
+    """{room id: name} of a map camera's visible rooms."""
+    out = {}
+    for k, r in ((cam or {}).get("rooms") or {}).items():
+        if isinstance(r, dict) and r.get("visibility") != "Hidden" and r.get("name"):
+            out[r.get("room_id", k)] = r["name"]
+    return out
+
+
+def load_names(folder):
+    """The per-floor room-name store: names.json plus every saved floor camera in the cache (read-only seeds)."""
+    store = ec.empty_store()
+    if not folder:
+        return store
+    try:
+        d = json.loads(_cache_get(folder, NAMES_FILE) or b"{}")
+        for fl, n in (d.get("floors") or {}).items():
+            ec.learn_floor(store, fl, n)
+        store["map_ids"].update({str(k): v for k, v in (d.get("map_ids") or {}).items()})
+    except (ValueError, AttributeError, TypeError):
+        pass
+    try:
+        for f in sorted(Path(folder).glob("floor-*.json")):
+            attrs = (json.loads(f.read_bytes()) or {}).get("attrs") or {}
+            name = attrs.get("map_name") or attrs.get("custom_name") or ""
+            if name and not name.startswith("Current"):
+                ec.learn_floor(store, name, _cam_names(attrs), attrs.get("map_id"))
+    except (OSError, ValueError, AttributeError, TypeError):
+        pass
+    return store
+
+
+def save_names(folder, store):
+    if folder:
+        _cache_put(folder, NAMES_FILE, json.dumps(store, sort_keys=True).encode("utf-8"))
+
+
 def saved_state(folder):
     """(raw state, saved_at) from the last good read, or None."""
     raw = _cache_get(folder, "state.json") if folder else None
@@ -478,6 +518,18 @@ class EditHandler(BaseHTTPRequestHandler):
         p = web.build_payload(state, self.settings["entity"], "fixture" if self.fixture else "home_assistant")
         attrs = state.get("attributes", {}) or {}
         p["rooms"] = ec.rooms_list(attrs)
+        store = load_names(None if self.fixture else self.cache_dir)
+        before = json.dumps(store, sort_keys=True)
+        ec.learn_attrs(store, attrs)
+        if not self.fixture and json.dumps(store, sort_keys=True) != before:
+            save_names(self.cache_dir, store)
+        for t in p["tasks"]:  # each task is named from its own floor, whichever floor is active
+            names = ec.names_for_map(store, t["map_id"])
+            for r in t["rooms"]:
+                r["name"] = names.get(r["id"], r["name"])
+            t["floor"] = ec.floor_of(store, t["map_id"])
+        p["floor_names"] = store["floors"]
+        p["map_floors"] = store["map_ids"]
         block = write_block(self)
         p["writes_enabled"] = block is None
         p["write_block"] = block
@@ -587,6 +639,9 @@ class EditHandler(BaseHTTPRequestHandler):
             return cam, png, stale_at  # floor unknown (robot offline, nothing applied yet): the single-slot fallback stands
         slug = "floor-" + re.sub(r"[^a-z0-9]+", "-", name.casefold()).strip("-")
         if ec.map_layout(cam)["rooms"] and not stale_at:
+            store = load_names(self.cache_dir)
+            ec.learn_floor(store, name, _cam_names(cam), (cam or {}).get("map_id"))
+            save_names(self.cache_dir, store)
             _cache_put(self.cache_dir, slug + ".json", json.dumps({"saved_at": datetime.now().isoformat(timespec="seconds"),
                                                                     "attrs": cam}).encode("utf-8"))
             _cache_put(self.cache_dir, slug + ".png", png)
@@ -731,7 +786,8 @@ class EditHandler(BaseHTTPRequestHandler):
         if robot_raw is not None:
             attrs = dict(attrs, schedule=robot_raw)
         rs = d.get("reasons")
-        pv = ec.preview(attrs, adds, deletes, edits=edits, reasons=rs if isinstance(rs, dict) else None)
+        pv = ec.preview(attrs, adds, deletes, edits=edits, reasons=rs if isinstance(rs, dict) else None,
+                        names_store=load_names(None if self.fixture else self.cache_dir))
         pv["source"] = "ha" if robot_raw is None or self.read_source == "ha" else "robot"
         tasks = ds.tasks_from_attribute(attrs.get("schedule"))
         existing_raw = ";".join(dw._raw(t) for t in tasks)

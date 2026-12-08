@@ -4,6 +4,8 @@ A draft is two lists: adds (new tasks: days, time, room ids) and deletes (task i
 delete plus an add, because the robot has no edit action. preview() validates a draft and shows exactly
 what would be sent; nothing here sends anything.
 """
+import re
+
 import dreame_sched as ds
 
 DISPLAY_DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -73,6 +75,67 @@ def _build(attrs, names, tid, a, label, keep=None):
 MAX_TASKS = 10  # the Dreame app refused an 11th task (screenshot 2026-12-05); exact robot cap unconfirmed
 
 
+# --- room names per floor: a room id means a different room on each floor, so a name is looked up per floor ---
+_GENERIC = re.compile(r"^Room \d+$")
+
+
+def empty_store():
+    return {"floors": {}, "map_ids": {}}
+
+
+def learn_floor(store, floor, names, map_id=None):
+    """Remember {room id: name} for a floor (and which map id it is). A real name is never replaced by a 'Room N' default."""
+    if not floor:
+        return store
+    have = store["floors"].setdefault(floor, {})
+    for rid, name in (names or {}).items():
+        name = str(name or "").strip()
+        if not name or name == "FALSE":
+            continue
+        old = have.get(str(rid))
+        if old is None or not _GENERIC.match(name) or _GENERIC.match(old):
+            have[str(rid)] = name
+    if map_id is not None and str(map_id).isdigit():
+        store["map_ids"][str(map_id)] = floor
+    return store
+
+
+def learn_attrs(store, attrs):
+    """Learn every floor listed in the vacuum's `rooms` attribute, plus the selected floor's map id."""
+    for floor, lst in ((attrs or {}).get("rooms") or {}).items():
+        learn_floor(store, floor, {r["id"]: r["name"] for r in lst or [] if "id" in r and "name" in r})
+    sel, mid = (attrs or {}).get("selected_map"), (attrs or {}).get("selected_map_id")
+    if sel and mid is not None and str(mid).isdigit():
+        store["map_ids"][str(mid)] = sel
+    return store
+
+
+def names_for_map(store, map_id):
+    """{room id (int): name} for a task's floor. A known floor answers only from its own names; an unknown floor
+    merges all floors, a real name winning over a 'Room N' default."""
+    floor = store["map_ids"].get(str(map_id))
+    if floor in store["floors"]:
+        return {int(k): v for k, v in store["floors"][floor].items()}
+    out = {}
+    for names in store["floors"].values():
+        for k, v in names.items():
+            if int(k) not in out or (_GENERIC.match(out[int(k)]) and not _GENERIC.match(v)):
+                out[int(k)] = v
+    return out
+
+
+def floor_of(store, map_id):
+    return store["map_ids"].get(str(map_id))
+
+
+def _copy_store(store):
+    s = empty_store()
+    for fl, n in ((store or {}).get("floors") or {}).items():
+        s["floors"][fl] = dict(n)
+    s["map_ids"].update((store or {}).get("map_ids") or {})
+    return s
+
+
 def _task_room_names(t, names):
     """Room names of a robot task in cleaning order; a room the robot does not list falls back to 'Room N'."""
     if t["options"] is None:
@@ -80,11 +143,12 @@ def _task_room_names(t, names):
     return [names.get(int(o) & 0xFF, f"Room {int(o) & 0xFF}") for o in t["options"]]
 
 
-def preview(attrs, adds, deletes, edits=(), reasons=None):
+def preview(attrs, adds, deletes, edits=(), reasons=None, names_store=None):
     """Validate a draft. `reasons` = {"deletes": {task id: why}}; adds and edits carry their own optional "reason".
     Every row comes back with a short reason, and delete rows name their rooms."""
     del_reasons = (reasons or {}).get("deletes") or {}
     names = ds.room_names(attrs.get("rooms"), attrs.get("selected_map"))
+    store = learn_attrs(_copy_store(names_store), attrs)
     existing = {t["id"]: t for t in _tasks(attrs)}
     errors, warnings, new_tasks, dels, edited = [], [], [], [], []
     ids = next_ids(attrs, len(adds))
@@ -110,7 +174,7 @@ def preview(attrs, adds, deletes, edits=(), reasons=None):
             errors.append(f"task {d} is not on the robot")
             continue
         dels.append({"id": d, "time": t["time"], "days": ds.repeats_to_days(t["repeats"]),
-                     "global": t["options"] is None, "room_names": _task_room_names(t, names),
+                     "global": t["options"] is None, "room_names": _task_room_names(t, names_for_map(store, t["map_id"])),
                      "reason": str(del_reasons.get(d) or del_reasons.get(str(d)) or "you removed it")})
     after = len(existing) - len(set(deletes) & set(existing)) + len(new_tasks)
     if after > MAX_TASKS:
@@ -294,7 +358,7 @@ def plan_edit(attrs, week=None, settings=None):
             reasons[t["id"]] = f"plan replaces your {t['time']} task with its own {t['time']} tasks"
         else:
             unknown.append({"id": t["id"], "time": t["time"], "days": ds.repeats_to_days(t["repeats"]),
-                            "global": t["options"] is None, "room_names": _task_room_names(t, names),
+                            "global": t["options"] is None, "room_names": _task_room_names(t, names_for_map(learn_attrs(empty_store(), attrs), t["map_id"]) or names),
                             "reason": "not in the plan"})
     return {"adds": fresh, "deletes": sorted(deletes), "delete_reasons": reasons, "unknown": unknown, "missing": []}
 
