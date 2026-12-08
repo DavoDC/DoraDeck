@@ -206,6 +206,39 @@ def icon_checks(page, expect, tag):
             expect(img.getpixel((pt["x"], pt["y"])) != col, tag + ": the baked " + key + " disc is still in the served map")
 
 
+def label_select_checks(page, expect, out):
+    """Only the label chip selects a room: a click on a label toggles that room, a click on bare room area does nothing."""
+    pressed = "() => [...document.querySelectorAll('.mapwrap .room')].map(b => b.getAttribute('aria-pressed') === 'true')"
+    free = """() => [...document.querySelectorAll('.mapwrap .room')].map(b => {
+        const r = b.getBoundingClientRect(), tags = [...document.querySelectorAll('.mapwrap .tag')].map(t => t.getBoundingClientRect());
+        const m = document.querySelector('.mapwrap').getBoundingClientRect();
+        for (const fx of [.1, .9, .5]) for (const fy of [.1, .9, .5]) {
+            const x = r.left + r.width * fx, y = r.top + r.height * fy;
+            if (x < m.left + 2 || x > m.right - 2 || y < m.top + 2 || y > m.bottom - 2) continue;
+            if (!tags.some(t => x >= t.left - 4 && x <= t.right + 4 && y >= t.top - 4 && y <= t.bottom + 4)) return [x, y];
+        }
+        return null; })"""
+    n = page.locator(".mapwrap .room").count()
+    expect(n >= 4 and not any(page.evaluate(pressed)), "label select: map did not start with rooms unselected")
+    spots = page.evaluate(free)
+    tested = 0
+    for i, spot in enumerate(spots):  # bare area first: nothing may change
+        if spot:
+            page.mouse.click(spot[0], spot[1])
+            tested += 1
+    expect(tested >= 1, "label select: no bare room area to click")
+    expect(not any(page.evaluate(pressed)), "label select: a click on room area selected a room")
+    for i in range(n):  # each label alone selects exactly its room, and a second click clears it
+        tag = page.locator(".mapwrap .room .tag").nth(i)
+        tag.click()
+        want = [j == i for j in range(n)]
+        expect(page.evaluate(pressed) == want, f"label select: clicking label {i} did not select exactly that room")
+        if i == min(1, n - 1):
+            page.screenshot(path=str(out / "map-label-selected.png"))
+        tag.click()
+        expect(not any(page.evaluate(pressed)), f"label select: second click on label {i} did not clear it")
+
+
 def map_flow(page, out, robot):
     """Open Map, read the floor names, view the other floor, open the switch dialog and cancel it. Returns failures."""
     fails = []
@@ -230,6 +263,7 @@ def map_flow(page, out, robot):
     expect(page.locator(".mapwrap .tag").count() >= 4, "room labels missing on the live map")
     expect(page.get_by_role("button", name="FirstMap").count() == 1, "floor tab is not shown as FirstMap")
     icon_checks(page, expect, "online")
+    label_select_checks(page, expect, out)
     page.screenshot(path=str(out / "map-live.png"))
     # the live marker follows the fake read: two inside points extend the trail, a point far outside hides the marker
     def set_robot(x, y):
@@ -267,7 +301,12 @@ def map_flow(page, out, robot):
         pass  # the expect below reports the miss
     expect(page.locator("#tablebox tbody tr").count() > 0, "Map table has no active floor rooms while the second floor is viewed")
     page.get_by_role("tab", name="Map table", exact=True).click()
-    page.locator("#roomtab").screenshot(path=str(out / "map-table-while-viewing-other.png"))
+    for _ in range(3):  # the page re-draws the table on its own refresh; a shot taken mid-redraw just retries
+        try:
+            page.locator("#roomtab").screenshot(path=str(out / "map-table-while-viewing-other.png"), timeout=5000)
+            break
+        except Exception:
+            page.wait_for_timeout(500)
     page.get_by_role("tab", name="Map", exact=True).click()
     page.get_by_role("button", name="Make FirstMap active").click()
     page.wait_for_selector("[role=alertdialog]", timeout=5000)

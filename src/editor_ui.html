@@ -39,8 +39,11 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .mapwrap.ready img{opacity:1}
 .mapwrap img{filter:saturate(.7) brightness(.98)}
 .mapwrap .room .tag{display:none}
-.mapwrap.own .room .tag{display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(14,18,24,.94);color:#fff;border-radius:999px;padding:2px 9px;font-size:15px;line-height:1.25;box-shadow:0 0 0 2px #fff;font-weight:700;white-space:nowrap;pointer-events:none}
+.mapwrap.own .room .tag{display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(14,18,24,.94);color:#fff;border-radius:999px;padding:2px 9px;font-size:15px;line-height:1.25;box-shadow:0 0 0 2px #fff;font-weight:700;white-space:nowrap}
 .mapwrap.own .room .tag{border-radius:16px;text-align:center}
+/* only the label chip selects a room: the room box is a click-through layout frame (keyboard still reaches the button) */
+.mapwrap .room{pointer-events:none}
+.mapwrap.own .room:not(:disabled) .tag{pointer-events:auto;cursor:pointer}
 .tag .set{display:flex;gap:4px;align-items:center;justify-content:center;margin:0 0 3px}
 .tag .bdg{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;font:800 11px/1 system-ui,sans-serif;color:#fff}
 .tag .bdg svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
