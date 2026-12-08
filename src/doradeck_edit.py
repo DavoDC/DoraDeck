@@ -555,6 +555,7 @@ class EditHandler(BaseHTTPRequestHandler):
                        else "That floor's map is not available right now.")
                 self._json(200, {"available": False, "rooms": [], "message": msg})
             return
+        cam, png, stale_at = self._floor_memory(key, cam, png, stale_at)
         layout = ec.map_layout(cam)
         shown_png, shown = crop_cached(erase_cached(png, layout), layout)  # the page sees the map without its baked icons or empty border
         if path == "/api/map.png":
@@ -572,6 +573,32 @@ class EditHandler(BaseHTTPRequestHandler):
         if stale_at:
             out["stale_at"] = stale_at  # the robot gave no layout, so this is the last saved map
         self._json(200, out)
+
+    def _floor_memory(self, key, cam, png, stale_at):
+        """Per floor, the last camera and picture that had room boxes. Offline the integration serves no rooms for any
+        floor, so a floor with none falls back to its own saved copy (dated), never another floor's."""
+        if not self.cache_dir or self.fixture:
+            return cam, png, stale_at
+        try:
+            name = next(m["name"] for m in self._maps_list() if m["key"] == key or (key == CURRENT_KEY and m["active"]))
+        except Exception:
+            return cam, png, stale_at
+        if name == CURRENT_NAME:
+            return cam, png, stale_at  # floor unknown (robot offline, nothing applied yet): the single-slot fallback stands
+        slug = "floor-" + re.sub(r"[^a-z0-9]+", "-", name.casefold()).strip("-")
+        if ec.map_layout(cam)["rooms"] and not stale_at:
+            _cache_put(self.cache_dir, slug + ".json", json.dumps({"saved_at": datetime.now().isoformat(timespec="seconds"),
+                                                                    "attrs": cam}).encode("utf-8"))
+            _cache_put(self.cache_dir, slug + ".png", png)
+            return cam, png, stale_at
+        meta, pic = _cache_get(self.cache_dir, slug + ".json"), _cache_get(self.cache_dir, slug + ".png")
+        if meta and pic:
+            try:
+                d = json.loads(meta)
+                return d["attrs"], pic, d["saved_at"]
+            except (ValueError, KeyError):
+                pass
+        return cam, png, stale_at
 
     def _plan(self, attrs):
         """The weekly plan draft: balanced by minutes from the robot map, or the plan file when the map cannot be measured."""

@@ -153,6 +153,12 @@ def fake_live_read(robot, pos):
     return read
 
 
+def offline_saved(state):
+    """A saved floor read while the robot is offline: the picture, but no room boxes and no calibration (as the integration serves it)."""
+    cam, png = synthetic_map()
+    return {k: v for k, v in cam.items() if k not in ("rooms", "calibration_points", "vacuum_position", "charger_position")}, png
+
+
 def make_map_server(fixture, out):
     """Returns (server, robot). robot is the state dict the server reads on every request: set robot['state'] to
     'unavailable' to take the robot offline on the running server (no src/ change: the loader is the only switch)."""
@@ -168,7 +174,8 @@ def make_map_server(fixture, out):
     doradeck_edit.live_read = fake_live_read(state, (500, 500))
     srv = doradeck_edit.make_server("127.0.0.1", 0, settings, None, transport=FakeTransport(), loader=lambda: state,
                                     log_dir=str(out / "logs"), snapshot_dir=str(out / "snapshots"), map_source=synthetic_map,
-                                    maps_source=lambda: floors, saved_source=lambda k: synthetic_map())
+                                    maps_source=lambda: floors, saved_source=lambda k: offline_saved(state) if state['state'] == 'unavailable' else synthetic_map(),
+                                    cache_dir=str(out / 'cache'))
     return srv, state
 
 
@@ -313,6 +320,34 @@ def offline_map_flow(page, out):
     return fails
 
 
+def offline_floor_switch(page, out):
+    """Offline: first floor -> second floor -> first floor. Every floor draws its room labels and room colours from its saved layout."""
+    fails = []
+
+    def check(tag, shot):
+        try:
+            page.wait_for_function("() => document.querySelectorAll('.mapwrap .room .tag').length >= 4", timeout=8000)
+        except Exception:
+            fails.append("floor switch: %s draws no room labels (flat blob)" % tag)
+        page.wait_for_timeout(400)
+        page.screenshot(path=str(out / shot))
+        n = page.locator(".mapwrap .room").count()
+        fails.extend(["floor switch: %s has only %d room boxes" % (tag, n)] if n < 4 else [])
+        colours = page.evaluate("() => new Set([...document.querySelectorAll('.mapwrap .room .tag')].map(e => e.getAttribute('data-c')).filter(Boolean)).size")
+        if colours < 2:
+            fails.append("floor switch: %s rooms share one colour (%d)" % (tag, colours))
+
+    page.get_by_role("tab", name="Map", exact=True).click()
+    page.wait_for_selector(".mapwrap.ready", timeout=8000)
+    check("first floor", "map-floor-1-down.png")
+    page.get_by_role("button", name="FirstMap").click()
+    page.wait_for_selector("text=Viewing FirstMap, read only.", timeout=8000)
+    check("second floor", "map-floor-2-up.png")
+    page.get_by_role("button", name="GroundMap").click()
+    check("first floor again", "map-floor-3-down.png")
+    return fails
+
+
 SETTINGS_VIEWPORTS = ((1670, 645), (1280, 720))
 
 
@@ -389,6 +424,7 @@ def main(argv):
             n = len(problems)
             problems.extend(offline_map_flow(page, out))
             # the offline /api/live poll is meant to 503 (the flow asserts it); drop only those console lines from this page
+            problems.extend(offline_floor_switch(page, out))
             problems[n:] = [p for p in problems[n:] if "status of 503" not in p]
         if args.page == "settings":
             problems.extend(settings_flow(page, out))
