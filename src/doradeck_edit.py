@@ -641,6 +641,14 @@ class EditHandler(BaseHTTPRequestHandler):
             return cam, png, stale_at  # floor unknown (robot offline, nothing applied yet): the single-slot fallback stands
         slug = "floor-" + re.sub(r"[^a-z0-9]+", "-", name.casefold()).strip("-")
         if ec.map_layout(cam)["rooms"] and not stale_at:
+            if not (cam or {}).get("charger_position"):  # the robot's camera drops the dock while cleaning: keep the saved one
+                saved_meta = _cache_get(self.cache_dir, slug + ".json")
+                try:
+                    dock = json.loads(saved_meta)["attrs"].get("charger_position") if saved_meta else None
+                except (ValueError, KeyError, AttributeError, TypeError):
+                    dock = None
+                if dock:
+                    cam = dict(cam, charger_position=dock)  # a copy: the caller's camera dict is never mutated
             store = load_names(self.cache_dir)
             ec.learn_floor(store, name, _cam_names(cam), (cam or {}).get("map_id"))
             save_names(self.cache_dir, store)
