@@ -169,9 +169,75 @@ def map_layout(cam):
         layout["robot"] = {"x": round(rx), "y": round(ry)}
     except (KeyError, TypeError, ValueError):
         pass
+    try:  # the dock icon the integration paints into the image; the page draws its own there
+        cp = cam["charger_position"]
+        cx, cy = to_px(cp["x"], cp["y"])
+        layout["charger"] = {"x": round(cx), "y": round(cy)}
+    except (KeyError, TypeError, ValueError):
+        pass
     # the same transform for the page's live marker: px = o + vx/s.x*a + vy/s.y*b (robot units in, image px out)
     layout["calib"] = {"o": [ox, oy], "a": [ax, ay], "b": [bx, by], "s": [sx, sy]}
+    layout["unit_px"] = ((ax * ax + ay * ay) ** 0.5 / sx + (bx * bx + by * by) ** 0.5 / sy) / 2  # image px per robot unit
     return layout
+
+
+# Measured on the integration's map: at 80 px per 1000 robot units the baked robot disc (with its pale halo) is 29 px
+# across the radius and the baked dock disc 28 px. Both scale with the map's own px per unit.
+ICON_REF_UNIT_PX = 0.08
+ROBOT_ICON_R, DOCK_ICON_R = 29, 28
+
+
+def map_icon_discs(layout):
+    """[(x, y, r)] in image px of the icons baked into the map PNG, from a map_layout (robot first, then the dock)."""
+    k = (layout.get("unit_px") or ICON_REF_UNIT_PX) / ICON_REF_UNIT_PX
+    out = []
+    for key, r in (("robot", ROBOT_ICON_R), ("charger", DOCK_ICON_R)):
+        p = layout.get(key)
+        if p:
+            out.append((p["x"], p["y"], max(1, round(r * k))))
+    return out
+
+
+def erase_discs(png, discs, pad=2):
+    """The PNG with each disc (x, y, r) painted over, r + pad px wide, with the median colour of the opaque ring just outside it.
+
+    Pixels outside the discs are never touched. A disc off the image, with no opaque ring, or a PNG that cannot be read
+    leaves the input unchanged (the input bytes are returned as they came)."""
+    import io
+
+    import numpy as np
+    from PIL import Image
+    try:
+        im = Image.open(io.BytesIO(png)).convert("RGBA")
+        a = np.array(im)
+    except Exception:
+        return png
+    h, w = a.shape[:2]
+    changed = False
+    for x, y, r in discs:
+        try:
+            x, y, r = int(round(x)), int(round(y)), int(r) + pad
+        except (TypeError, ValueError):
+            continue
+        if r < 1 + pad or x + r < 0 or y + r < 0 or x - r >= w or y - r >= h:
+            continue
+        x0, x1, y0, y1 = max(0, x - r - 4), min(w, x + r + 5), max(0, y - r - 4), min(h, y + r + 5)
+        yy, xx = np.mgrid[y0:y1, x0:x1]
+        d2 = (xx - x) ** 2 + (yy - y) ** 2
+        sub = a[y0:y1, x0:x1]
+        ring = (d2 > r * r) & (d2 <= (r + 4) ** 2) & (sub[..., 3] > 0)
+        if not ring.any():
+            continue
+        px = sub[ring].astype(int)
+        med = np.median(px, axis=0)
+        fill = px[np.abs(px - med).sum(axis=1).argmin()]  # the ring pixel nearest the median, so no new blended colour appears
+        sub[(d2 <= r * r) & (sub[..., 3] > 0)] = fill.astype(np.uint8)
+        changed = True
+    if not changed:
+        return png
+    buf = io.BytesIO()
+    Image.fromarray(a, "RGBA").save(buf, "PNG")
+    return buf.getvalue()
 
 
 def plan_edit(attrs, week=None, settings=None):
@@ -334,6 +400,9 @@ def crop_map(png, layout, pad=10, tol=12):
         rb = layout.get("robot")
         if rb:
             x0, y0, x1, y1 = min(x0, rb["x"] - 12), min(y0, rb["y"] - 12), max(x1, rb["x"] + 12), max(y1, rb["y"] + 12)
+        dk = layout.get("charger")
+        if dk:
+            x0, y0, x1, y1 = min(x0, dk["x"] - 12), min(y0, dk["y"] - 12), max(x1, dk["x"] + 12), max(y1, dk["y"] + 12)
         x0, y0, x1, y1 = max(0, x0 - pad), max(0, y0 - pad), min(w, x1 + pad), min(h, y1 + pad)
         if (x1 - x0) * (y1 - y0) >= 0.9 * w * h:
             return png, layout
@@ -344,6 +413,8 @@ def crop_map(png, layout, pad=10, tol=12):
     moved = dict(layout, rooms=[dict(r, x=r["x"] - x0, y=r["y"] - y0) for r in layout.get("rooms", [])])
     if layout.get("robot"):
         moved["robot"] = {"x": layout["robot"]["x"] - x0, "y": layout["robot"]["y"] - y0}
+    if layout.get("charger"):
+        moved["charger"] = {"x": layout["charger"]["x"] - x0, "y": layout["charger"]["y"] - y0}
     if layout.get("calib"):  # the origin is in image px, so it moves with the crop
         moved["calib"] = dict(layout["calib"], o=[layout["calib"]["o"][0] - x0, layout["calib"]["o"][1] - y0])
     return buf.getvalue(), moved

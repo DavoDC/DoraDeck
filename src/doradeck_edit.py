@@ -274,6 +274,24 @@ READ_TTL = 20  # seconds a robot schedule read is reused (a docker exec plus a c
 _crop_cache = {}
 
 
+_erase_cache = {}
+
+
+def erase_cached(png, layout):
+    """ec.erase_discs for the icons the integration bakes into the map image, remembered like the crop."""
+    discs = ec.map_icon_discs(layout)
+    if not discs:
+        return png
+    key = (hashlib.sha1(png).digest(), tuple(discs))
+    got = _erase_cache.get(key)
+    if got is None:
+        got = ec.erase_discs(png, discs)
+        if len(_erase_cache) >= 4:
+            _erase_cache.clear()
+        _erase_cache[key] = got
+    return got
+
+
 def crop_cached(png, layout):
     """ec.crop_map, remembered by the image bytes and layout so a repeat map request does no pixel work."""
     key = (hashlib.sha1(png).digest(), json.dumps(layout, sort_keys=True, default=str))
@@ -537,7 +555,8 @@ class EditHandler(BaseHTTPRequestHandler):
                        else "That floor's map is not available right now.")
                 self._json(200, {"available": False, "rooms": [], "message": msg})
             return
-        shown_png, shown = crop_cached(png, ec.map_layout(cam))  # the page sees the map without its empty border
+        layout = ec.map_layout(cam)
+        shown_png, shown = crop_cached(erase_cached(png, layout), layout)  # the page sees the map without its baked icons or empty border
         if path == "/api/map.png":
             self._send(200, "image/png", _sharp(shown_png))
             return
