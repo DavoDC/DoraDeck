@@ -44,7 +44,7 @@ python src/dreame_sched.py probe [--json] [--all] [--brief] [--audit] [--live] [
 - `parse` decodes the raw string into a table of tasks.
 - `read` fetches the vacuum entity from Home Assistant and prints any schedule attributes.
 - `check` compares the decoded tasks with a planned run time.
-- `probe` is a read-only one-screen view: robot, tasks with room names, next fire times, last sends and log ages. `--json` for machine use. Read budget: a probe run within 30 s of the last read reuses `data/cache/state.json` and makes no HTTP call; an older cache gets exactly one GET that refreshes it; `--live` forces that one GET. Only GET is ever sent.
+- `probe` is a read-only one-screen view: robot, tasks with room names, next fire times, last sends and log ages. `--json` for machine use. Read budget: a probe run within 30 s of the last read reuses `data/cache/state.json` and makes no HTTP call; an older cache gets exactly one GET that refreshes it; `--live` forces that one GET. Only GET is ever sent. The GET goes to Home Assistant only (one long-lived token, no per-call sign-in); the vacuum integration polls the vendor cloud itself (iot_class cloud_polling), so a probe never adds cloud load or a vendor sign-in.
 
 The editor has a windowless launcher. Double-click `scripts/DoraDeck.bat`, or from a terminal:
 
