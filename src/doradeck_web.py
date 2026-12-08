@@ -99,6 +99,26 @@ def robot_name(attrs):
     return " ".join(words) or "Dora"
 
 
+INFO_SCALARS = ("cleaning_time", "cleaned_area", "startup_method", "cleaning_count", "total_cleaned_area", "total_cleaning_time",
+                "main_brush_time_left", "side_brush_time_left", "filter_time_left", "sensor_dirty_time_left", "mop_pad_time_left",
+                "map_count", "status", "error", "dust_bag_status", "water_tank", "auto_empty_status", "voice_packet_id")
+
+
+def robot_info(attrs):
+    """Scalar facts for the Settings tab. Only the Wi-Fi signal strength is taken from `ap`: never its name, address or IP."""
+    info = {k: attrs[k] for k in INFO_SCALARS if isinstance(attrs.get(k), (bool, int, float, str))}
+    maps = attrs.get("maps")
+    if isinstance(maps, list):
+        info["maps"] = [m for m in maps if isinstance(m, str)]
+    if isinstance(attrs.get("dnd"), list):
+        info["dnd"] = [x for x in attrs["dnd"] if isinstance(x, (str, int, float))]
+    ap = attrs.get("ap")
+    rssi = ap.get("rssi") if isinstance(ap, dict) else None
+    if isinstance(rssi, int) and not isinstance(rssi, bool):
+        info["rssi"] = rssi
+    return info
+
+
 def build_payload(state, entity, source):
     attrs = state.get("attributes", {}) or {}
     sched_key = _schedule_key(attrs)
@@ -135,6 +155,7 @@ def build_payload(state, entity, source):
             "selected_map": attrs.get("selected_map"),
         },
         "robot_settings": {k: attrs[k] for k in SETTING_KEYS if isinstance(attrs.get(k), (bool, int, float, str))},
+        "robot_info": robot_info(attrs),
         "tasks": tasks,
         "week": week,
         "build": BUILD,

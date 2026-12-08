@@ -140,3 +140,31 @@ def test_robot_name_shows_a_doubled_friendly_name_once():
     assert web.robot_name({"friendly_name": "Dora L40+  Dora L40+"}) == "Dora L40+"
     assert web.robot_name({"friendly_name": "Dora One"}) == "Dora One"
     assert web.robot_name({}) == "Dora"
+
+
+def _fixture_state():
+    return json.loads(FIXTURE.read_text(encoding="utf-8"))
+
+
+def test_robot_info_has_fixture_values_and_no_network_identity():
+    state = _fixture_state()
+    info = web.build_payload(state, "vacuum.dora_l40", "fixture")["robot_info"]
+    assert info["cleaning_count"] == 57 and info["total_cleaned_area"] == 412 and info["total_cleaning_time"] == 9120
+    assert info["rssi"] == -60 and info["map_count"] == 1 and info["maps"] == ["MapA"]
+    assert info["dust_bag_status"] == "normal" and info["auto_empty_status"] == "idle"
+    assert info["main_brush_time_left"] == 120 and info["startup_method"] == "app"
+    ap = state["attributes"]["ap"]
+    dumped = json.dumps(info)
+    for secret in (ap["ssid"], ap["bssid"], ap["ip"]):
+        assert secret not in dumped
+
+
+def test_robot_info_omits_absent_attrs():
+    p = web.build_payload({"state": "docked", "attributes": {"friendly_name": "Dora"}}, "vacuum.dora_l40", "fixture")
+    assert p["robot_info"] == {}
+
+
+def test_robot_info_dnd_list_and_rssi_only_when_int():
+    attrs = {"dnd": [], "ap": {"ssid": "X", "rssi": "bad"}}
+    info = web.build_payload({"state": "docked", "attributes": attrs}, "e", "fixture")["robot_info"]
+    assert info == {"dnd": []}
