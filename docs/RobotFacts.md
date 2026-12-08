@@ -56,3 +56,8 @@ These facts come from the manufacturer's user manual for the L40 Plus (robot mod
 - Behaviour when offline in every case (only the button cases above are covered).
 - Sharing the robot with a second account.
 - Region options for the app.
+
+## Offline schedules (observed 2026-12-07)
+
+- One observed test: a one-off scheduled task saved while online still ran on time after Wi-Fi was turned off (app showed Offline). The robot appears to keep schedules locally and run them from its own clock.
+- Not established: long term clock drift while offline, whether an online sync is needed after a time zone or daylight saving change, and why one earlier daily task did not run while the robot had been offline since midnight. Treat as open until a repeated test settles it.
