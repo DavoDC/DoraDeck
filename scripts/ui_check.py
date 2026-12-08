@@ -355,15 +355,7 @@ def offline_map_flow(page, out):
     setall = page.get_by_label("Set Per week for every room", exact=True)
     sw, cw = setall.evaluate("e => [e.scrollWidth, e.clientWidth]")
     expect(sw <= cw, "offline: Set all rooms control is clipped (scrollWidth %d, clientWidth %d)" % (sw, cw))
-    for attempt in range(3):  # the live poll re-renders the table; a handle read before that is detached, so scroll the fresh one
-        try:
-            setall.scroll_into_view_if_needed(timeout=3000)
-            break
-        except Exception:
-            if attempt == 2:
-                raise
-            page.wait_for_timeout(500)
-            setall = page.get_by_label("Set Per week for every room", exact=True)
+    setall.scroll_into_view_if_needed()
     page.locator("#roomtab").screenshot(path=str(out / "map-offline-table.png"))
     for name, value in (("Room B", "2"), ("Room A", "7")):  # Daily -> 2, then 1 or 2 -> Daily: a change sticks and the row stays editable
         sel = page.get_by_label("weekly for " + name, exact=True)

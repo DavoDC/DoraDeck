@@ -1718,9 +1718,11 @@ function loadMap() {
 try {  // remember the last tab; storage can be blocked, then the page simply opens on Schedule
   if (!location.hash && TABS.some(function (x) { return x[0] === localStorage.getItem('doradeck.tab'); })) location.hash = localStorage.getItem('doradeck.tab');
 } catch (e) { /* storage blocked */ }
+var lastTab = curTab();  // Map and Map table draw one table: moving between them must not rebuild it under the user
 window.addEventListener('hashchange', function () {
+  var was = lastTab; lastTab = curTab();
   try { localStorage.setItem('doradeck.tab', curTab()); } catch (e) { /* storage blocked */ }
-  renderTop(); if (mapTab()) { loadMap(); liveKick(); } else liveStop();
+  renderTop(); if (mapTab()) { if (!(was === 'map' || was === 'table')) loadMap(); liveKick(); } else liveStop();
   if (S.refocus) { S.refocus = false; var sel = document.querySelector('.tab[aria-selected=true]'); if (sel) sel.focus(); }  // keep the keyboard on the tab bar
 });
 refresh().then(function () {
