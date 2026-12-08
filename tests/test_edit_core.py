@@ -23,6 +23,39 @@ def test_rooms_list_has_ids_and_names():
     assert len(ec.rooms_list(ATTRS)) == 4
 
 
+TWO_MAPS = {
+    "selected_map": "MapB",
+    "rooms": {"MapA": [{"id": 2, "name": "Zone A"}, {"id": 3, "name": "Zone B"}],
+              "MapB": [{"id": 2, "name": "Zone C"}, {"id": 3, "name": "Zone D"}]},
+    "schedule": [],
+}
+
+
+def test_rooms_list_returns_only_the_selected_map_rooms_once_each():
+    out = ec.rooms_list(TWO_MAPS)
+    assert out == [{"id": 2, "name": "Zone C"}, {"id": 3, "name": "Zone D"}]
+
+
+def test_rooms_list_without_selected_map_dedupes_by_id_keeping_first():
+    attrs = copy.deepcopy(TWO_MAPS)
+    del attrs["selected_map"]
+    assert ec.rooms_list(attrs) == [{"id": 2, "name": "Zone A"}, {"id": 3, "name": "Zone B"}]
+
+
+def test_rooms_list_unknown_selected_map_falls_back_deduped():
+    attrs = copy.deepcopy(TWO_MAPS)
+    attrs["selected_map"] = "MapZ"
+    assert ec.rooms_list(attrs) == [{"id": 2, "name": "Zone A"}, {"id": 3, "name": "Zone B"}]
+
+
+def test_plan_edit_by_name_resolves_ids_from_selected_map_only():
+    r = ec.plan_edit(TWO_MAPS, week=(["Zone D"], {}), settings={})
+    assert r["missing"] == []
+    assert r["adds"][0]["rooms"] == [3]
+    r = ec.plan_edit(TWO_MAPS, week=(["Zone A"], {}), settings={})
+    assert r["missing"] == ["Zone A"]
+
+
 def test_next_ids_skips_used_and_counts_up():
     assert ec.next_ids(ATTRS, 2) == [12, 13]
 

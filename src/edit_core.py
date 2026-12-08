@@ -10,10 +10,17 @@ DISPLAY_DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 
 def rooms_list(attrs):
-    out = []
-    for lst in (attrs.get("rooms") or {}).values():
+    """The rooms of the selected map, each id once. With no selected map (or one the rooms do not list) every map feeds it, first map wins a reused id."""
+    maps = attrs.get("rooms") or {}
+    sel = attrs.get("selected_map")
+    lists = [maps[sel]] if sel is not None and sel in maps else list(maps.values())
+    out, seen = [], set()
+    for lst in lists:
         for r in lst or []:
-            out.append({"id": int(r["id"]), "name": r["name"]})
+            rid = int(r["id"])
+            if rid not in seen:
+                seen.add(rid)
+                out.append({"id": rid, "name": r["name"]})
     return out
 
 
