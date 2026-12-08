@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """probe: one read-only screen with the robot, its tasks, next fire times, last sends and log ages.
 
-Usage:  python src/probe.py [--json] [--fixture FILE]
-   or:  python src/dreame_sched.py probe [--json] [--fixture FILE]
+Usage:  python src/probe.py [--json] [--all] [--fixture FILE]
+   or:  python src/dreame_sched.py probe [--json] [--all] [--fixture FILE]
+
+--all adds every robot attribute, grouped by category (text), or as all_attributes (json).
 
 Reads through doradeck_web (Home Assistant GET only, or a saved fixture, or the last cache). Never writes
 anything: not the robot, not Home Assistant, not the cache. Exit 0 when online, offline or with no data;
@@ -30,6 +32,105 @@ TIME_RE = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
 SENT_RE = re.compile(r"\| sent=([^|]*)")
 TASK_ID_RE = re.compile(r"(\d+)-[0-3]-\d{1,2}:\d{2}-")
 LOG_TS_RE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}):\d{2} ")
+
+# --all: every robot attribute, in this order. Anything not matched lands in OTHER, so none is dropped.
+ATTR_ACTIVITY = ("running", "started", "paused", "returning", "cruising", "segment_cleaning", "zone_cleaning",
+                 "spot_cleaning", "mapping", "cleaning_progress", "cleaning_time", "cleaned_area", "task_type",
+                 "vacuum_state")
+ATTR_ALERTS = ("has_error", "faults", "relocation_status", "low_water_warning", "dust_bag_status", "auto_empty_status")
+ATTR_SCHEDULE = ("scheduled_clean", "dnd", "schedule")
+ATTR_MAPS = ("maps", "map_count", "has_saved_map")
+ATTR_CATEGORIES = ("ACTIVITY", "ALERTS", "CONSUMABLES AND STATS", "SCHEDULE-RELATED", "MAPS", "LISTS",
+                   "TIMESTAMPS", "CONFIG", "OTHER")
+ATTR_LIST_LIMIT = 200
+
+
+def attr_category(key, value):
+    """The --all section a robot attribute belongs to. Explicit names first, then name patterns, then type."""
+    if key in ATTR_ACTIVITY:
+        return "ACTIVITY"
+    if key in ATTR_ALERTS:
+        return "ALERTS"
+    if key.endswith("_left") or key.startswith("total_") or key == "cleaning_count":
+        return "CONSUMABLES AND STATS"
+    if key in ATTR_SCHEDULE or key.startswith("off_peak_"):
+        return "SCHEDULE-RELATED"
+    if key in ATTR_MAPS or key.startswith("selected_map"):
+        return "MAPS"
+    if key == "last_updated_time":
+        return "TIMESTAMPS"
+    if key == "capabilities" or key.endswith("_list"):
+        return "LISTS"
+    if isinstance(value, (dict, list)):
+        return "OTHER"
+    return "CONFIG"
+
+
+def _compact(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=str)
+
+
+def _age_of(value, now):
+    """'<value> (<age> ago)' for an epoch number or an ISO time; anything else is shown as it is."""
+    if isinstance(value, bool):
+        return _compact(value)
+    try:
+        if isinstance(value, (int, float)):
+            ts = float(value)
+        elif isinstance(value, str):
+            ts = datetime.fromisoformat(value).timestamp()
+        else:
+            return _compact(value)
+        return f"{_compact(value)} ({age_text(now.timestamp() - ts)} ago)"
+    except (ValueError, OverflowError, OSError):
+        return _compact(value)
+
+
+def attr_value_text(key, value, schedule_chars, now):
+    """One attribute as text: scalars as JSON, lists and dicts compact and cut at ATTR_LIST_LIMIT."""
+    if key == "schedule":
+        return f"decoded above, {schedule_chars} chars"
+    if key == "last_updated_time" and isinstance(value, dict):
+        return "{" + ", ".join(f"{k}: {_age_of(v, now)}" for k, v in value.items()) + "}"
+    if attr_category(key, value) == "MAPS" and isinstance(value, (dict, list)):
+        return f"{len(value)} entries"
+    full = _compact(value)
+    if len(full) > ATTR_LIST_LIMIT:
+        return f"{full[:ATTR_LIST_LIMIT]}... (full length {len(full)})"
+    return full
+
+
+def _attach_all(model, state, want):
+    """With --all, add the raw attributes (schedule left out: it is decoded above) and its length."""
+    if not want:
+        return model
+    attrs = (state or {}).get("attributes") or {}
+    model["all_attributes"] = {k: v for k, v in attrs.items() if k != "schedule"}
+    if "schedule" in attrs:
+        raw = attrs["schedule"]
+        model["schedule_chars"] = len(raw) if isinstance(raw, str) else len(_compact(raw))
+    return model
+
+
+def _all_lines(m):
+    """The --all text section: one key=value line per attribute, under its category."""
+    attrs = m.get("all_attributes") or {}
+    if not attrs and m.get("schedule_chars") is None:
+        return ["all attributes: none in the state read"]
+    now = datetime.fromisoformat(m["generated_at"])
+    items = list(attrs.items())
+    if m.get("schedule_chars") is not None:
+        items.append(("schedule", None))
+    groups = {c: [] for c in ATTR_CATEGORIES}
+    for key, value in items:
+        text = attr_value_text(key, value, m.get("schedule_chars"), now)
+        groups[attr_category(key, value)].append(f"    {key}={text}")
+    lines = [f"all attributes ({len(items)}), grouped by category:"]
+    for category in ATTR_CATEGORIES:
+        if groups[category]:
+            lines.append(category)
+            lines.extend(groups[category])
+    return lines
 
 
 def next_fire(task, now):
@@ -120,8 +221,11 @@ def _model(status, now, **fields):
     return base
 
 
-def collect(settings, fixture=None, cache_dir=None, data_dir=None, now=None):
-    """Gather everything the screen shows. Source order: --fixture file, then live GET, then the cache."""
+def collect(settings, fixture=None, cache_dir=None, data_dir=None, now=None, all_attrs=False):
+    """Gather everything the screen shows. Source order: --fixture file, then live GET, then the cache.
+
+    all_attrs=True also adds every raw robot attribute (see _attach_all).
+    """
     now = now or datetime.now()
     cache_dir = Path(cache_dir) if cache_dir is not None else CACHE_DIR
     data_dir = Path(data_dir) if data_dir is not None else DATA_DIR
@@ -130,7 +234,7 @@ def collect(settings, fixture=None, cache_dir=None, data_dir=None, now=None):
         try:
             state, source = web.load_raw_state(settings, fixture), "fixture"
         except web.SourceError as e:
-            return _model("error", now, reason=str(e), log_ages=log_ages(data_dir, now))
+            return _attach_all(_model("error", now, reason=str(e), log_ages=log_ages(data_dir, now)), None, all_attrs)
     else:
         try:
             state, source = web.load_raw_state(settings), "live"
@@ -142,7 +246,7 @@ def collect(settings, fixture=None, cache_dir=None, data_dir=None, now=None):
                 source = "cache"
     ages = log_ages(data_dir, now)
     if state is None:
-        return _model("no data", now, reason=reason or "no cache file", log_ages=ages)
+        return _attach_all(_model("no data", now, reason=reason or "no cache file", log_ages=ages), None, all_attrs)
 
     payload = web.build_payload(state, settings["entity"], source)
     last = last_sends(data_dir / "logs" / "send-log.log")
@@ -158,11 +262,12 @@ def collect(settings, fixture=None, cache_dir=None, data_dir=None, now=None):
             "next_fire": fires[str(t["id"])], "last_send": last.get(t["id"]),
         })
     settings_seen = payload["robot_settings"]
-    return _model("ok", now, offline=True if source == "cache" else bool(payload["offline"]), source=source,
-                  reason=reason, cache_saved_at=saved_at, robot=payload["robot"], robot_settings=settings_seen,
-                  tasks=tasks, next_fire=fires,
-                  not_exposed=[label for label, key in NOT_EXPOSED if key is None or key not in settings_seen],
-                  log_ages=ages)
+    model = _model("ok", now, offline=True if source == "cache" else bool(payload["offline"]), source=source,
+                   reason=reason, cache_saved_at=saved_at, robot=payload["robot"], robot_settings=settings_seen,
+                   tasks=tasks, next_fire=fires,
+                   not_exposed=[label for label, key in NOT_EXPOSED if key is None or key not in settings_seen],
+                   log_ages=ages)
+    return _attach_all(model, state, all_attrs)
 
 
 def _room_text(r):
@@ -188,7 +293,7 @@ def render_text(m):
     if m["status"] != "ok":
         lines.append("no data" if m["status"] == "no data" else "error")
         lines.append(f"reason: {m['reason']}")
-        return "\n".join(lines + _log_lines(m))
+        return "\n".join(lines + _log_lines(m) + _all_section(m))
     link = "OFFLINE" if m["offline"] else "ONLINE"
     src = f"source {m['source']}"
     if m["source"] == "cache":
@@ -220,15 +325,23 @@ def render_text(m):
         fire = datetime.fromisoformat(t["next_fire"]).strftime("%a %d %b %H:%M") if t["next_fire"] else "-"
         sent = t["last_send"] or "never logged"
         lines.append(f"{t['id']:>4}  {t['time']:<5}  {days:<23}  {state:<7}  {fire:<16}  {sent:<16}  {rooms}")
-    return "\n".join(lines + _log_lines(m))
+    return "\n".join(lines + _log_lines(m) + _all_section(m))
+
+
+def _all_section(m):
+    """[] unless --all was asked for; then a blank line and the attribute section."""
+    if "all_attributes" not in m:
+        return []
+    return [""] + _all_lines(m)
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(prog="probe", description="Read-only view of the robot, tasks and logs.")
     p.add_argument("--json", action="store_true", help="machine-readable output")
+    p.add_argument("--all", action="store_true", help="also show every robot attribute (read-only)")
     p.add_argument("--fixture", metavar="FILE", help="saved state file instead of Home Assistant")
     args = p.parse_args(sys.argv[1:] if argv is None else argv)
-    model = collect(ds.load_settings(), fixture=args.fixture)
+    model = collect(ds.load_settings(), fixture=args.fixture, all_attrs=args.all)
     print(json.dumps(model, indent=2, default=str) if args.json else render_text(model))
     return 1 if model["status"] == "error" else 0
 

@@ -4,6 +4,7 @@ Written before src/probe.py (TDD red). Nothing here reads the real config or the
 """
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime
@@ -278,3 +279,89 @@ def test_probe_runs_standalone_on_the_fixture():
                           capture_output=True, text=True, timeout=60)
     assert proc.returncode == 0, proc.stderr
     assert json.loads(proc.stdout)["source"] == "fixture"
+
+
+# --- --all: every robot attribute (GET only, catch-all so nothing is dropped) ---
+
+ATTR_HEADERS = ("ACTIVITY", "ALERTS", "CONSUMABLES AND STATS", "SCHEDULE-RELATED", "MAPS", "LISTS",
+                "TIMESTAMPS", "CONFIG", "OTHER")
+
+
+def fixture_attrs():
+    return json.loads(FIXTURE.read_text(encoding="utf-8"))["attributes"]
+
+
+def category_of(out, key):
+    """The section header above the line that shows `key=` in the --all text, or None."""
+    header = None
+    for line in out.splitlines():
+        if line in ATTR_HEADERS:
+            header = line
+        elif re.match(rf"\s+{re.escape(key)}=", line):
+            return header
+    return None
+
+
+def test_all_text_shows_every_fixture_attribute(dirs, capsys):
+    rc = probe.main(["--all", "--fixture", str(FIXTURE)])
+    out = capsys.readouterr().out
+    assert rc == 0
+    for key in fixture_attrs():
+        assert re.search(rf"^\s+{re.escape(key)}=", out, re.M), key
+    assert "decoded above, " in out and " chars" in out  # the big schedule string is not dumped
+
+
+def test_all_json_has_every_attribute_except_schedule(dirs, capsys):
+    rc = probe.main(["--all", "--json", "--fixture", str(FIXTURE)])
+    out = json.loads(capsys.readouterr().out)
+    assert rc == 0
+    assert out["all_attributes"] == {k: v for k, v in fixture_attrs().items() if k != "schedule"}
+
+
+def test_unknown_attribute_lands_in_other(dirs, tmp_path, capsys):
+    state = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    state["attributes"]["zz_future_flag"] = {"mode": "new"}  # a non-scalar no category names
+    path = tmp_path / "state.json"
+    path.write_text(json.dumps(state), encoding="utf-8")
+    probe.main(["--all", "--json", "--fixture", str(path)])
+    assert json.loads(capsys.readouterr().out)["all_attributes"]["zz_future_flag"] == {"mode": "new"}
+    probe.main(["--all", "--fixture", str(path)])
+    assert category_of(capsys.readouterr().out, "zz_future_flag") == "OTHER"
+
+
+def test_all_makes_only_get_calls(dirs, monkeypatch, capsys):
+    transport = GetOnlyTransport(FIXTURE.read_bytes())
+    monkeypatch.setattr(ds.urllib.request, "urlopen", transport)
+    rc = probe.main(["--all", "--json"])
+    assert rc == 0
+    assert transport.methods == ["GET"]
+    assert json.loads(capsys.readouterr().out)["all_attributes"]
+
+
+def test_default_output_has_no_all_section(dirs, capsys):
+    probe.main(["--fixture", str(FIXTURE)])
+    assert "all attributes" not in capsys.readouterr().out
+    probe.main(["--json", "--fixture", str(FIXTURE)])
+    assert "all_attributes" not in json.loads(capsys.readouterr().out)
+
+
+def test_all_groups_each_attribute_under_its_category(dirs, capsys):
+    probe.main(["--all", "--fixture", str(FIXTURE)])
+    out = capsys.readouterr().out
+    expected = {"running": "ACTIVITY", "has_error": "ALERTS", "mop_pad_left": "CONSUMABLES AND STATS",
+                "total_cleaning_time": "CONSUMABLES AND STATS", "scheduled_clean": "SCHEDULE-RELATED",
+                "off_peak_charging_start": "SCHEDULE-RELATED", "schedule": "SCHEDULE-RELATED",
+                "maps": "MAPS", "capabilities": "LISTS", "last_updated_time": "TIMESTAMPS",
+                "cleaning_mode": "CONFIG", "rooms": "OTHER"}
+    for key, header in expected.items():
+        assert category_of(out, key) == header, key
+
+
+def test_all_truncates_long_lists_and_shows_full_length(dirs, tmp_path, capsys):
+    state = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    state["attributes"]["capabilities"] = ["x" * 50] * 6
+    path = tmp_path / "state.json"
+    path.write_text(json.dumps(state), encoding="utf-8")
+    probe.main(["--all", "--fixture", str(path)])
+    line = next(ln for ln in capsys.readouterr().out.splitlines() if ln.lstrip().startswith("capabilities="))
+    assert "full length" in line and len(line) < 260
