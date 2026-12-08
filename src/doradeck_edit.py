@@ -184,14 +184,21 @@ def live_payload(vacuum, cam_attrs, generated_at):
             "charger_position": _xy(cam_attrs.get("charger_position")), "generated_at": generated_at}
 
 
+_camera_log_at = [None]  # monotonic time of the last "map camera failed" line: one line per 60 s, not one per poll
+
+
 def live_read(settings):
     """Read-only: the vacuum state and the map camera's attributes (two GETs, nothing is sent to the robot)."""
     ent = settings["entity"]
     vacuum = ds.ha_get("/api/states/" + ent, settings)
     try:  # the map camera is optional here: a missing or failing camera keeps the robot state, positions null
         cam = ds.ha_get("/api/states/camera." + ent.split(".", 1)[1] + "_map", settings).get("attributes") or {}
-    except OSError:  # urllib HTTPError/URLError/timeout; SystemExit (no token) still propagates
+    except (OSError, ValueError) as e:  # urllib HTTPError/URLError/timeout; ValueError = a bad JSON reply; SystemExit (no token) still propagates
         cam = {}
+        now = time.monotonic()
+        if _camera_log_at[0] is None or now - _camera_log_at[0] >= 60:
+            _camera_log_at[0] = now
+            sys.stderr.write(f"{datetime.now():%H:%M:%S} live read: map camera failed ({type(e).__name__}), positions null\n")
     return live_payload(vacuum, cam, datetime.now().isoformat(timespec="seconds"))
 
 

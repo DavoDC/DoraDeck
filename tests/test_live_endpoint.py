@@ -28,6 +28,8 @@ def fake_ha(calls, flags):
             raise OSError("no Home Assistant in this test")
         if flags.get("camera_fail") and path == CAMERA_PATH:
             raise OSError("map camera missing (HTTP 404 in this test)")
+        if flags.get("camera_bad_json") and path == CAMERA_PATH:
+            raise ValueError("Expecting value: line 1 column 1 (char 0) in this test")
         if path == CAMERA_PATH:
             return {"attributes": CAM_ATTRS}
         assert path == VACUUM_PATH, path
@@ -114,6 +116,31 @@ def test_camera_read_failure_keeps_the_robot_state(tmp_path, monkeypatch):
     assert set(out) == KEYS
     assert out["state"] == "docked"
     assert out["robot_position"] is None and out["charger_position"] is None
+
+
+def test_camera_bad_json_reply_keeps_the_robot_state(tmp_path, monkeypatch):
+    calls, flags = [], {"camera_bad_json": True}
+    srv = start(tmp_path, monkeypatch, fake_ha(calls, flags))
+    try:
+        status, out = get_json(srv)
+    finally:
+        stop(srv)
+    assert CAMERA_PATH in calls
+    assert status == 200 and out["ok"] is True
+    assert set(out) == KEYS
+    assert out["state"] == "docked"
+    assert out["robot_position"] is None and out["charger_position"] is None
+
+
+def test_two_camera_failures_inside_60_seconds_log_one_line(tmp_path, monkeypatch, capsys):
+    ed._camera_log_at[0] = None  # the 60 s window is module state: start each test with it closed
+    calls, flags = [], {"camera_bad_json": True}
+    monkeypatch.setattr(ds, "ha_get", fake_ha(calls, flags))
+    ed.live_read(SETTINGS)
+    ed.live_read(SETTINGS)
+    lines = [ln for ln in capsys.readouterr().err.splitlines() if "live read: map camera failed" in ln]
+    assert len(lines) == 1
+    assert "ValueError" in lines[0] and "positions null" in lines[0]
 
 
 def test_vacuum_read_failure_still_gives_503_and_is_not_cached(tmp_path, monkeypatch):
