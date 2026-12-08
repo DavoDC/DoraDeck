@@ -107,8 +107,12 @@ select option{background:#1B2126;color:#E7EBED}
 .order li{display:flex;gap:10px;align-items:center}
 .order li b{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--signal);color:var(--on-signal);font-size:13px}
 .order a{color:var(--signal)}
-#settings-body{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:4px 44px;align-items:start}
-#settings-body .halink,#settings-body .mapnote{grid-column:1/-1;justify-self:start}
+#settings-body{columns:250px;column-gap:28px}
+#settings-body .sgrp{margin:6px 0 0;break-inside:avoid}
+#settings-body .sgrp dl{grid-template-columns:minmax(0,auto) 1fr;column-gap:12px;font-size:14px}
+#settings-body .sgrp dt,#settings-body .sgrp dd{padding:5px 0}
+#settings-body .sgrp dd{overflow-wrap:anywhere}
+#settings-body .halink,#settings-body .mapnote{display:block;column-span:all}
 .sgrp{margin:14px 0 0;min-width:0}
 .sgrp h3{margin:0 0 6px;font-size:15px}
 .sgrp dl{margin:0;display:grid;grid-template-columns:minmax(180px,auto) 1fr;border-top:1px solid var(--rule)}
@@ -1028,18 +1032,31 @@ var SETTING_GROUPS = [
     ['resume_cleaning', 'Resume after charging', 'bool'], ['self_clean', 'Self clean', 'bool']]],
   ['Dock', [['auto_empty_mode', 'Auto empty'], ['auto_dust_collecting', 'Dust collecting', 'bool'], ['auto_drying', 'Drying', 'bool'], ['off_peak_charging', 'Off peak charging', 'bool']]],
   ['Robot', [['volume', 'Volume', 'pct'], ['child_lock', 'Child lock', 'bool'], ['firmware_version', 'Firmware'], ['timezone', 'Time zone']]],
-  ['Wear left', [['main_brush_left', 'Main brush', 'pct'], ['side_brush_left', 'Side brush', 'pct'], ['filter_left', 'Filter', 'pct'], ['sensor_dirty_left', 'Sensors', 'pct']]]
+  ['Wear left', [['main_brush_left', 'Main brush', 'pct'], ['side_brush_left', 'Side brush', 'pct'], ['filter_left', 'Filter', 'pct'], ['sensor_dirty_left', 'Sensors', 'pct'],
+    ['main_brush_time_left', 'Main brush time', 'hrs'], ['side_brush_time_left', 'Side brush time', 'hrs'], ['filter_time_left', 'Filter time', 'hrs'],
+    ['sensor_dirty_time_left', 'Sensors time', 'hrs'], ['mop_pad_time_left', 'Mop pad time', 'hrs']]],
+  ['Last run', [['cleaning_time', 'Cleaning time', 'min'], ['cleaned_area', 'Cleaned area', 'm2'], ['startup_method', 'Started by']], 'info'],
+  ['Lifetime', [['cleaning_count', 'Cleanings'], ['total_cleaned_area', 'Total area', 'm2'], ['total_cleaning_time', 'Total time', 'min2h']], 'info'],
+  ['Status', [['status', 'State'], ['error', 'Error'], ['dust_bag_status', 'Dust bag'], ['water_tank', 'Water tank'], ['auto_empty_status', 'Auto empty now'],
+    ['rssi', 'Wi-Fi signal', 'dbm'], ['voice_packet_id', 'Voice pack']], 'info'],
+  ['Maps', [['map_count', 'Saved maps'], ['maps', 'Names', 'list'], ['dnd', 'Do not disturb', 'list']], 'info']
 ];
 function settingText(v, kind) {
   if (kind === 'bool') return v ? 'On' : 'Off';
   if (kind === 'pct') return v + '%';
+  if (kind === 'hrs') return v + ' h left';
+  if (kind === 'min') return v + ' min';
+  if (kind === 'min2h') return Math.round(v / 60) + ' h';
+  if (kind === 'm2') return v + ' m²';
+  if (kind === 'dbm') return v + ' dBm';
+  if (kind === 'list') return Array.isArray(v) ? (v.length ? v.join(', ') : 'Off') : String(v);
   return String(v);
 }
 function renderSettings() {
   var box = $('settings-body');
   if (!box) return;
   clear(box);
-  var d = S.data, rs = (d && d.robot_settings) || {};
+  var d = S.data, rs = Object.assign({}, (d && d.robot_info) || {}, (d && d.robot_settings) || {});
   if (d && d.ha_device_url) box.appendChild(h('a', {class: 'halink', href: d.ha_device_url, target: '_blank', rel: 'noopener', text: 'Open robot in Home Assistant'}));
   var shown = 0;
   SETTING_GROUPS.forEach(function (g) {

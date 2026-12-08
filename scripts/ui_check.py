@@ -154,10 +154,33 @@ def map_flow(page, out):
     return fails
 
 
+SETTINGS_VIEWPORTS = ((1670, 645), (1280, 720))
+
+
+def settings_flow(page, out):
+    """Open Settings at two viewports: the page must not scroll and no panel may overflow. Returns failures."""
+    fails = []
+    page.get_by_role("tab", name="Settings", exact=True).click()
+    page.wait_for_selector("#settings-body .sgrp", timeout=8000)
+    for w, hgt in SETTINGS_VIEWPORTS:
+        page.set_viewport_size({"width": w, "height": hgt})
+        page.wait_for_timeout(300)
+        m = page.evaluate("""() => ({sh: document.documentElement.scrollHeight, ih: window.innerHeight,
+            bad: [...document.querySelectorAll('#settings-body .sgrp')].filter(e => e.scrollWidth > e.clientWidth + 1).length,
+            n: document.querySelectorAll('#settings-body .sgrp').length})""")
+        print(f"settings {w}x{hgt}: scrollHeight={m['sh']} viewport={m['ih']} panels={m['n']} overflowing={m['bad']}")
+        if m["sh"] > m["ih"]:
+            fails.append(f"settings: page scrolls at {w}x{hgt} ({m['sh']} > {m['ih']})")
+        if m["bad"]:
+            fails.append(f"settings: {m['bad']} panel(s) overflow at {w}x{hgt}")
+        page.screenshot(path=str(out / f"settings-{w}x{hgt}.png"))
+    return fails
+
+
 def main(argv):
     t0 = time.time()
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("page", nargs="?", choices=("edit", "web", "map"), default="edit")
+    ap.add_argument("page", nargs="?", choices=("edit", "web", "map", "settings"), default="edit")
     ap.add_argument("--fixture", default=str(ROOT / "tests" / "fixtures" / "ha_state_sample.json"))
     ap.add_argument("--out", default=str(ROOT / "data" / "ui-check"))
     args = ap.parse_args(argv[1:])
@@ -171,7 +194,7 @@ def main(argv):
     settings = {"url": "http://127.0.0.1:1", "token": "x", "entity": "vacuum.dora_l40"}
     if args.page == "map":
         srv = make_map_server(args.fixture, str(out / "logs"))
-    elif args.page == "edit":  # the Map table (and its room dropdowns) needs a map: the same made-up one as the map check
+    elif args.page in ("edit", "settings"):  # the Map table (and its room dropdowns) needs a map: the same made-up one as the map check
         _isolate()
         srv = doradeck_edit.make_server("127.0.0.1", 0, settings, args.fixture, transport=FakeTransport(), log_dir=str(out / "logs"),
                                         map_source=synthetic_map)  # the fake transport: the review's preview never reads the robot
@@ -196,6 +219,8 @@ def main(argv):
             problems.extend(edit_flow(page, out))
         if args.page == "map":
             problems.extend(map_flow(page, out))
+        if args.page == "settings":
+            problems.extend(settings_flow(page, out))
         for name, width in WIDTHS.items():
             page.set_viewport_size({"width": width, "height": 900})
             page.wait_for_timeout(300)
