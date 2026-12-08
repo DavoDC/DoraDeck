@@ -162,6 +162,34 @@ CURRENT_KEY = "current"
 CURRENT_NAME = "Current map"
 SAVED_PREFIX = re.compile(r"^(?:.*?saved map)?\s*", re.IGNORECASE)  # drops "<device> Saved Map " too
 MAP_TTL = 30
+LIVE_TTL = 5  # seconds one live robot read is reused, so many browser polls cost at most one Home Assistant read per 5 s
+
+
+def _num(v):
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def _xy(p):
+    if isinstance(p, dict) and _num(p.get("x")) is not None and _num(p.get("y")) is not None:
+        return {"x": p["x"], "y": p["y"]}
+    return None
+
+
+def live_payload(vacuum, cam_attrs, generated_at):
+    """The /api/live contract. Camera keys are the Tasshack map camera's real names: vacuum_position is the robot."""
+    attrs = (vacuum or {}).get("attributes") or {}
+    cam_attrs = cam_attrs or {}
+    return {"ok": True, "state": (vacuum or {}).get("state"), "cleaning_time": _num(attrs.get("cleaning_time")),
+            "cleaned_area": _num(attrs.get("cleaned_area")), "robot_position": _xy(cam_attrs.get("vacuum_position")),
+            "charger_position": _xy(cam_attrs.get("charger_position")), "generated_at": generated_at}
+
+
+def live_read(settings):
+    """Read-only: the vacuum state and the map camera's attributes (two GETs, nothing is sent to the robot)."""
+    ent = settings["entity"]
+    vacuum = ds.ha_get("/api/states/" + ent, settings)
+    cam = ds.ha_get("/api/states/camera." + ent.split(".", 1)[1] + "_map", settings).get("attributes") or {}
+    return live_payload(vacuum, cam, datetime.now().isoformat(timespec="seconds"))
 
 
 def active_floor_name(attrs):
@@ -550,6 +578,8 @@ class EditHandler(BaseHTTPRequestHandler):
             self._map(path, parse_qs(urlsplit(self.path).query).get("map", [CURRENT_KEY])[0])
         elif path == "/api/maps":
             self._maps()
+        elif path == "/api/live":
+            self._live()
         elif path in ("/api/state", "/api/plan"):
             saved = saved_state(self.cache_dir)
             try:
@@ -577,6 +607,16 @@ class EditHandler(BaseHTTPRequestHandler):
                 self._json(200, self._plan(state.get("attributes", {}) or {}))
         else:
             self._send(404, "text/plain; charset=utf-8", "not found\n")
+
+    def _live(self):
+        """Read-only robot snapshot for the map marker. Failures answer ok:false and are never cached."""
+        try:
+            payload = live_payload(self._state(), {}, datetime.now().isoformat(timespec="seconds")) if self.fixture else self.live_source()
+        except Exception as e:  # offline or Home Assistant error: plain text here, the detail goes to the log
+            sys.stderr.write(f"{datetime.now():%H:%M:%S} live read failed: {type(e).__name__}: {e}\n")
+            self._json(503, {"ok": False, "error": f"cannot read the robot ({type(e).__name__})"})
+            return
+        self._json(200, payload)
 
     def _body(self):
         try:
@@ -1116,6 +1156,7 @@ def make_server(host, port, settings, fixture, transport=None, snapshot_dir=None
             remembered(lambda: ha_map(settings), cache_dir) if cache_dir else (lambda: ha_map(settings))))),
         "maps_source": staticmethod(maps_source or keyed_cached(lambda _k: list_maps(settings))),
         "saved_source": staticmethod(saved_source or keyed_cached(lambda k: camera_map(settings, k))),
+        "live_source": staticmethod(keyed_cached(lambda _k: live_read(settings), LIVE_TTL)),
         "cache_dir": cache_dir,
         "loader": staticmethod(loader) if loader else None,  # a bare function would bind as a method
         "transport": transport if transport is not None else (OfflineTransport() if fixture else dw.ContainerTransport()),
