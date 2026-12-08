@@ -341,3 +341,38 @@ def test_main_dispatch_usage_and_missing_argument(capsys):
     assert "quotes" in capsys.readouterr().out
     assert d.main(["x", "parse", RAW]) == 0
     assert d.main(["x", "check", RAW]) in (0, 1)
+
+
+def test_loopback_url_rewrites_only_exact_localhost():
+    assert d._loopback_url("http://localhost:8123") == "http://127.0.0.1:8123"
+    assert d._loopback_url("http://LocalHost:8123/api/states/x?a=1") == "http://127.0.0.1:8123/api/states/x?a=1"
+    assert d._loopback_url("http://localhost") == "http://127.0.0.1"
+    assert d._loopback_url("http://homeassistant.local:8123") == "http://homeassistant.local:8123"
+    assert d._loopback_url("http://192.168.1.5:8123") == "http://192.168.1.5:8123"
+    assert d._loopback_url("http://localhost.example.com:8123") == "http://localhost.example.com:8123"
+    assert d._loopback_url("") == ""
+
+
+def test_ha_get_requests_ipv4_loopback_with_auth_header(monkeypatch):
+    seen = {}
+
+    class _Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            return b"{}"
+
+    def fake_urlopen(req, timeout=None):
+        seen["url"] = req.full_url
+        seen["auth"] = req.get_header("Authorization")
+        return _Resp()
+
+    monkeypatch.setattr(d.urllib.request, "urlopen", fake_urlopen)
+    settings = {"url": "http://localhost:8123", "token": "tok123"}
+    assert d.ha_get("/api/states/x", settings) == {}
+    assert seen["url"] == "http://127.0.0.1:8123/api/states/x"
+    assert seen["auth"] == "Bearer tok123"

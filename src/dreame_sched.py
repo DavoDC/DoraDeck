@@ -22,6 +22,7 @@ import os
 import re
 import sys
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -265,12 +266,26 @@ def plan_week(room_ids_by_name, map_id, first_id=20, time_str=PLAN_TIME):
     return out
 
 
+def _loopback_url(url):
+    """Rewrite a host that is exactly 'localhost' to 127.0.0.1.
+
+    Windows urllib tries ::1 first and stalls ~2 s before falling back to IPv4.
+    Any other host, a userinfo part, or no host is returned unchanged.
+    """
+    parts = urllib.parse.urlsplit(url)
+    netloc = parts.netloc
+    if "@" in netloc or parts.hostname != "localhost":
+        return url
+    # netloc is "localhost[:port]" in any case, so the first 9 chars are the host.
+    return urllib.parse.urlunsplit(parts._replace(netloc="127.0.0.1" + netloc[len("localhost"):]))
+
+
 def ha_get(path, settings):
     token = settings["token"]
     if not token or token == "YOUR_LONG_LIVED_TOKEN_HERE":
         raise SystemExit("Set ha_token in config/config.json or DORA_HA_TOKEN "
                          "(create a long-lived token in HA: Profile > Security).")
-    req = urllib.request.Request(settings["url"] + path, headers={"Authorization": "Bearer " + token})
+    req = urllib.request.Request(_loopback_url(settings["url"]) + path, headers={"Authorization": "Bearer " + token})
     with urllib.request.urlopen(req, timeout=10) as r:
         return json.load(r)
 
