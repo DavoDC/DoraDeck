@@ -263,7 +263,7 @@ def test_live_path_makes_only_get_calls(dirs, monkeypatch):
     model = probe.collect(SETTINGS, cache_dir=dirs["cache"], data_dir=dirs["data"], now=NOW)
     assert transport.methods == ["GET"]
     assert model["source"] == "live" and model["offline"] is False and model["tasks"]
-    assert not (dirs["cache"] / "state.json").exists()  # the probe never writes the cache
+    assert (dirs["cache"] / "state.json").exists()  # a live read refreshes the cache, nothing else is written
 
 
 # --- the dreame_sched verb and the standalone script ---
@@ -431,3 +431,42 @@ def test_brief_is_one_status_line(dirs, capsys):
     assert rc == 0, err
     assert len(out.strip().splitlines()) == 1, out
     assert re.fullmatch(r"robot ONLINE \| state .+ \| battery .+ \| tasks \d+ \| next fire .+", out.strip()), out
+
+
+# --- slice 2: read budget. Default reads use data/cache/state.json for 30 s; --live forces the one GET ---
+
+def test_three_runs_within_30s_make_one_get(dirs, monkeypatch, capsys):
+    transport = GetOnlyTransport(FIXTURE.read_bytes())
+    monkeypatch.setattr(ds.urllib.request, "urlopen", transport)
+    sources = []
+    for _ in range(3):
+        rc, out, err = run_main(["--json"], capsys)
+        assert rc == 0, err
+        sources.append(json.loads(out)["source"])
+    assert transport.methods == ["GET"], transport.methods
+    assert sources == ["live", "cache", "cache"]
+    rc, out, err = run_main(["--json", "--live"], capsys)
+    assert rc == 0, err
+    assert json.loads(out)["source"] == "live"
+    assert transport.methods == ["GET", "GET"], transport.methods
+
+
+def test_stale_cache_is_refreshed_with_one_get(dirs, monkeypatch, capsys):
+    dirs["cache"].mkdir(parents=True)
+    path = dirs["cache"] / "state.json"
+    path.write_text(json.dumps({"saved_at": "2026-12-08T11:00:00", "state": json.loads(FIXTURE.read_text(encoding="utf-8"))}),
+                    encoding="utf-8")
+    old = datetime.now().timestamp() - 60
+    os.utime(path, (old, old))
+    transport = GetOnlyTransport(FIXTURE.read_bytes())
+    monkeypatch.setattr(ds.urllib.request, "urlopen", transport)
+    rc, out, err = run_main(["--json"], capsys)
+    assert rc == 0, err
+    assert json.loads(out)["source"] == "live"
+    assert transport.methods == ["GET"], transport.methods
+
+
+def test_fixture_reads_never_touch_the_cache(dirs, capsys):
+    rc, out, err = run_main(["--json", "--fixture", str(FIXTURE)], capsys)
+    assert rc == 0, err
+    assert not (dirs["cache"] / "state.json").exists()

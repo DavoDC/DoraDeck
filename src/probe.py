@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
 """probe: one read-only screen with the robot, its tasks, next fire times, last sends and log ages.
 
-Usage:  python src/probe.py [--json] [--all] [--brief] [--audit] [--width N] [--fixture FILE]
+Usage:  python src/probe.py [--json] [--all] [--brief] [--audit] [--live] [--width N] [--fixture FILE]
    or:  python src/dreame_sched.py probe [--json] [--all] [--fixture FILE]
 
 --all adds every robot attribute, grouped by category (text), or as all_attributes (json).
 --brief prints one status line. --audit prints only the gaps between the raw state and the probe, or "audit ok".
 --width N cuts every text line to N chars (default 200; JSON is not cut).
 
-Reads through doradeck_web (Home Assistant GET only, or a saved fixture, or the last cache). Never writes
-anything: not the robot, not Home Assistant, not the cache. Exit 0 when online, offline or with no data;
-exit 1 only when an explicit --fixture file cannot be read.
+Reads through doradeck_web (Home Assistant GET only, or a saved fixture, or the last cache). A cache
+read under 30 s old is used with no HTTP call; otherwise one GET refreshes data/cache/state.json. --live
+forces that one GET. Never writes to the robot or to Home Assistant. The only file it writes is the cache.
+Exit 0 when online, offline or with no data; exit 1 only when an explicit --fixture file cannot be read.
 """
 import argparse
 import json
+import os
 import re
 import sys
 from datetime import datetime, timedelta
@@ -203,6 +205,9 @@ def log_ages(data_dir, now):
     return out
 
 
+CACHE_WINDOW_S = 30  # a default read reuses the cache file for this many seconds
+
+
 def read_cache(cache_dir):
     """(state, saved_at) from data/cache/state.json, or None when the file is missing or garbled."""
     try:
@@ -214,6 +219,28 @@ def read_cache(cache_dir):
     return None
 
 
+def cache_is_fresh(cache_dir, now):
+    """True when the cache file was written 0 to CACHE_WINDOW_S seconds before `now`. A future date is not fresh."""
+    try:
+        mtime = (Path(cache_dir) / "state.json").stat().st_mtime
+    except OSError:
+        return False
+    return 0 <= now.timestamp() - mtime < CACHE_WINDOW_S
+
+
+def write_cache(cache_dir, state, now):
+    """Replace data/cache/state.json whole (temp file, then rename). A write failure is ignored: the screen still shows the read."""
+    path = Path(cache_dir) / "state.json"
+    tmp = path.with_suffix(".json.tmp")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(json.dumps({"saved_at": now.isoformat(timespec="seconds"), "state": state},
+                                  ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
 def _model(status, now, **fields):
     base = {"status": status, "ok": status == "ok", "offline": True, "source": None, "reason": None,
             "cache_saved_at": None, "generated_at": now.isoformat(timespec="seconds"), "robot": None,
@@ -223,10 +250,11 @@ def _model(status, now, **fields):
     return base
 
 
-def collect(settings, fixture=None, cache_dir=None, data_dir=None, now=None, all_attrs=False, raw_out=None):
-    """Gather everything the screen shows. Source order: --fixture file, then live GET, then the cache.
+def collect(settings, fixture=None, cache_dir=None, data_dir=None, now=None, all_attrs=False, raw_out=None,
+            live=False):
+    """Gather everything the screen shows. Source order: --fixture file, then a fresh cache, then one live GET, then the cache.
 
-    all_attrs=True also adds every raw robot attribute (see _attach_all).
+    live=True skips the fresh-cache step. all_attrs=True also adds every raw robot attribute (see _attach_all).
     raw_out, a dict, receives the raw state under "state" (for --audit).
     """
     now = now or datetime.now()
@@ -239,14 +267,21 @@ def collect(settings, fixture=None, cache_dir=None, data_dir=None, now=None, all
         except web.SourceError as e:
             return _attach_all(_model("error", now, reason=str(e), log_ages=log_ages(data_dir, now)), None, all_attrs)
     else:
-        try:
-            state, source = web.load_raw_state(settings), "live"
-        except web.SourceError as e:
-            reason = str(e)
+        if not live and cache_is_fresh(cache_dir, now):
             cached = read_cache(cache_dir)
             if cached:
                 state, saved_at = cached
                 source = "cache"
+        if state is None:
+            try:
+                state, source = web.load_raw_state(settings), "live"
+                write_cache(cache_dir, state, now)
+            except web.SourceError as e:
+                reason = str(e)
+                cached = read_cache(cache_dir)
+                if cached:
+                    state, saved_at = cached
+                    source = "cache"
     ages = log_ages(data_dir, now)
     if raw_out is not None:
         raw_out["state"] = state
@@ -267,7 +302,7 @@ def collect(settings, fixture=None, cache_dir=None, data_dir=None, now=None, all
             "next_fire": fires[str(t["id"])], "last_send": last.get(t["id"]),
         })
     settings_seen = payload["robot_settings"]
-    model = _model("ok", now, offline=True if source == "cache" else bool(payload["offline"]), source=source,
+    model = _model("ok", now, offline=True if (source == "cache" and reason) else bool(payload["offline"]), source=source,
                    reason=reason, cache_saved_at=saved_at, robot=payload["robot"], robot_settings=settings_seen,
                    tasks=tasks, next_fire=fires,
                    not_exposed=[label for label, key in NOT_EXPOSED if key is None or key not in settings_seen],
@@ -388,6 +423,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(prog="probe", description="Read-only view of the robot, tasks and logs.")
     p.add_argument("--json", action="store_true", help="machine-readable output")
     p.add_argument("--all", action="store_true", help="also show every robot attribute (read-only)")
+    p.add_argument("--live", action="store_true", help="always read Home Assistant once (skip the 30 s cache)")
     p.add_argument("--brief", action="store_true", help="one status line")
     p.add_argument("--audit", action="store_true", help="print only gaps against the raw state; exit 1 if any")
     p.add_argument("--width", type=int, default=200, metavar="N", help="cut every text line to N chars (default 200)")
@@ -396,7 +432,8 @@ def main(argv=None):
     if args.width < 1:
         p.error("--width must be at least 1")
     raw = {}
-    model = collect(ds.load_settings(), fixture=args.fixture, all_attrs=args.all or args.audit, raw_out=raw)
+    model = collect(ds.load_settings(), fixture=args.fixture, all_attrs=args.all or args.audit, raw_out=raw,
+                    live=args.live)
     if args.audit:
         if model["status"] != "ok":
             gaps = [f"no state to audit: {model['reason'] or model['status']}"]
