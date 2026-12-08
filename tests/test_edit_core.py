@@ -27,6 +27,15 @@ def test_next_ids_skips_used_and_counts_up():
     assert ec.next_ids(ATTRS, 2) == [12, 13]
 
 
+def test_delete_row_room_names_follow_selected_map():
+    attrs = copy.deepcopy(ATTRS)
+    attrs["selected_map"] = "MapA"
+    attrs["rooms"] = {"MapA": [{"id": 2, "name": "Zone B"}, {"id": 11, "name": "Zone D"}],
+                      "MapB": [{"id": 2, "name": "Room 2"}, {"id": 11, "name": "Room 11"}]}
+    r = ec.preview(attrs, [], [5])
+    assert r["deletes"][0]["room_names"] == ["Zone B", "Zone D"]
+
+
 def test_preview_builds_strings_and_names():
     r = ec.preview(ATTRS, [{"days": ["Mon"], "time": "13:00", "rooms": [2, 11, 9]}], [11])
     assert r["ok"] is True

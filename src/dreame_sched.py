@@ -140,30 +140,39 @@ def repeats_to_days(mask):
     return [DAY_NAMES[i] for i, ch in enumerate(mask) if ch == "1"]
 
 
-def decode_options(options, rooms):
+def room_names(rooms, selected_map=None):
+    """{room id: name} from the HA `rooms` attribute. Every map feeds the dict (a reused id keeps the
+    last map's name, the old behaviour); the selected map's own names then win for the ids it lists."""
+    maps = rooms or {}
+    names = {}
+    for lst in maps.values():
+        for r in lst or []:
+            names[int(r["id"])] = r["name"]
+    if selected_map in maps:
+        for r in maps[selected_map] or []:
+            names[int(r["id"])] = r["name"]
+    return names
+
+
+def decode_options(options, rooms, selected_map=None):
     """Decode a task's options list. None means Global cleaning (all rooms).
 
     Each room option is an integer: low byte = room id, byte 2 = flags (0x11 constant, shown raw),
     byte 3 = suction (0 Quiet, 1 Standard, 2 Intense, 3 Max), top byte 0x43; cycles are the low nibble of byte 2. Names come from the HA `rooms` attribute
-    shaped {"MapName": [{"id": 2, "name": "Zone A"}, ...]}.
+    shaped {"MapName": [{"id": 2, "name": "Zone A"}, ...]}; pass the robot's selected map name to name rooms from that map first.
     """
     if options is None:
         return {"global": True, "rooms": [], "room_count": 0, "flags": None}
-    names = {}
-    for lst in (rooms or {}).values():
-        for r in lst or []:
-            names[int(r["id"])] = r["name"]
+    names = room_names(rooms, selected_map)
     room_list = []
-    count = 0
     flags = None
     for opt in options:
         value = int(opt)
         room_id = value & 0xFF
         flags = hex((value >> 8) & 0xFF)
-        count = (value >> 16) & 0xFF
         room_list.append({"id": room_id, "name": names.get(room_id, f"Room {room_id}"),
                           "suction": (value >> 16) & 0xFF, "cycles": (value >> 8) & 0x0F})
-    return {"global": False, "rooms": room_list, "room_count": count, "flags": flags}
+    return {"global": False, "rooms": room_list, "room_count": len(room_list), "flags": flags}
 
 
 # --- dry-run builder: produces strings only, nothing here talks to the robot ---

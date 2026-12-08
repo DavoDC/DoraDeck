@@ -77,7 +77,7 @@ def preview(attrs, adds, deletes, edits=(), reasons=None):
     """Validate a draft. `reasons` = {"deletes": {task id: why}}; adds and edits carry their own optional "reason".
     Every row comes back with a short reason, and delete rows name their rooms."""
     del_reasons = (reasons or {}).get("deletes") or {}
-    names = {r["id"]: r["name"] for r in rooms_list(attrs)}
+    names = ds.room_names(attrs.get("rooms"), attrs.get("selected_map"))
     existing = {t["id"]: t for t in _tasks(attrs)}
     errors, warnings, new_tasks, dels, edited = [], [], [], [], []
     ids = next_ids(attrs, len(adds))

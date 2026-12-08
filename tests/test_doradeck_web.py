@@ -28,6 +28,18 @@ def test_placeholder_token_is_a_clear_error_and_never_echoed():
     assert placeholder not in str(e.value)
 
 
+def test_build_payload_names_rooms_from_selected_map():
+    # Synthetic two-map rooms: ids 2 and 3 exist on both maps; MapB (placeholders) is listed last.
+    rooms = {"MapA": [{"id": 2, "name": "Zone B"}, {"id": 3, "name": "Zone C"}],
+             "MapB": [{"id": 2, "name": "Room 2"}, {"id": 3, "name": "Room 3"}]}
+    opts = [str(2 | (0x11 << 8) | (2 << 16) | (0x43 << 24)), str(3 | (0x11 << 8) | (1 << 16) | (0x43 << 24))]
+    attrs = {"friendly_name": "Dora L40", "selected_map": "MapA", "rooms": rooms,
+             "schedule": [{"id": 1, "enabled": True, "invalid": False, "time": "13:00", "repeats": "1111111",
+                           "once": False, "map_id": "1", "suction_level": 1, "water_volume": 0, "options": opts}]}
+    data = web.build_payload({"state": "docked", "attributes": attrs}, "vacuum.dora_l40", "fixture")
+    assert [r["name"] for r in data["tasks"][0]["rooms"]] == ["Zone B", "Zone C"]
+
+
 def test_provenance_build_has_repo_sha_and_date():
     b = web.BUILD
     assert b["repo"] == "DoraDeck"

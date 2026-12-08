@@ -122,6 +122,36 @@ def test_decode_options_unknown_room_id_keeps_number():
     assert o["rooms"] == [{"id": 3, "name": "Room 3", "suction": 2, "cycles": 1}]
 
 
+# Synthetic two-map fixture: both maps reuse ids 2 and 3; MapB (placeholder names) is listed LAST.
+TWO_MAPS = {"MapA": [{"id": 2, "name": "Zone B"}, {"id": 3, "name": "Zone C"}],
+            "MapB": [{"id": 2, "name": "Room 2"}, {"id": 3, "name": "Room 3"}, {"id": 4, "name": "Hall"}]}
+
+
+def _opt(rid, suction, cycles=1):
+    """Room option int as the robot writes it: id, flags 0x10|cycles, suction, top byte 0x43."""
+    return str(rid | ((0x10 | cycles) << 8) | (suction << 16) | (0x43 << 24))
+
+
+def test_decode_options_names_come_from_selected_map_a():
+    o = d.decode_options([_opt(2, 2), _opt(3, 2)], TWO_MAPS, "MapA")
+    assert [r["name"] for r in o["rooms"]] == ["Zone B", "Zone C"]
+
+
+def test_decode_options_names_come_from_selected_map_b():
+    o = d.decode_options([_opt(2, 2), _opt(3, 2)], TWO_MAPS, "MapB")
+    assert [r["name"] for r in o["rooms"]] == ["Room 2", "Room 3"]
+
+
+def test_decode_options_unknown_id_falls_back_to_other_map_name():
+    o = d.decode_options([_opt(4, 2)], TWO_MAPS, "MapA")
+    assert [r["name"] for r in o["rooms"]] == ["Hall"]
+
+
+def test_decode_options_room_count_counts_rooms_not_suction():
+    o = d.decode_options([_opt(2, 2), _opt(3, 0), _opt(4, 1)], TWO_MAPS)
+    assert o["room_count"] == 3
+
+
 def test_global_fixture_task_is_global():
     t = d.parse_schedule("11-1-14:00-0100000-1-0-0-0-0")[0]
     assert d.decode_options(t["options"], ROOMS)["global"] is True

@@ -107,7 +107,7 @@ def build_payload(state, entity, source):
     for t in ds.tasks_from_attribute(attrs.get(sched_key) if sched_key else None):
         try:
             days = ds.repeats_to_days(t["repeats"])
-            opts = ds.decode_options(t["options"], rooms)
+            opts = ds.decode_options(t["options"], rooms, attrs.get("selected_map"))
             decode_error = None
         except (ValueError, KeyError, TypeError):
             days, decode_error = [], "undecodable"
