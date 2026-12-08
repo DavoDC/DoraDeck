@@ -50,6 +50,13 @@ def test_pill_css_is_steady_and_readable():
     assert "pointer-events:none" in rule
 
 
+def test_pill_sits_top_left_clear_of_zoom_buttons():
+    rule = css_rule(".livepill")
+    assert "left:8px" in rule
+    assert "translateX(-50%)" not in rule
+    assert "max-width:calc(100% - 64px)" in rule
+
+
 def test_pill_keeps_accessible_text():
     assert "Cleaning: " in HTML and "square metres" in HTML
     assert "aria-label" in HTML[HTML.index("livepill"):]
