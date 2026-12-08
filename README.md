@@ -38,11 +38,13 @@ Optional: copy `config/planner.example.json` to `config/planner.json` for the re
 python src/dreame_sched.py parse "<raw schedule string>"
 python src/dreame_sched.py read
 python src/dreame_sched.py check "<raw schedule string>"
+python src/dreame_sched.py probe [--json] [--fixture FILE]
 ```
 
 - `parse` decodes the raw string into a table of tasks.
 - `read` fetches the vacuum entity from Home Assistant and prints any schedule attributes.
 - `check` compares the decoded tasks with a planned run time.
+- `probe` is a read-only one-screen view: robot, tasks with room names, next fire times, last sends and log ages. `--json` for machine use.
 
 The editor has a windowless launcher. Double-click `scripts/DoraDeck.bat`, or from a terminal:
 

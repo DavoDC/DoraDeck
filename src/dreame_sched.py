@@ -6,6 +6,7 @@ Commands (no command ever writes to the robot):
   read                            fetch the vacuum entity from local Home Assistant, print any schedule attributes
   check "<raw>"                   compare decoded tasks to the plan in cleaning-schedule.md (times only)
   build                           DRY RUN: read room ids from HA, print the 7 planned task strings, send nothing
+  probe [--json] [--fixture FILE] read-only one-screen view: robot, tasks, next fire, last sends, log ages (src/probe.py)
 
 Format source: Tasshack/dreame-vacuum device.py _schedule_changed (MIT):
   tasks joined by ';', each  id-state-time-repeats-once-map_id-suction-water-options
@@ -301,6 +302,9 @@ def cmd_build():
 def main(argv):
     if len(argv) >= 2 and argv[1] == "build":
         return cmd_build()
+    if len(argv) >= 2 and argv[1] == "probe":
+        import probe  # lazy: probe imports this module, so a top-level import would be circular
+        return probe.main(argv[2:])
     if len(argv) < 2 or argv[1] not in ("parse", "read", "check"):
         print(__doc__)
         return 2
