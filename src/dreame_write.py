@@ -210,14 +210,25 @@ def set_cleaning_sequence(settings, ids, previous, snapshot_dir=SNAPSHOT_DIR, po
 ROOM_SERVICE = "/api/services/dreame_vacuum/vacuum_set_custom_cleaning"  # fields seen via GET /api/services on this install
 
 
-def set_room_cleaning(settings, room_id, suction=None, cycles=None, post=None, cleaning_mode=None):
+BUSY_STATES = frozenset({"cleaning", "returning", "segment_cleaning", "zone_cleaning", "spot_cleaning"})
+
+
+def robot_busy(state):
+    """True while the vacuum is moving or cleaning (a lowercase HA state string). None or any other state is not busy."""
+    return state in BUSY_STATES
+
+
+def set_room_cleaning(settings, room_id, suction=None, cycles=None, post=None, cleaning_mode=None, robot_state=None):
     """Set one room's suction (0-3) and cleaning passes (1-3) ON THE ROBOT, so the Dreame app shows the same values.
 
     One Home Assistant service call; only the values given are sent. `post(path, body)` is injectable for tests.
     cleaning_mode is the one-way door: the only value ever sent is 0 (Vac). Any other mode is refused before any post,
-    and a mode is never sent with a guessed suction or passes (the service needs both, so the caller passes the room's own)."""
+    and a mode is never sent with a guessed suction or passes (the service needs both, so the caller passes the room's own).
+    robot_state is the vacuum's current HA state; while the robot is busy the write is refused before any post."""
     import json
     import urllib.request
+    if robot_busy(robot_state):
+        raise WriteRefused("Dora is cleaning right now, so the setting was not sent. Try again when she is docked.")
     if cleaning_mode is not None:
         if not (isinstance(cleaning_mode, int) and not isinstance(cleaning_mode, bool) and cleaning_mode == 0):
             raise WriteRefused("DoraDeck only moves rooms toward Vac.")

@@ -1004,7 +1004,8 @@ class EditHandler(BaseHTTPRequestHandler):
                         self._json(409, {"ok": False, "error": "Current suction and passes are unknown, so the mode was not sent."})
                         return
                     t0 = time.time()
-                    res = dw.set_room_cleaning(self.settings, ids[0], su, cy, post=getattr(self, "order_post", None), cleaning_mode=0)
+                    res = dw.set_room_cleaning(self.settings, ids[0], su, cy, post=getattr(self, "order_post", None), cleaning_mode=0,
+                                               robot_state=(state or {}).get("state"))
                     self._room_log(name, ids[0], "mode", 0, "ok", f"{res.get('body')} status {res.get('status')} in {time.time() - t0:.1f}s")
                 except dw.WriteRefused as e:
                     self._room_log(name, ids[0], "mode", 0, "FAILED", getattr(e, "detail", "") or str(e))
@@ -1061,7 +1062,8 @@ class EditHandler(BaseHTTPRequestHandler):
                         if len(ids) == 1:
                             su, cy = cur
                             t0 = time.time()
-                            res = dw.set_room_cleaning(self.settings, ids[0], su, cy, post=getattr(self, "order_post", None))
+                            res = dw.set_room_cleaning(self.settings, ids[0], su, cy, post=getattr(self, "order_post", None),
+                                                       robot_state=(state or {}).get("state"))
                             self._room_log(name, ids[0], field, value, "ok", f"{res.get('body')} status {res.get('status')} in {time.time() - t0:.1f}s")
                             out["robot"] = True
                             if reset:
