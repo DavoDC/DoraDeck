@@ -36,14 +36,20 @@ def test_poll_intervals_and_backoff_are_the_spec_values():
         assert re.search(r"\b" + ms + r"\b", HTML), ms + " ms interval missing"
 
 
-def test_marker_class_present_and_capped_at_20px_in_css():
+def test_marker_is_a_true_scale_white_robot_svg_with_a_visible_floor():
     assert "robotdot" in HTML
     rule = css_rule(".robotdot")
-    for axis in ("width", "height"):
-        m = re.search(axis + r":(\d+)px", rule)
-        assert m, axis + " is not a px size in the robotdot rule"
-        assert int(m.group(1)) <= 20, axis + " is over the 20 px cap"
-    assert "#fff" in rule.lower() or "#ffffff" in rule.lower() or "white" in rule.lower()
+    m = re.search(r"min-width:(\d+)px", rule)
+    assert m and 8 <= int(m.group(1)) <= 20, "the marker needs a min-width of about 10 px so it stays visible"
+    assert "max-width" in rule
+    assert "robotSvg()" in HTML and "'lidar'" in HTML and "#fff" in HTML.lower()
+    assert "350 * LIVE.unit" in HTML, "the robot is drawn at true scale from the map's px per unit"
+
+
+def test_dock_icon_is_a_green_disc_with_a_white_bolt():
+    assert "dockicon" in HTML and "dockSvg()" in HTML
+    assert "#22c55e" in HTML and "'bolt'" in HTML and "'dockdisc'" in HTML
+    assert re.search(r"width:18px", css_rule(".dockicon"))
 
 
 def test_trail_is_a_white_polyline_capped_at_600_points():

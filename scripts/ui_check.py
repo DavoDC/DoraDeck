@@ -77,6 +77,9 @@ ROOM_BOXES = {  # id: (name, pixel box x0, y0, x1, y1, colour index); one room p
 ROOM_RGB = {0: (171, 199, 248), 1: (249, 224, 125), 2: (184, 227, 255), 3: (184, 217, 141)}  # the robot's four room colours
 
 
+BAKED_ROBOT, BAKED_DOCK = (117, 117, 117, 255), (43, 218, 130, 255)
+
+
 def synthetic_map():
     """A made-up map: (camera attributes, PNG bytes). Calibration: 1000 vacuum units = 80 px, x runs down, y runs right."""
     from PIL import Image, ImageDraw
@@ -89,9 +92,12 @@ def synthetic_map():
                            "x0": (y0 - 20) / 0.08, "y0": (x0 - 20) / 0.08, "x1": (y1 - 20) / 0.08, "y1": (x1 - 20) / 0.08}
         rooms[str(rid)].update(x=(rooms[str(rid)]["x0"] + rooms[str(rid)]["x1"]) / 2,  # the seed inside the room: planner.measure_areas needs it
                                y=(rooms[str(rid)]["y0"] + rooms[str(rid)]["y1"]) / 2)
+    for (cx, cy, r, col) in ((140, 140, 29, BAKED_ROBOT), (44, 180, 28, BAKED_DOCK)):  # the icons the integration paints into its image
+        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=col)
     buf = io.BytesIO()
     im.save(buf, "PNG")
-    cam = {"calibration_points": [{"vacuum": {"x": 0, "y": 0}, "map": {"x": 20, "y": 20}},
+    cam = {"vacuum_position": {"x": 1500, "y": 1500, "a": 0}, "charger_position": {"x": 2000, "y": 300, "a": 0},
+           "calibration_points": [{"vacuum": {"x": 0, "y": 0}, "map": {"x": 20, "y": 20}},
                                   {"vacuum": {"x": 1000, "y": 0}, "map": {"x": 20, "y": 100}},
                                   {"vacuum": {"x": 0, "y": 1000}, "map": {"x": 100, "y": 20}}], "rooms": rooms}
     return cam, buf.getvalue()
@@ -166,6 +172,33 @@ def make_map_server(fixture, out):
     return srv, state
 
 
+def icon_checks(page, expect, tag):
+    """The page's own white robot and green dock replace the icons baked into the PNG: both SVGs exist once, neither is
+    a big marker, and the served PNG has no grey robot disc or green dock disc left at their positions."""
+    from PIL import Image
+    for _ in range(40):  # the saved-position robot is drawn with the map, the live one a moment later
+        if page.locator(".mapwrap .robotdot svg").count() == 1:
+            break
+        page.wait_for_timeout(100)
+    expect(page.locator(".mapwrap .robotdot").count() == 1, tag + ": robot marker count is not 1")
+    expect(page.locator(".mapwrap .robotdot svg").count() == 1, tag + ": robot SVG missing")
+    expect(page.locator(".mapwrap .robotdot svg .lidar").count() == 1, tag + ": robot SVG has no lidar bump")
+    expect(page.locator(".mapwrap .dockicon").count() == 1, tag + ": dock marker count is not 1")
+    expect(page.locator(".mapwrap .dockicon svg circle.dockdisc").count() == 1, tag + ": dock SVG has no green disc")
+    expect(page.locator(".mapwrap .dockicon svg path.bolt").count() == 1, tag + ": dock SVG has no lightning bolt")
+    for sel in (".mapwrap .robotdot", ".mapwrap .dockicon"):
+        box = page.locator(sel).first.bounding_box() if page.locator(sel).count() else None
+        expect(bool(box) and 8 <= box["width"] <= 60, tag + ": " + sel + " is not a small marker (" + str(box and box["width"]) + " px)")
+    base = page.url.split("#")[0]
+    m = page.request.get(base + "api/map").json()
+    img = Image.open(io.BytesIO(page.request.get(base + "api/map.png").body())).convert("RGBA")
+    for key, col in (("robot", BAKED_ROBOT), ("charger", BAKED_DOCK)):
+        pt = m.get(key)
+        expect(bool(pt), tag + ": /api/map has no " + key + " position")
+        if pt:
+            expect(img.getpixel((pt["x"], pt["y"])) != col, tag + ": the baked " + key + " disc is still in the served map")
+
+
 def map_flow(page, out, robot):
     """Open Map, read the floor names, view the other floor, open the switch dialog and cancel it. Returns failures."""
     fails = []
@@ -185,10 +218,11 @@ def map_flow(page, out, robot):
     expect(dot.count() == 1, "robot marker missing on the live map")
     if dot.count() == 1:
         box = dot.bounding_box()
-        expect(bool(box) and box["width"] <= 20, "robot marker is wider than 20 px")
+        expect(bool(box) and box["width"] <= 60, "robot marker is wider than 60 px")
     expect(page.locator(".mapwrap .livepill").count() == 1, "progress pill missing while cleaning")
     expect(page.locator(".mapwrap .tag").count() >= 4, "room labels missing on the live map")
     expect(page.get_by_role("button", name="FirstMap").count() == 1, "floor tab is not shown as FirstMap")
+    icon_checks(page, expect, "online")
     page.screenshot(path=str(out / "map-live.png"))
     # the live marker follows the fake read: two inside points extend the trail, a point far outside hides the marker
     def set_robot(x, y):
@@ -245,7 +279,8 @@ def offline_map_flow(page, out):
     except Exception:
         expect(False, "offline: no 503 from /api/live on the Map view within 7 s")
     page.wait_for_selector(".mapwrap.ready", timeout=8000)
-    expect(page.locator(".mapwrap .robotdot").count() == 0, "offline: robot marker is drawn on the map while the robot is offline")
+    icon_checks(page, expect, "offline")  # offline the robot and dock still show, at the saved positions
+    page.screenshot(path=str(out / "map-offline.png"))
     expect(page.locator(".mapwrap .livepill").count() == 0, "offline: progress pill is shown while the robot is offline")
     page.get_by_role("tab", name="Map table", exact=True).click()
     room = page.get_by_label("suction for Room A", exact=True)
