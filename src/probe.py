@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """probe: one read-only screen with the robot, its tasks, next fire times, last sends and log ages.
 
-Usage:  python src/probe.py [--json] [--all] [--brief] [--audit] [--live] [--width N] [--fixture FILE] [--history-fixture FILE]
-   or:  python src/dreame_sched.py probe [--json] [--all] [--fixture FILE]
+Usage:  python src/probe.py [--json] [--all] [--raw] [--brief] [--audit] [--live] [--width N] [--fixture FILE] [--history-fixture FILE]
+   or:  python src/dreame_sched.py probe [--json] [--all] [--raw] [--fixture FILE]
 
 --all adds every robot attribute, grouped by category (text), or as all_attributes (json).
+--all masks Wi-Fi and network details (ap ssid, bssid, ip; keys mac; IPv4-looking strings). --raw shows them.
 --brief prints one status line. --audit prints only the gaps between the raw state and the probe, or "audit ok".
 --width N cuts every text line to N chars (default 200; JSON is not cut).
 
@@ -53,6 +54,9 @@ ATTR_MAPS = ("maps", "map_count", "has_saved_map")
 ATTR_CATEGORIES = ("ACTIVITY", "ALERTS", "CONSUMABLES AND STATS", "SCHEDULE-RELATED", "MAPS", "LISTS",
                    "TIMESTAMPS", "CONFIG", "OTHER")
 ATTR_LIST_LIMIT = 200
+MASK_KEYS = ("ssid", "bssid", "ip", "mac")  # --all hides these keys unless --raw
+HIDDEN = "hidden"
+IPV4_RE = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
 
 
 def attr_category(key, value):
@@ -122,19 +126,38 @@ def _attach_all(model, state, want):
     return model
 
 
-def _all_lines(m):
-    """The --all text section: one key=value line per attribute, under its category."""
+def mask_value(value):
+    """A copy of an --all value with network details hidden: keys in MASK_KEYS and IPv4-looking strings become 'hidden'."""
+    if isinstance(value, dict):
+        return {k: HIDDEN if k in MASK_KEYS else mask_value(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [mask_value(v) for v in value]
+    if isinstance(value, str) and IPV4_RE.search(value):
+        return HIDDEN
+    return value
+
+
+def ap_signal_text(ap):
+    """The --all text for the Wi-Fi attribute ap when masked: its signal only."""
+    return f"rssi={_compact(ap.get('rssi'))} (ssid, bssid, ip hidden)"
+
+
+def _all_lines(m, raw=False):
+    """The --all text section: one key=value line per attribute, under its category. Masked unless raw."""
     attrs = m.get("all_attributes") or {}
     if not attrs and m.get("schedule_chars") is None:
         return ["all attributes: none in the state read"]
     now = datetime.fromisoformat(m["generated_at"])
-    items = list(attrs.items())
+    items = list((attrs if raw else mask_value(attrs)).items())
     if m.get("schedule_chars") is not None:
         items.append(("schedule", None))
     groups = {c: [] for c in ATTR_CATEGORIES}
     for key, value in items:
-        text = attr_value_text(key, value, m.get("schedule_chars"), now)
-        groups[attr_category(key, value)].append(f"    {key}={text}")
+        category = attr_category(key, value)
+        if key == "ap" and not raw and isinstance(value, dict):
+            groups[category].append(f"    ap: {ap_signal_text(value)}")
+        else:
+            groups[category].append(f"    {key}={attr_value_text(key, value, m.get('schedule_chars'), now)}")
     lines = [f"all attributes ({len(items)}), grouped by category:"]
     for category in ATTR_CATEGORIES:
         if groups[category]:
@@ -405,7 +428,7 @@ def _log_lines(m):
     return rows
 
 
-def render_text(m):
+def render_text(m, raw=False):
     build = m.get("build") or {}
     head = f"DoraDeck probe {m['generated_at'].replace('T', ' ')} | build {build.get('sha')} {build.get('date')}"
     if build.get("dirty"):
@@ -414,7 +437,7 @@ def render_text(m):
     if m["status"] != "ok":
         lines.append("no data" if m["status"] == "no data" else "error")
         lines.append(f"reason: {m['reason']}")
-        return "\n".join(lines + _log_lines(m) + _all_section(m))
+        return "\n".join(lines + _log_lines(m) + _all_section(m, raw))
     link = "OFFLINE" if m["offline"] else "ONLINE"
     src = f"source {m['source']}"
     if m["source"] == "cache":
@@ -447,7 +470,7 @@ def render_text(m):
         fire = datetime.fromisoformat(t["next_fire"]).strftime("%a %d %b %H:%M") if t["next_fire"] else "-"
         sent = t["last_send"] or "never logged"
         lines.append(f"{t['id']:>4}  {t['time']:<5}  {days:<23}  {state:<7}  {fire:<16}  {sent:<16}  {rooms}")
-    return "\n".join(lines + _log_lines(m) + _all_section(m))
+    return "\n".join(lines + _log_lines(m) + _all_section(m, raw))
 
 
 def _history_lines(m):
@@ -472,11 +495,11 @@ def _history_lines(m):
     return lines
 
 
-def _all_section(m):
+def _all_section(m, raw):
     """[] unless --all was asked for; then a blank line and the attribute section."""
     if "all_attributes" not in m:
         return []
-    return [""] + _all_lines(m)
+    return [""] + _all_lines(m, raw)
 
 
 def audit_gaps(state, model):
@@ -527,6 +550,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(prog="probe", description="Read-only view of the robot, tasks and logs.")
     p.add_argument("--json", action="store_true", help="machine-readable output")
     p.add_argument("--all", action="store_true", help="also show every robot attribute (read-only)")
+    p.add_argument("--raw", action="store_true", help="with --all, show Wi-Fi and network details unmasked")
     p.add_argument("--live", action="store_true", help="always read Home Assistant once (skip the 30 s cache)")
     p.add_argument("--brief", action="store_true", help="one status line")
     p.add_argument("--audit", action="store_true", help="print only gaps against the raw state; exit 1 if any")
@@ -547,9 +571,11 @@ def main(argv=None):
         print(fit_width("\n".join(gaps) if gaps else "audit ok", args.width))
         return 1 if gaps else 0
     if args.json:
+        if "all_attributes" in model and not args.raw:
+            model = dict(model, all_attributes=mask_value(model["all_attributes"]))
         print(json.dumps(model, indent=2, default=str))
     else:
-        print(fit_width(render_brief(model) if args.brief else render_text(model), args.width))
+        print(fit_width(render_brief(model) if args.brief else render_text(model, args.raw), args.width))
     return 1 if model["status"] == "error" else 0
 
 

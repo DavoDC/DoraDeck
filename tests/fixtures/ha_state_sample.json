@@ -51,6 +51,7 @@
     "has_saved_map": true,
     "capabilities": ["clean_spot", "clean_zone"],
     "shortcuts": ["Quick clean"],
+    "ap": {"ssid": "ExampleNet", "bssid": "00:11:22:33:44:55", "ip": "10.0.0.2", "rssi": -60},
     "last_updated_time": {"state": "2026-12-08T11:30:00", "map": "2026-12-08T11:02:00"},
     "schedule": [
       {"id": 5, "enabled": true, "invalid": false, "time": "13:00", "repeats": "1111111", "once": false,

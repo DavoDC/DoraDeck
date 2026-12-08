@@ -38,7 +38,7 @@ Optional: copy `config/planner.example.json` to `config/planner.json` for the re
 python src/dreame_sched.py parse "<raw schedule string>"
 python src/dreame_sched.py read
 python src/dreame_sched.py check "<raw schedule string>"
-python src/dreame_sched.py probe [--json] [--all] [--brief] [--audit] [--live] [--width N] [--fixture FILE] [--history-fixture FILE]
+python src/dreame_sched.py probe [--json] [--all] [--raw] [--brief] [--audit] [--live] [--width N] [--fixture FILE] [--history-fixture FILE]
 ```
 
 - `parse` decodes the raw string into a table of tasks.

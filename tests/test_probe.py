@@ -298,7 +298,7 @@ def category_of(out, key):
     for line in out.splitlines():
         if line in ATTR_HEADERS:
             header = line
-        elif re.match(rf"\s+{re.escape(key)}=", line):
+        elif re.match(rf"\s+{re.escape(key)}[=:]", line):
             return header
     return None
 
@@ -308,15 +308,78 @@ def test_all_text_shows_every_fixture_attribute(dirs, capsys):
     out = capsys.readouterr().out
     assert rc == 0
     for key in fixture_attrs():
-        assert re.search(rf"^\s+{re.escape(key)}=", out, re.M), key
+        assert re.search(rf"^\s+{re.escape(key)}[=:]", out, re.M), key
     assert "decoded above, " in out and " chars" in out  # the big schedule string is not dumped
 
 
 def test_all_json_has_every_attribute_except_schedule(dirs, capsys):
-    rc = probe.main(["--all", "--json", "--fixture", str(FIXTURE)])
+    rc = probe.main(["--all", "--json", "--raw", "--fixture", str(FIXTURE)])
     out = json.loads(capsys.readouterr().out)
     assert rc == 0
     assert out["all_attributes"] == {k: v for k, v in fixture_attrs().items() if k != "schedule"}
+
+
+# --- --all hides Wi-Fi details (ap ssid, bssid, ip; mac; IPv4-looking strings) unless --raw ---
+
+WIFI_SECRETS = ("ExampleNet", "00:11:22:33:44:55", "10.0.0.2")
+
+
+def test_all_text_hides_wifi_details_by_default_and_keeps_rssi(dirs, capsys):
+    rc = probe.main(["--all", "--fixture", str(FIXTURE)])
+    out = capsys.readouterr().out
+    assert rc == 0
+    for secret in WIFI_SECRETS:
+        assert secret not in out, secret
+    assert "ap: rssi=-60 (ssid, bssid, ip hidden)" in out
+
+
+def test_all_json_hides_wifi_details_by_default_and_keeps_rssi(dirs, capsys):
+    rc = probe.main(["--all", "--json", "--fixture", str(FIXTURE)])
+    out = capsys.readouterr().out
+    assert rc == 0
+    for secret in WIFI_SECRETS:
+        assert secret not in out, secret
+    assert json.loads(out)["all_attributes"]["ap"]["rssi"] == -60
+
+
+def test_raw_shows_wifi_details_in_all_text_and_json(dirs, capsys):
+    probe.main(["--all", "--raw", "--fixture", str(FIXTURE)])
+    text = capsys.readouterr().out
+    for secret in WIFI_SECRETS:
+        assert secret in text, secret
+    probe.main(["--all", "--json", "--raw", "--fixture", str(FIXTURE)])
+    out = capsys.readouterr().out
+    for secret in WIFI_SECRETS:
+        assert secret in out, secret
+    assert json.loads(out)["all_attributes"]["ap"] == fixture_attrs()["ap"]
+
+
+def test_all_masks_mac_and_any_ipv4_looking_string_in_text_and_json(dirs, tmp_path, capsys):
+    state = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    state["attributes"]["gateway"] = "192.168.7.1"
+    state["attributes"]["mac"] = "AA:BB:CC:DD:EE:FF"
+    state["attributes"]["hosts"] = ["172.16.0.9", "plain"]
+    path = tmp_path / "state.json"
+    path.write_text(json.dumps(state), encoding="utf-8")
+    probe.main(["--all", "--fixture", str(path)])
+    text = capsys.readouterr().out
+    for secret in ("192.168.7.1", "AA:BB:CC:DD:EE:FF", "172.16.0.9"):
+        assert secret not in text, secret
+    assert "hosts=[\"hidden\",\"plain\"]" in text
+    probe.main(["--all", "--json", "--fixture", str(path)])
+    out = capsys.readouterr().out
+    for secret in ("192.168.7.1", "AA:BB:CC:DD:EE:FF", "172.16.0.9"):
+        assert secret not in out, secret
+    assert json.loads(out)["all_attributes"]["hosts"] == ["hidden", "plain"]
+
+
+def test_default_non_all_output_has_no_wifi_details(dirs, capsys):
+    probe.main(["--fixture", str(FIXTURE)])
+    text = capsys.readouterr().out
+    probe.main(["--json", "--fixture", str(FIXTURE)])
+    out = capsys.readouterr().out
+    for secret in WIFI_SECRETS:
+        assert secret not in text and secret not in out, secret
 
 
 def test_unknown_attribute_lands_in_other(dirs, tmp_path, capsys):
