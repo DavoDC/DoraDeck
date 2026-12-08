@@ -130,6 +130,9 @@ def make_map_server(fixture, log_dir):
     state["state"] = "docked"  # the floor switch is only offered while docked
     floors = [{"key": "current", "name": "groundmap", "active": True},
               {"key": "saved1", "name": "firstmap", "active": False, "map_id": 2}]
+    # the online robot: a live read in robot units, inside the synthetic map (the server's /api/live reads this name at call time)
+    doradeck_edit.live_read = lambda _settings: {"ok": True, "state": "cleaning", "cleaning_time": 12.4, "cleaned_area": 8.7,
+                                                 "robot_position": {"x": 500, "y": 500}, "charger_position": None, "generated_at": "ui-check"}
     return doradeck_edit.make_server("127.0.0.1", 0, settings, None, transport=FakeTransport(), loader=lambda: state,
                                      log_dir=log_dir, map_source=synthetic_map, maps_source=lambda: floors,
                                      saved_source=lambda k: synthetic_map())
@@ -146,6 +149,16 @@ def map_flow(page, out):
     page.set_viewport_size({"width": WIDTHS["desktop"], "height": 900})
     page.get_by_role("tab", name="Map", exact=True).click()
     page.wait_for_selector(".mapwrap.ready", timeout=8000)
+    try:  # the first /api/live read draws the marker a moment after the map
+        page.wait_for_selector(".mapwrap .robotdot", state="attached", timeout=8000)
+    except Exception:
+        pass  # the expect below reports the miss
+    dot = page.locator(".mapwrap .robotdot")
+    expect(dot.count() == 1, "robot marker missing on the live map")
+    if dot.count() == 1:
+        box = dot.bounding_box()
+        expect(bool(box) and box["width"] <= 20, "robot marker is wider than 20 px")
+    expect(page.locator(".mapwrap .livepill").count() == 1, "progress pill missing while cleaning")
     expect(page.locator(".mapwrap .tag").count() >= 4, "room labels missing on the live map")
     expect(page.get_by_role("button", name="FirstMap").count() == 1, "floor tab is not shown as FirstMap")
     page.screenshot(path=str(out / "map-live.png"))

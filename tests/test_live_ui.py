@@ -1,0 +1,84 @@
+"""Live robot marker on the Map tab: static asserts on src/editor_ui.html, and the calibration the page needs in /api/map.
+
+The page converts /api/live robot units to image pixels with the calibration that /api/map now exposes as `calib`.
+"""
+import io
+import re
+from pathlib import Path
+
+import edit_core as ec
+
+ROOT = Path(__file__).resolve().parent.parent
+HTML = (ROOT / "src" / "editor_ui.html").read_text(encoding="utf-8")
+CAM = {"calibration_points": [{"vacuum": {"x": 0, "y": 0}, "map": {"x": 20, "y": 20}},
+                              {"vacuum": {"x": 1000, "y": 0}, "map": {"x": 20, "y": 100}},
+                              {"vacuum": {"x": 0, "y": 1000}, "map": {"x": 100, "y": 20}}],
+       "rooms": {}, "vacuum_position": {"x": 500, "y": 250}}
+
+
+def css_rule(selector):
+    m = re.search(re.escape(selector) + r"\{([^}]*)\}", HTML)
+    assert m, selector + " has no CSS rule"
+    return m.group(1)
+
+
+def test_poll_uses_api_live():
+    assert "'/api/live'" in HTML
+
+
+def test_poll_gated_on_document_visibility():
+    assert re.search(r"document\.(hidden|visibilityState)", HTML)
+    assert "visibilitychange" in HTML
+
+
+def test_poll_intervals_and_backoff_are_the_spec_values():
+    for ms in ("5000", "15000", "30000"):
+        assert re.search(r"\b" + ms + r"\b", HTML), ms + " ms interval missing"
+
+
+def test_marker_class_present_and_capped_at_20px_in_css():
+    assert "robotdot" in HTML
+    rule = css_rule(".robotdot")
+    for axis in ("width", "height"):
+        m = re.search(axis + r":(\d+)px", rule)
+        assert m, axis + " is not a px size in the robotdot rule"
+        assert int(m.group(1)) <= 20, axis + " is over the 20 px cap"
+    assert "#fff" in rule.lower() or "#ffffff" in rule.lower() or "white" in rule.lower()
+
+
+def test_trail_is_a_white_polyline_capped_at_600_points():
+    assert "polyline" in HTML
+    assert re.search(r"TRAIL_MAX\s*=\s*600\b", HTML)
+    assert "robottrail" in HTML
+
+
+def test_pill_only_for_active_states():
+    for state in ("cleaning", "returning", "paused"):
+        assert "'" + state + "'" in HTML, state
+
+
+def test_map_layout_exposes_calibration_that_reproduces_the_robot_pixel():
+    layout = ec.map_layout(CAM)
+    cal = layout["calib"]
+    assert set(cal) == {"o", "a", "b", "s"}
+    vx, vy = CAM["vacuum_position"]["x"], CAM["vacuum_position"]["y"]
+    sx, sy = cal["s"]
+    x = cal["o"][0] + vx / sx * cal["a"][0] + vy / sy * cal["b"][0]
+    y = cal["o"][1] + vx / sx * cal["a"][1] + vy / sy * cal["b"][1]
+    assert abs(x - layout["robot"]["x"]) <= 0.5 and abs(y - layout["robot"]["y"]) <= 0.5
+
+
+def test_crop_moves_the_calibration_origin_with_the_robot():
+    from PIL import Image
+    im = Image.new("RGBA", (300, 240), (213, 220, 224, 255))
+    im.paste((171, 199, 248, 255), (30, 30, 150, 120))
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    layout = {"rooms": [], "robot": {"x": 100, "y": 80},
+              "calib": {"o": [20, 20], "a": [0, 80], "b": [80, 0], "s": [1000, 1000]}}
+    _, moved = ec.crop_map(buf.getvalue(), layout)
+    dx = layout["robot"]["x"] - moved["robot"]["x"]
+    dy = layout["robot"]["y"] - moved["robot"]["y"]
+    assert dx > 0 and dy > 0, "the crop did not move anything, so the test proves nothing"
+    assert moved["calib"]["o"] == [20 - dx, 20 - dy]
+    assert moved["calib"]["a"] == [0, 80] and moved["calib"]["s"] == [1000, 1000]

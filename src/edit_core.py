@@ -169,6 +169,8 @@ def map_layout(cam):
         layout["robot"] = {"x": round(rx), "y": round(ry)}
     except (KeyError, TypeError, ValueError):
         pass
+    # the same transform for the page's live marker: px = o + vx/s.x*a + vy/s.y*b (robot units in, image px out)
+    layout["calib"] = {"o": [ox, oy], "a": [ax, ay], "b": [bx, by], "s": [sx, sy]}
     return layout
 
 
@@ -342,6 +344,8 @@ def crop_map(png, layout, pad=10, tol=12):
     moved = dict(layout, rooms=[dict(r, x=r["x"] - x0, y=r["y"] - y0) for r in layout.get("rooms", [])])
     if layout.get("robot"):
         moved["robot"] = {"x": layout["robot"]["x"] - x0, "y": layout["robot"]["y"] - y0}
+    if layout.get("calib"):  # the origin is in image px, so it moves with the crop
+        moved["calib"] = dict(layout["calib"], o=[layout["calib"]["o"][0] - x0, layout["calib"]["o"][1] - y0])
     return buf.getvalue(), moved
 
 

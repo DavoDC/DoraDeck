@@ -180,6 +180,10 @@ body[data-tab=schedule] .pane,body:not([data-tab=map]) #pane-map,body:not([data-
 .live.off{background:#ef4444}
 .pill.down{border-color:#ef4444;background:#3b1d1d;color:#fecaca}
 .zzz{position:absolute;width:0;height:0;pointer-events:none;z-index:3}
+.robotdot{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff;border:1px solid #1b2733;box-sizing:border-box;pointer-events:none;z-index:4}
+.robottrail{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:3}
+.robottrail polyline{fill:none;stroke:#fff;stroke-width:1.5;stroke-opacity:.9;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
+.livepill{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:5;pointer-events:none;background:rgba(18,23,27,.82);color:#E7EBED;border-radius:999px;padding:3px 10px;font:600 12px/1.3 system-ui,sans-serif;white-space:nowrap}
 .zzz i{position:absolute;left:0;top:0;font:italic 800 16px/1 system-ui,sans-serif;color:#fff;text-shadow:0 0 2px #1b2733,0 0 4px #1b2733;opacity:0}
 @media (prefers-reduced-motion:no-preference){.zzz i{animation:zrise 3.6s ease-out infinite}.zzz i:nth-child(2){animation-delay:1.2s}.zzz i:nth-child(3){animation-delay:2.4s}
 @keyframes zrise{0%{opacity:0;transform:translate(8px,-10px) scale(.6)}15%{opacity:1}100%{opacity:0;transform:translate(26px,-48px) scale(1.5) rotate(10deg)}}}
@@ -1140,6 +1144,7 @@ function renderMap(m, floor) {  // floor: null for the live floor, else the save
     b.appendChild(h('span', {class: 'tag', 'data-c': r.color || '', text: r.name}));  // our own label, shown only when the image carries none
     wrap.appendChild(b);
   });
+  liveAttach(wrap, m, ro);  // the live robot marker, trail and pill sit over this image (live floor only)
   function layoutTags() {
     var W = wrap.clientWidth, H = wrap.clientHeight; if (!W) return;
     var it = [].slice.call(wrap.querySelectorAll('.room')).map(function (b) {
@@ -1588,6 +1593,66 @@ function drawFloor() {
     if (mine === S.mapReq) renderMap({available: false, message: live ? 'Cannot reach the editor to load the map.' : "That floor's map is not available right now."}, fl);
   });
 }
+// Live robot marker: /api/live gives robot units; m.calib (from /api/map) turns them into image pixels, so the marker stays on the map at any size.
+// Polls only while the Map tab is visible and the page is not hidden: 5 s while cleaning, returning or paused, 15 s otherwise, 30 s after a failure.
+var LIVE_FAST = 5000, LIVE_SLOW = 15000, LIVE_BACKOFF = 30000, TRAIL_MAX = 600;
+var LIVE_MOVING = ['cleaning', 'returning', 'paused'];
+var LIVE = {timer: 0, wrap: null, cal: null, w: 0, h: 0, trail: [], state: null, pos: null, cleaning_time: null, cleaned_area: null, offline: false};
+function liveStop() { clearTimeout(LIVE.timer); LIVE.timer = 0; }
+function liveNext(ms) { liveStop(); if (mapTab() && !document.hidden) LIVE.timer = setTimeout(livePoll, ms); }
+function liveKick() { liveStop(); if (mapTab() && !document.hidden) livePoll(); }  // one immediate read, then the normal pace
+function liveXY(pos) {  // the same linear transform as edit_core.map_layout: px = o + vx/s.x*a + vy/s.y*b
+  var c = LIVE.cal; if (!c || !pos) return null;
+  return {x: c.o[0] + pos.x / c.s[0] * c.a[0] + pos.y / c.s[1] * c.b[0], y: c.o[1] + pos.x / c.s[0] * c.a[1] + pos.y / c.s[1] * c.b[1]};
+}
+function liveAttach(wrap, m, ro) {  // the live floor only: a saved floor has no robot
+  LIVE.wrap = (!ro && m.calib) ? wrap : null;
+  if (!LIVE.wrap) return;
+  LIVE.cal = m.calib; LIVE.w = m.w; LIVE.h = m.h;
+  liveDraw();
+}
+function liveApply(j) {
+  LIVE.offline = false; LIVE.state = j.state; LIVE.pos = j.robot_position || null;
+  LIVE.cleaning_time = j.cleaning_time; LIVE.cleaned_area = j.cleaned_area;
+  if (LIVE_MOVING.indexOf(j.state) < 0 || j.state === 'paused') LIVE.trail = [];  // the path clears once the robot leaves cleaning or returning
+  else if (LIVE.pos) {
+    var last = LIVE.trail[LIVE.trail.length - 1];
+    if (!last || last.x !== LIVE.pos.x || last.y !== LIVE.pos.y) LIVE.trail.push({x: LIVE.pos.x, y: LIVE.pos.y});
+    if (LIVE.trail.length > TRAIL_MAX) LIVE.trail.splice(0, LIVE.trail.length - TRAIL_MAX);
+  }
+  liveDraw();
+}
+function liveDraw() {
+  var wrap = LIVE.wrap; if (!wrap) return;
+  Array.prototype.forEach.call(wrap.querySelectorAll('.robotdot, .robottrail, .livepill'), function (el) { el.parentNode.removeChild(el); });
+  var NS = 'http://www.w3.org/2000/svg';
+  if (LIVE.trail.length > 1) {
+    var pts = LIVE.trail.map(liveXY).map(function (q) { return q.x.toFixed(1) + ',' + q.y.toFixed(1); }).join(' ');
+    var svg = document.createElementNS(NS, 'svg'), pl = document.createElementNS(NS, 'polyline');
+    svg.setAttribute('class', 'robottrail'); svg.setAttribute('viewBox', '0 0 ' + LIVE.w + ' ' + LIVE.h); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('aria-hidden', 'true');
+    pl.setAttribute('points', pts); svg.appendChild(pl); wrap.appendChild(svg);
+  }
+  if (LIVE.offline) return;  // robot unreachable: no marker, no pill, and no error banner
+  var p = liveXY(LIVE.pos);
+  if (p) wrap.appendChild(h('div', {class: 'robotdot', 'aria-hidden': 'true', style: 'left:' + (p.x / LIVE.w * 100) + '%;top:' + (p.y / LIVE.h * 100) + '%'}));
+  if (LIVE_MOVING.indexOf(LIVE.state) >= 0) {
+    var t = LIVE.cleaning_time == null ? 'time n/a' : Math.round(LIVE.cleaning_time) + ' min';
+    var a = LIVE.cleaned_area == null ? 'area n/a' : Math.round(LIVE.cleaned_area) + ' m²';
+    wrap.appendChild(h('div', {class: 'livepill', role: 'status', text: t + ' · ' + a}));
+  }
+}
+function livePoll() {
+  LIVE.timer = 0;
+  if (!mapTab() || document.hidden) return;
+  fetch('/api/live', {cache: 'no-store'}).then(function (r) {
+    return r.json().then(function (j) { return {ok: r.ok && !!(j && j.ok), j: j}; }, function () { return {ok: false, j: null}; });
+  }).then(function (res) {
+    if (res.ok) { liveApply(res.j); liveNext(LIVE_MOVING.indexOf(res.j.state) >= 0 ? LIVE_FAST : LIVE_SLOW); return; }
+    if (res.j) { LIVE.offline = true; liveDraw(); }  // the server answered "cannot read the robot": show nothing
+    liveNext(LIVE_BACKOFF);
+  }, function () { liveNext(LIVE_BACKOFF); });  // no answer at all: keep the last marker, back off
+}
+document.addEventListener('visibilitychange', function () { if (document.hidden) liveStop(); else liveKick(); });
 function loadMap() {
   if (tableBusy()) { setTimeout(loadMap, 1000); return; }  // never redraw the table under a dropdown being used
   fetch('/api/maps').then(function (r) { return r.json(); }).catch(function () { return {maps: []}; }).then(function (j) {
@@ -1600,11 +1665,11 @@ try {  // remember the last tab; storage can be blocked, then the page simply op
 } catch (e) { /* storage blocked */ }
 window.addEventListener('hashchange', function () {
   try { localStorage.setItem('doradeck.tab', curTab()); } catch (e) { /* storage blocked */ }
-  renderTop(); if (mapTab()) loadMap();
+  renderTop(); if (mapTab()) { loadMap(); liveKick(); } else liveStop();
   if (S.refocus) { S.refocus = false; var sel = document.querySelector('.tab[aria-selected=true]'); if (sel) sel.focus(); }  // keep the keyboard on the tab bar
 });
 refresh().then(function () {
-  if (mapTab()) loadMap();
+  if (mapTab()) { loadMap(); liveKick(); }
   var secs = (S.data && S.data.poll_interval) || 30;
   // one state read per tick: quick (8s) while the robot is away so its return shows fast, the normal pace once it is online
   (function tick() {
