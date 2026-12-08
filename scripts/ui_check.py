@@ -136,6 +136,17 @@ def daily_planner_file(out, room):
     return path
 
 
+def fake_live_read(robot, pos):
+    """A stand-in for the real live read that follows robot['state']: offline ('unavailable' or 'unknown') it raises
+    OSError, which is what the real read does offline (the server answers 503 ok:false); online it is a cleaning robot at pos."""
+    def read(_settings):
+        if robot["state"] in ("unavailable", "unknown"):
+            raise OSError("robot offline (fake read)")
+        return {"ok": True, "state": "cleaning", "cleaning_time": 12.4, "cleaned_area": 8.7,
+                "robot_position": {"x": pos[0], "y": pos[1]}, "charger_position": None, "generated_at": "ui-check"}
+    return read
+
+
 def make_map_server(fixture, out):
     """Returns (server, robot). robot is the state dict the server reads on every request: set robot['state'] to
     'unavailable' to take the robot offline on the running server (no src/ change: the loader is the only switch)."""
@@ -148,15 +159,14 @@ def make_map_server(fixture, out):
     floors = [{"key": "current", "name": "groundmap", "active": True},
               {"key": "saved1", "name": "firstmap", "active": False, "map_id": 2}]
     # the online robot: a live read in robot units, inside the synthetic map (the server's /api/live reads this name at call time)
-    doradeck_edit.live_read = lambda _settings: {"ok": True, "state": "cleaning", "cleaning_time": 12.4, "cleaned_area": 8.7,
-                                                 "robot_position": {"x": 500, "y": 500}, "charger_position": None, "generated_at": "ui-check"}
+    doradeck_edit.live_read = fake_live_read(state, (500, 500))
     srv = doradeck_edit.make_server("127.0.0.1", 0, settings, None, transport=FakeTransport(), loader=lambda: state,
                                     log_dir=str(out / "logs"), snapshot_dir=str(out / "snapshots"), map_source=synthetic_map,
                                     maps_source=lambda: floors, saved_source=lambda k: synthetic_map())
     return srv, state
 
 
-def map_flow(page, out):
+def map_flow(page, out, robot):
     """Open Map, read the floor names, view the other floor, open the switch dialog and cancel it. Returns failures."""
     fails = []
 
@@ -182,8 +192,7 @@ def map_flow(page, out):
     page.screenshot(path=str(out / "map-live.png"))
     # the live marker follows the fake read: two inside points extend the trail, a point far outside hides the marker
     def set_robot(x, y):
-        doradeck_edit.live_read = lambda _settings: {"ok": True, "state": "cleaning", "cleaning_time": 12.4, "cleaned_area": 8.7,
-                                                     "robot_position": {"x": x, "y": y}, "charger_position": None, "generated_at": "ui-check"}
+        doradeck_edit.live_read = fake_live_read(robot, (x, y))
 
     def dot_style():
         return page.evaluate("() => { const d = document.querySelector('.mapwrap .robotdot'); return d ? d.getAttribute('style') : null; }")
@@ -230,6 +239,14 @@ def offline_map_flow(page, out):
         if not cond:
             fails.append("flow: " + what)
 
+    try:  # the Map view's first /api/live read must come back 503 (robot offline); allow 7 s for that first poll
+        with page.expect_response(lambda r: "/api/live" in r.url and r.status == 503, timeout=7000):
+            page.get_by_role("tab", name="Map", exact=True).click()
+    except Exception:
+        expect(False, "offline: no 503 from /api/live on the Map view within 7 s")
+    page.wait_for_selector(".mapwrap.ready", timeout=8000)
+    expect(page.locator(".mapwrap .robotdot").count() == 0, "offline: robot marker is drawn on the map while the robot is offline")
+    expect(page.locator(".mapwrap .livepill").count() == 0, "offline: progress pill is shown while the robot is offline")
     page.get_by_role("tab", name="Map table", exact=True).click()
     room = page.get_by_label("suction for Room A", exact=True)
     try:
@@ -329,12 +346,15 @@ def main(argv):
         if args.page == "edit":
             problems.extend(edit_flow(page, out))
         if args.page == "map":
-            problems.extend(map_flow(page, out))
+            problems.extend(map_flow(page, out, robot))
             robot["state"] = "unavailable"  # same server, robot now offline: the offline variant
             page = watch(browser.new_page(viewport={"width": WIDTHS["desktop"], "height": 900}), problems)  # fresh page: the online pass left FirstMap selected
             page.goto(url)
             page.wait_for_timeout(1500)
+            n = len(problems)
             problems.extend(offline_map_flow(page, out))
+            # the offline /api/live poll is meant to 503 (the flow asserts it); drop only those console lines from this page
+            problems[n:] = [p for p in problems[n:] if "status of 503" not in p]
         if args.page == "settings":
             problems.extend(settings_flow(page, out))
         for name, width in WIDTHS.items():
