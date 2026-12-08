@@ -188,7 +188,10 @@ def live_read(settings):
     """Read-only: the vacuum state and the map camera's attributes (two GETs, nothing is sent to the robot)."""
     ent = settings["entity"]
     vacuum = ds.ha_get("/api/states/" + ent, settings)
-    cam = ds.ha_get("/api/states/camera." + ent.split(".", 1)[1] + "_map", settings).get("attributes") or {}
+    try:  # the map camera is optional here: a missing or failing camera keeps the robot state, positions null
+        cam = ds.ha_get("/api/states/camera." + ent.split(".", 1)[1] + "_map", settings).get("attributes") or {}
+    except OSError:  # urllib HTTPError/URLError/timeout; SystemExit (no token) still propagates
+        cam = {}
     return live_payload(vacuum, cam, datetime.now().isoformat(timespec="seconds"))
 
 

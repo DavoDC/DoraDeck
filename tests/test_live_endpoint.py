@@ -26,6 +26,8 @@ def fake_ha(calls, flags):
         calls.append(path)
         if flags.get("fail"):
             raise OSError("no Home Assistant in this test")
+        if flags.get("camera_fail") and path == CAMERA_PATH:
+            raise OSError("map camera missing (HTTP 404 in this test)")
         if path == CAMERA_PATH:
             return {"attributes": CAM_ATTRS}
         assert path == VACUUM_PATH, path
@@ -97,6 +99,34 @@ def test_offline_home_assistant_gives_ok_false_and_the_failure_is_not_cached(tmp
     finally:
         stop(srv)
     assert out["ok"] is True and out["state"] == "docked"
+    assert calls.count(VACUUM_PATH) == 2
+
+
+def test_camera_read_failure_keeps_the_robot_state(tmp_path, monkeypatch):
+    calls, flags = [], {"camera_fail": True}
+    srv = start(tmp_path, monkeypatch, fake_ha(calls, flags))
+    try:
+        status, out = get_json(srv)
+    finally:
+        stop(srv)
+    assert CAMERA_PATH in calls
+    assert status == 200 and out["ok"] is True
+    assert set(out) == KEYS
+    assert out["state"] == "docked"
+    assert out["robot_position"] is None and out["charger_position"] is None
+
+
+def test_vacuum_read_failure_still_gives_503_and_is_not_cached(tmp_path, monkeypatch):
+    calls, flags = [], {"fail": True, "camera_fail": True}
+    srv = start(tmp_path, monkeypatch, fake_ha(calls, flags))
+    try:
+        status, out = get_json(srv)
+        assert status == 503 and out["ok"] is False
+        flags.update(fail=False, camera_fail=False)
+        status, out = get_json(srv)
+    finally:
+        stop(srv)
+    assert status == 200 and out["ok"] is True and out["state"] == "docked"
     assert calls.count(VACUUM_PATH) == 2
 
 
