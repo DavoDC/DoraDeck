@@ -1214,7 +1214,16 @@ function renderMap(m, floor) {  // floor: null for the live floor, else the save
   var side = ro ? [] : [h('div', {class: 'mapside'}, h('aside', {id: 'setup', class: 'setup', 'aria-label': 'Cleaning setup'}))];  // no setup panel to write to on a saved floor
   box.appendChild(h('div', {class: 'mapcols'}, left, side));
   box.appendChild(h('div', {class: 'mapfoot'}, note));
-  if (ro) tbox.appendChild(h('p', {class: 'mapnote', role: 'status', text: 'Room settings are for the active floor. Select the active floor on the Map tab to see and change them.'}));
+  if (ro) {  // the table is always the ACTIVE floor's rooms (the ones Dora cleans), never the floor being looked at
+    tbox.appendChild(h('p', {class: 'mapnote', role: 'status', text: 'Loading the active floor rooms...'}));
+    var mine = S.mapReq;
+    fetch('/api/map').then(function (r) { return r.json(); }).then(function (a) {
+      if (mine !== S.mapReq) return;  // a later floor pick owns the table now
+      clear(tbox);
+      if (a && a.available && a.table) tbox.appendChild(roomTable(a.table));
+      else tbox.appendChild(h('p', {class: 'mapnote', role: 'status', text: (a && a.message) || 'The active floor rooms are not available right now.'}));
+    }).catch(function () { if (mine === S.mapReq) { clear(tbox); tbox.appendChild(h('p', {class: 'mapnote', role: 'status', text: 'Cannot reach the editor to load the active floor rooms.'})); } });
+  }
   else tbox.appendChild(roomTable(m.table));
   say();
 }

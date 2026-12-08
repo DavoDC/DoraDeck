@@ -261,6 +261,14 @@ def map_flow(page, out, robot):
     page.get_by_role("button", name="FirstMap").click()
     page.wait_for_selector("text=Viewing FirstMap, read only.", timeout=8000)
     page.screenshot(path=str(out / "map-saved-floor.png"))
+    try:  # the Map table keeps the ACTIVE floor rooms while the second floor is the one being viewed
+        page.wait_for_selector("#tablebox tbody tr", state="attached", timeout=5000)
+    except Exception:
+        pass  # the expect below reports the miss
+    expect(page.locator("#tablebox tbody tr").count() > 0, "Map table has no active floor rooms while the second floor is viewed")
+    page.get_by_role("tab", name="Map table", exact=True).click()
+    page.locator("#roomtab").screenshot(path=str(out / "map-table-while-viewing-other.png"))
+    page.get_by_role("tab", name="Map", exact=True).click()
     page.get_by_role("button", name="Make FirstMap active").click()
     page.wait_for_selector("[role=alertdialog]", timeout=5000)
     page.screenshot(path=str(out / "map-confirm.png"))
