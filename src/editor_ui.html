@@ -1605,6 +1605,7 @@ function liveXY(pos) {  // the same linear transform as edit_core.map_layout: px
   var c = LIVE.cal; if (!c || !pos) return null;
   return {x: c.o[0] + pos.x / c.s[0] * c.a[0] + pos.y / c.s[1] * c.b[0], y: c.o[1] + pos.x / c.s[0] * c.a[1] + pos.y / c.s[1] * c.b[1]};
 }
+function liveInside(q) { return !!q && q.x >= 0 && q.x <= LIVE.w && q.y >= 0 && q.y <= LIVE.h; }  // off the drawn map image: no marker, no trail point
 function liveAttach(wrap, m, ro) {  // the live floor only: a saved floor has no robot
   LIVE.wrap = (!ro && m.calib) ? wrap : null;
   if (!LIVE.wrap) return;
@@ -1615,7 +1616,7 @@ function liveApply(j) {
   LIVE.offline = false; LIVE.state = j.state; LIVE.pos = j.robot_position || null;
   LIVE.cleaning_time = j.cleaning_time; LIVE.cleaned_area = j.cleaned_area;
   if (LIVE_MOVING.indexOf(j.state) < 0 || j.state === 'paused') LIVE.trail = [];  // the path clears once the robot leaves cleaning or returning
-  else if (LIVE.pos) {
+  else if (LIVE.pos && (!LIVE.cal || liveInside(liveXY(LIVE.pos)))) {  // before the map loads (no calib yet) keep the point; liveDraw filters it
     var last = LIVE.trail[LIVE.trail.length - 1];
     if (!last || last.x !== LIVE.pos.x || last.y !== LIVE.pos.y) LIVE.trail.push({x: LIVE.pos.x, y: LIVE.pos.y});
     if (LIVE.trail.length > TRAIL_MAX) LIVE.trail.splice(0, LIVE.trail.length - TRAIL_MAX);
@@ -1627,14 +1628,14 @@ function liveDraw() {
   Array.prototype.forEach.call(wrap.querySelectorAll('.robotdot, .robottrail, .livepill'), function (el) { el.parentNode.removeChild(el); });
   var NS = 'http://www.w3.org/2000/svg';
   if (LIVE.trail.length > 1) {
-    var pts = LIVE.trail.map(liveXY).map(function (q) { return q.x.toFixed(1) + ',' + q.y.toFixed(1); }).join(' ');
+    var pts = LIVE.trail.map(liveXY).filter(liveInside).map(function (q) { return q.x.toFixed(1) + ',' + q.y.toFixed(1); }).join(' ');
     var svg = document.createElementNS(NS, 'svg'), pl = document.createElementNS(NS, 'polyline');
     svg.setAttribute('class', 'robottrail'); svg.setAttribute('viewBox', '0 0 ' + LIVE.w + ' ' + LIVE.h); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('aria-hidden', 'true');
     pl.setAttribute('points', pts); svg.appendChild(pl); wrap.appendChild(svg);
   }
   if (LIVE.offline) return;  // robot unreachable: no marker, no pill, and no error banner
   var p = liveXY(LIVE.pos);
-  if (p) wrap.appendChild(h('div', {class: 'robotdot', 'aria-hidden': 'true', style: 'left:' + (p.x / LIVE.w * 100) + '%;top:' + (p.y / LIVE.h * 100) + '%'}));
+  if (liveInside(p)) wrap.appendChild(h('div', {class: 'robotdot', 'aria-hidden': 'true', style: 'left:' + (p.x / LIVE.w * 100) + '%;top:' + (p.y / LIVE.h * 100) + '%'}));
   if (LIVE_MOVING.indexOf(LIVE.state) >= 0) {
     var t = LIVE.cleaning_time == null ? 'time n/a' : Math.round(LIVE.cleaning_time) + ' min';
     var a = LIVE.cleaned_area == null ? 'area n/a' : Math.round(LIVE.cleaned_area) + ' m²';

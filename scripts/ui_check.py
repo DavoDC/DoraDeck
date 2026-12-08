@@ -180,6 +180,34 @@ def map_flow(page, out):
     expect(page.locator(".mapwrap .tag").count() >= 4, "room labels missing on the live map")
     expect(page.get_by_role("button", name="FirstMap").count() == 1, "floor tab is not shown as FirstMap")
     page.screenshot(path=str(out / "map-live.png"))
+    # the live marker follows the fake read: two inside points extend the trail, a point far outside hides the marker
+    def set_robot(x, y):
+        doradeck_edit.live_read = lambda _settings: {"ok": True, "state": "cleaning", "cleaning_time": 12.4, "cleaned_area": 8.7,
+                                                     "robot_position": {"x": x, "y": y}, "charger_position": None, "generated_at": "ui-check"}
+
+    def dot_style():
+        return page.evaluate("() => { const d = document.querySelector('.mapwrap .robotdot'); return d ? d.getAttribute('style') : null; }")
+
+    def trail_points():
+        return page.evaluate("() => { const p = document.querySelector('.mapwrap .robottrail polyline'); return p ? p.getAttribute('points').trim().split(/\\s+/).length : 0; }")
+
+    before = dot_style()
+    set_robot(1200, 1800)  # inside the map; the page's own 5 s cleaning poll reads it (livePoll is inside the page's IIFE)
+    try:
+        page.wait_for_function("(s) => { const d = document.querySelector('.mapwrap .robotdot'); return !!d && d.getAttribute('style') !== s; }", arg=before, timeout=7000)
+    except Exception:
+        pass  # the expect below reports the miss
+    moved = dot_style()
+    expect(moved is not None and moved != before, "robot marker did not move to the second inside live position")
+    inside_trail = trail_points()
+    expect(inside_trail >= 2, "live trail has fewer than 2 points after two inside reads")
+    set_robot(-4000, -4000)  # far outside the drawn map
+    try:
+        page.wait_for_function("() => !document.querySelector('.mapwrap .robotdot')", timeout=7000)
+    except Exception:
+        pass  # the expect below reports the miss
+    expect(dot_style() is None, "robot marker drawn outside the map image (position is off the picture)")
+    expect(trail_points() == inside_trail, "an outside live point was added to the trail")
     page.get_by_role("button", name="FirstMap").click()
     page.wait_for_selector("text=Viewing FirstMap, read only.", timeout=8000)
     page.screenshot(path=str(out / "map-saved-floor.png"))
