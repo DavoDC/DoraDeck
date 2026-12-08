@@ -1253,7 +1253,7 @@ def test_rooms_table_has_a_confirmed_set_all_for_per_week_only():
     """BL-157 slice: one confirm, then each room saves through the normal Per week path (local only, never the robot)."""
     html = (Path(__file__).resolve().parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
     block = html.split("var setAll = h('select'", 1)[1].split("var setAllRow", 1)[0]
-    assert "askConfirm(" in block and "DoraDeck only" in block and "c.r.daily" in block
+    assert "askConfirm(" in block and "DoraDeck only" in block and "every room" in block and "c.r.daily" not in block
     assert "'/api/room-edit'" not in block and "suction" not in block.lower()
 
 
@@ -1299,6 +1299,25 @@ def test_room_edit_save_failures_answer_plainly_without_leaking_detail(tmp_path,
         monkeypatch.setattr(ed.planner, "set_weekly", refused)
         status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Zone A", "field": "weekly", "value": 9}, {"X-CSRF": tok})
         assert status == 400 and json.loads(out)["error"] == "not allowed"
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_room_edit_weekly_accepts_daily_seven_and_refuses_three(tmp_path, monkeypatch):
+    import shutil
+    import planner
+    path = tmp_path / "planner.json"
+    shutil.copy(planner.EXAMPLE_FILE, path)
+    monkeypatch.setattr(planner, "PLANNER_FILE", path)
+    s = start_mode(tmp_path, monkeypatch)
+    try:
+        tok = csrf_of(s)
+        status, _, out = call(s, "POST", "/api/room-edit", {"room": "Zone A", "field": "weekly", "value": 7}, {"X-CSRF": tok})
+        assert status == 200 and json.loads(out)["ok"] is True and json.loads(out)["weekly"] == 7
+        assert json.loads(path.read_text("utf-8"))["cleans_per_week"]["Zone A"] == 7
+        status, _, out = call(s, "POST", "/api/room-edit", {"room": "Zone A", "field": "weekly", "value": 3}, {"X-CSRF": tok})
+        assert status == 400
     finally:
         s.shutdown()
         s.server_close()

@@ -268,10 +268,12 @@ def room_table(cam, analysis=None, settings=None, weekly=None, daily=(), live=No
         except (TypeError, ValueError):
             rid = None
         mode = room_mode(r)
+        saved_wk = weekly.get(name)  # a saved Per week wins over the schedule's daily set; with none saved, the daily set decides
+        is_daily = saved_wk == 7 or (saved_wk is None and name in daily)
         rows.append({"id": rid, "suction_id": su, "name": name, "m2": (areas.get(name) or {}).get("m2"), "rough": bool((areas.get(name) or {}).get("rough")),
                      "minutes": mins.get(name), "suction": SUCTION_NAMES[su] if su is not None else None,
                      "cycles": cy, "order": order or None,
-                     "weekly": 7 if name in daily else int(weekly.get(name, 1)), "daily": name in daily,
+                     "weekly": 7 if is_daily else int(saved_wk or 1), "daily": is_daily,
                      "mode": mode, "mode_name": MODE_NAMES.get(mode)})
     rows.sort(key=lambda x: str(x["name"]))
     return rows

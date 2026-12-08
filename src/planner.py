@@ -235,6 +235,13 @@ def set_weekly(name, times, path=None, fallback=None, backup_dir=None):
         return validate_config(raw)["cleans_per_week"]
 
 
+def _per_week(name, v):
+    """Per week is 1, 2, or 7 (Daily). Real ints only: True and "2" are refused, not coerced."""
+    if isinstance(v, bool) or not isinstance(v, int) or v not in (1, 2, 7):
+        raise PlannerError(f"cleans_per_week for {name} must be 1, 2 or 7 (Daily), got {v!r}")
+    return v
+
+
 def validate_config(cfg):
     if not isinstance(cfg, dict):
         raise PlannerError("planner config must be an object")
@@ -243,7 +250,7 @@ def validate_config(cfg):
         "overhead_min": {str(k): float(v) for k, v in (cfg.get("overhead_min") or {}).items()},
         "min_per_m2_by_room": {str(k): float(v) for k, v in (cfg.get("min_per_m2_by_room") or {}).items()},
         "daily_base": list(cfg.get("daily_base") or []),
-        "cleans_per_week": {str(k): int(v) for k, v in (cfg.get("cleans_per_week") or {}).items()},
+        "cleans_per_week": {str(k): _per_week(str(k), v) for k, v in (cfg.get("cleans_per_week") or {}).items()},
         "pinned_days": {str(k): list(v) for k, v in (cfg.get("pinned_days") or {}).items()},
         "forbidden_days": {str(k): list(v) for k, v in (cfg.get("forbidden_days") or {}).items()},
         "skip_rooms": list(cfg.get("skip_rooms") or []),
@@ -261,9 +268,6 @@ def validate_config(cfg):
         raise PlannerError("area_override_m2 values must be positive")
     if out["min_per_m2"] <= 0:
         raise PlannerError("min_per_m2 must be positive")
-    for name, n in out["cleans_per_week"].items():
-        if n not in (1, 2):
-            raise PlannerError(f"cleans_per_week for {name} must be 1 or 2, got {n}")
     for key in ("pinned_days", "forbidden_days"):
         for name, days in out[key].items():
             bad = [d for d in days if d not in DAYS]

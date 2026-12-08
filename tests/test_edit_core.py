@@ -574,6 +574,18 @@ def test_room_table_rows_carry_weekly_and_daily():
     assert rows["Study"]["weekly"] == 1
 
 
+def test_a_saved_per_week_wins_over_the_daily_set():
+    cam = {"rooms": {"1": {"room_id": 1, "name": "Entrance"}}}
+    two = ec.room_table(cam, None, {}, {"Entrance": 2}, ["Entrance"])[0]
+    assert two["weekly"] == 2 and two["daily"] is False
+    seven = ec.room_table(cam, None, {}, {"Entrance": 7}, ["Entrance"])[0]
+    assert seven["weekly"] == 7 and seven["daily"] is True
+    seven_only = ec.room_table(cam, None, {}, {"Entrance": 7}, [])[0]
+    assert seven_only["weekly"] == 7 and seven_only["daily"] is True
+    none = ec.room_table(cam, None, {}, {}, ["Entrance"])[0]
+    assert none["weekly"] == 7 and none["daily"] is True
+
+
 def test_editor_page_has_per_week_column_totals_and_info_panel():
     from pathlib import Path
     html = (Path(ec.__file__).parent / "editor_ui.html").read_text(encoding="utf-8")

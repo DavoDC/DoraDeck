@@ -143,6 +143,8 @@ select[data-f=suction][data-v='0'],select[data-f=suction][data-v='1'],select[dat
 .roomtab td.dash{color:var(--mute)}
 .roomtab th button::after{content:'\21C5';font-size:11px;opacity:.45}
 .roomtab tfoot td{font-weight:600;border-bottom:0}
+.roomtab tr.setall td{overflow:visible;text-align:left}  /* the Set all rooms select needs its own width: the shared 112px cap clipped its text and caret */
+.roomtab tr.setall select{width:auto;min-width:172px;max-width:none;padding:3px 28px 3px 8px}
 .roomtab .fine{color:var(--mute);margin:8px 0 0}
 .mapleft{flex:0 1 auto;min-width:0;max-width:100%}
 .mapfoot{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:4px}
@@ -1231,7 +1233,7 @@ function roomTable(rows) {
   var tm = 0, wkCells = [];
   function pickCell(r, field, opts, cur, onDone) {
     var robotLocked = offline && field !== 'weekly';  // every field except Per week is sent to the robot, so it locks offline
-    var sel = h('select', {'aria-label': field + ' for ' + r.name, disabled: robotLocked || (field === 'weekly' && r.daily),
+    var sel = h('select', {'aria-label': field + ' for ' + r.name, disabled: robotLocked,
       title: robotLocked ? 'Robot offline: the ' + field + ' cannot be changed' : field === 'weekly' ? 'Per week is kept in DoraDeck only, never sent to the robot, so it works offline' : ''});
     if (field !== 'weekly') sel.appendChild(h('option', {value: '', text: field === 'order' ? 'Not set' : 'Default'}));
     opts.forEach(function (o) { sel.appendChild(h('option', {value: String(o[0]), text: o[1]})); });
@@ -1253,7 +1255,7 @@ function roomTable(rows) {
       sel.disabled = true; td.className = 'pick'; status.textContent = 'Saving ' + r.name + '...'; S.saving = (S.saving || 0) + 1;
       api('/api/room-edit', sent || {room: r.name, field: field, value: v}).then(function (res) {
         S.saving = Math.max(0, (S.saving || 1) - 1);
-        sel.disabled = (field !== 'weekly' && offline) || (field === 'weekly' && r.daily);
+        sel.disabled = field !== 'weekly' && offline;
         if (!res.ok) { sel.value = last; tint(sel, field); td.className = 'pick bad'; status.textContent = (res.json && res.json.error) || 'Could not save that change.'; return; }
         last = sel.value; tint(sel, field); td.className = 'pick saved';
         status.textContent = res.json.warning ? res.json.warning : field === 'weekly' ? r.name + ' saved.' : r.name + (res.json.robot ? ' saved and sent to the robot.' : ' saved in DoraDeck only (robot offline).');
@@ -1278,7 +1280,7 @@ function roomTable(rows) {
     }
     cells.su = pickCell(r, 'suction', SUCTION.map(function (n, i) { return [i, n]; }), r.suction_id, both);
     cells.cy = pickCell(r, 'cycles', [1, 2, 3].map(function (n) { return [n, String(n)]; }), r.cycles, both);
-    cells.wk = pickCell(r, 'weekly', r.daily ? [[7, 'Daily']] : [[1, '1'], [2, '2']], r.weekly, function (j, v) { r.weekly = v; totals(); });
+    cells.wk = pickCell(r, 'weekly', [[7, 'Daily'], [1, '1'], [2, '2']], r.weekly, function (j, v) { r.weekly = v; r.daily = (v === 7); totals(); });
     wkCells.push({r: r, sel: cells.wk.firstChild});
     cells.or = pickCell(r, 'order', rows.map(function (x, i) { return [i + 1, String(i + 1)]; }), r.order, function (j, v) {
       r.order = v; totals();
@@ -1359,9 +1361,9 @@ function roomTable(rows) {
   setAll.addEventListener('change', function () {  // BL-157: Per week only; it is kept in DoraDeck, nothing goes to the robot
     var v = setAll.value; setAll.value = '';
     if (!v) return;
-    askConfirm('Set every room to ' + v + ' per week?', 'This is saved in DoraDeck only. Daily rooms stay daily.', 'Set all').then(function (ok) {
+    askConfirm('Set every room to ' + v + ' per week?', 'This is saved in DoraDeck only, and it changes every room, Daily ones included.', 'Set all').then(function (ok) {
       if (!ok) return;
-      wkCells.forEach(function (c) { if (!c.r.daily && !c.sel.disabled && c.sel.value !== v) { c.sel.value = v; c.sel.dispatchEvent(new Event('change')); } });
+      wkCells.forEach(function (c) { if (!c.sel.disabled && c.sel.value !== v) { c.sel.value = v; c.sel.dispatchEvent(new Event('change')); } });
     });
   });
   var setAllRow = h('tr', {class: 'setall'}, h('td', {colspan: '8'}, setAll));

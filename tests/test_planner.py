@@ -140,6 +140,14 @@ def test_the_example_config_loads():
     assert c["daily_base"] and c["min_per_m2"] > 0
 
 
+def test_weekly_accepts_daily_seven_and_the_two_real_counts_only():
+    for ok in (1, 2, 7):
+        assert pl.validate_config({"cleans_per_week": {"A": ok}})["cleans_per_week"]["A"] == ok
+    for bad in (0, 3, True, "2"):
+        with pytest.raises(pl.PlannerError):
+            pl.validate_config({"cleans_per_week": {"A": bad}})
+
+
 @pytest.mark.parametrize("bad", [{"min_per_m2": 0}, {"cleans_per_week": {"A": 3}}, {"pinned_days": {"A": ["Funday"]}},
                                  {"double_gaps": [9]}, {"area_override_m2": {"A": -1}}])
 def test_bad_config_is_refused(bad):
