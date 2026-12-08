@@ -188,7 +188,10 @@ body[data-tab=schedule] .pane,body:not([data-tab=map]) #pane-map,body:not([data-
 .dockicon{position:absolute;width:18px;height:18px;transform:translate(-50%,-50%);pointer-events:none;z-index:4}
 .robottrail{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:3}
 .robottrail polyline{fill:none;stroke:#fff;stroke-width:1.5;stroke-opacity:.9;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
-.livepill{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:5;pointer-events:none;background:rgba(18,23,27,.82);color:#E7EBED;border-radius:999px;padding:3px 10px;font:600 12px/1.3 system-ui,sans-serif;white-space:nowrap}
+.livepill{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:5;pointer-events:none;display:flex;align-items:center;justify-content:center;gap:10px;min-width:140px;box-sizing:border-box;background:rgba(18,23,27,.86);color:#E7EBED;border-radius:999px;padding:4px 12px;font:600 13px/1.2 system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.livepill .pf{display:flex;flex-direction:column;align-items:flex-start;min-width:46px}
+.livepill .pf i{font:600 10px/1.1 system-ui,sans-serif;font-style:normal;letter-spacing:.06em;text-transform:uppercase;color:#9AA7AE}
+.livepill .pf b{font-weight:700;font-variant-numeric:tabular-nums}
 .zzz i{position:absolute;left:0;top:0;font:italic 800 16px/1 system-ui,sans-serif;color:#fff;text-shadow:0 0 2px #1b2733,0 0 4px #1b2733;opacity:0}
 @media (prefers-reduced-motion:no-preference){.zzz i{animation:zrise 3.6s ease-out infinite}.zzz i:nth-child(2){animation-delay:1.2s}.zzz i:nth-child(3){animation-delay:2.4s}
 @keyframes zrise{0%{opacity:0;transform:translate(8px,-10px) scale(.6)}15%{opacity:1}100%{opacity:0;transform:translate(26px,-48px) scale(1.5) rotate(10deg)}}}
@@ -1653,6 +1656,7 @@ function liveAttach(wrap, m, ro) {  // the live floor draws the robot and dock; 
 function liveApply(j) {
   LIVE.offline = false; LIVE.state = j.state; LIVE.pos = j.robot_position || null;
   LIVE.cleaning_time = j.cleaning_time; LIVE.cleaned_area = j.cleaned_area;
+  LIVE.pillArea = LIVE_MOVING.indexOf(j.state) < 0 ? null : liveSmoothArea(LIVE.pillArea, j.cleaned_area);  // a run ended: forget the shown figure
   if (LIVE_MOVING.indexOf(j.state) < 0 || j.state === 'paused') LIVE.trail = [];  // the path clears once the robot leaves cleaning or returning
   else if (LIVE.pos && (!LIVE.cal || liveInside(liveXY(LIVE.pos)))) {  // before the map loads (no calib yet) keep the point; liveDraw filters it
     var last = LIVE.trail[LIVE.trail.length - 1];
@@ -1678,11 +1682,20 @@ function liveDraw() {
   if (liveInside(p)) wrap.appendChild(h('div', {class: 'robotdot', 'aria-hidden': 'true', style: 'left:' + (p.x / LIVE.w * 100) + '%;top:' + (p.y / LIVE.h * 100) + '%;width:' + (dia / LIVE.w * 100) + '%'}, robotSvg()));
   if (LIVE.offline) return;  // robot unreachable: no pill, and no error banner
   if (LIVE_MOVING.indexOf(LIVE.state) >= 0) {
-    var t = LIVE.cleaning_time == null ? 'time n/a' : Math.round(LIVE.cleaning_time) + ' min';
-    var a = LIVE.cleaned_area == null ? 'area n/a' : Math.round(LIVE.cleaned_area) + ' m²';
-    wrap.appendChild(h('div', {class: 'livepill', role: 'status', text: t + ' · ' + a}));
+    var t = LIVE.cleaning_time == null ? 'n/a' : Math.round(LIVE.cleaning_time) + ' min';
+    var a = LIVE.pillArea == null ? 'n/a' : liveAreaText(LIVE.pillArea) + ' m²';
+    var say = 'Cleaning: ' + (LIVE.cleaning_time == null ? 'time not available' : Math.round(LIVE.cleaning_time) + ' min') + ', ' + (LIVE.pillArea == null ? 'area not available' : liveAreaText(LIVE.pillArea) + ' square metres');
+    wrap.appendChild(h('div', {class: 'livepill', role: 'status', 'aria-label': say},
+      h('span', {class: 'pf', 'aria-hidden': 'true'}, h('i', {text: 'Time'}), h('b', {text: t})),
+      h('span', {class: 'pf', 'aria-hidden': 'true'}, h('i', {text: 'Area'}), h('b', {text: a}))));
   }
 }
+function liveSmoothArea(prev, raw) {  // the shown area never drops within a run; a fall of more than 2 m² means a new run
+  if (raw == null || isNaN(raw)) return prev == null ? null : prev;
+  if (prev == null || raw < prev - 2) return raw;
+  return Math.max(prev, raw);
+}
+function liveAreaText(v) { return v < 10 ? (Math.floor(v * 10 + 1e-9) / 10).toFixed(1) : String(Math.round(v)); }
 function livePoll() {
   LIVE.timer = 0;
   if (!mapTab() || document.hidden) return;
