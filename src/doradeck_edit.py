@@ -694,6 +694,11 @@ class EditHandler(BaseHTTPRequestHandler):
                        else "That floor's map is not available right now.")
                 self._json(200, {"available": False, "rooms": [], "message": msg})
             return
+        if not isinstance(cam, dict):  # attributes that are not an object (a JSON list): no map to show, same plain answer
+            msg = ("The robot map is not available right now. Check the robot is online." if key == CURRENT_KEY
+                   else "That floor's map is not available right now.")
+            self._json(200, {"available": False, "rooms": [], "message": msg})
+            return
         cam, png, stale_at = self._floor_memory(key, cam, png, stale_at, saved, floor_before)
         layout = ec.map_layout(cam)
         shown_png, shown = crop_cached(erase_cached(png, layout), layout)  # the page sees the map without its baked icons or empty border

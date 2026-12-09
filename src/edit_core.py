@@ -214,6 +214,8 @@ def map_layout(cam):
 
     The camera gives each room a box in robot units and three calibration points that tie robot units
     to image pixels, so a linear map covers any rotation. Hidden rooms are left out."""
+    if not isinstance(cam, dict):  # attributes that are not an object (a JSON list) give no rooms
+        return {"rooms": []}
     try:
         pts = (cam or {}).get("calibration_points") or []
         o, px, py = (pts[i] for i in range(3))
