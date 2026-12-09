@@ -42,7 +42,7 @@ def test_load_config_reads_repo_config(tmp_path, monkeypatch):
     cfg.write_text(json.dumps({"ha_url": "http://ha.test:8123", "ha_token": "tok123",
                                "entity_id": "vacuum.test"}), encoding="utf-8")
     s = d.load_settings(cfg)
-    assert s == {"url": "http://ha.test:8123", "token": "tok123", "entity": "vacuum.test"}
+    assert s == {"url": "http://ha.test:8123", "token": "tok123", "entity": "vacuum.test", "allowed_cleaning_modes": ["vacuum"]}
 
 
 def test_env_overrides_config(tmp_path, monkeypatch):
@@ -53,14 +53,14 @@ def test_env_overrides_config(tmp_path, monkeypatch):
     monkeypatch.setenv("DORA_HA_URL", "http://b")
     monkeypatch.setenv("DORA_HA_ENTITY", "vacuum.env")
     s = d.load_settings(cfg)
-    assert s == {"url": "http://b", "token": "env-tok", "entity": "vacuum.env"}
+    assert s == {"url": "http://b", "token": "env-tok", "entity": "vacuum.env", "allowed_cleaning_modes": ["vacuum"]}
 
 
 def test_missing_config_falls_back_to_defaults(tmp_path, monkeypatch):
     for k in ("DORA_HA_URL", "DORA_HA_TOKEN", "DORA_HA_ENTITY"):
         monkeypatch.delenv(k, raising=False)
     s = d.load_settings(tmp_path / "absent.json")
-    assert s == {"url": "http://127.0.0.1:8123", "token": None, "entity": "vacuum.dora_l40"}
+    assert s == {"url": "http://127.0.0.1:8123", "token": None, "entity": "vacuum.dora_l40", "allowed_cleaning_modes": ["vacuum"]}
 
 
 # Verified 2026-12-06 against the real robot. Hex 0x43021102 = 1124208898 (room 2, count 2).

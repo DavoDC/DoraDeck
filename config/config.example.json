@@ -3,6 +3,8 @@
   "ha_token": "YOUR_LONG_LIVED_TOKEN_HERE",
   "entity_id": "vacuum.dora_l40",
   "ha_device_id": "YOUR_HA_DEVICE_ID_OPTIONAL",
+  "allowed_cleaning_modes": ["vacuum"],
+  "allowed_cleaning_modes_help": "vacuum, mop, vacuum_and_mop, mop_after_vacuum; default vacuum only; add mop only if you want DoraDeck to set a room to a mop mode",
   "reminders": [
     {
       "id": "other-floor",

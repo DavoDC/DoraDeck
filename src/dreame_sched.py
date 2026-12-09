@@ -31,17 +31,28 @@ EXTRA_TIME = "14:00"  # second task of the day: the other rooms, an hour after t
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = REPO_ROOT / "config" / "config.json"
 DEFAULTS = {"url": "http://localhost:8123", "token": None, "entity": "vacuum.dora_l40"}
+CLEANING_MODE_NUMBERS = {"vacuum": 0, "mop": 1, "vacuum_and_mop": 2, "mop_after_vacuum": 3}  # the robot's cleaning_mode codes
+DEFAULT_ALLOWED_MODES = ["vacuum"]  # safety default: vacuum only unless the owner lists more in config.json
+
+
+def _allowed_modes(value):
+    """A list of known mode names, else the vacuum-only default. Never raises."""
+    if isinstance(value, list) and value and all(isinstance(m, str) and m in CLEANING_MODE_NUMBERS for m in value):
+        return list(value)
+    return list(DEFAULT_ALLOWED_MODES)
 
 
 def load_settings(path=CONFIG_PATH):
     """Settings from the JSON config file, with DORA_HA_* env vars taking precedence."""
     s = dict(DEFAULTS)
+    s["allowed_cleaning_modes"] = list(DEFAULT_ALLOWED_MODES)
     p = Path(path)
     if p.exists():
         data = json.loads(p.read_text(encoding="utf-8"))
         s["url"] = data.get("ha_url", s["url"])
         s["token"] = data.get("ha_token", s["token"])
         s["entity"] = data.get("entity_id", s["entity"])
+        s["allowed_cleaning_modes"] = _allowed_modes(data.get("allowed_cleaning_modes"))
         if data.get("ha_device_id"):
             s["device_id"] = data["ha_device_id"]
     s["url"] = os.environ.get("DORA_HA_URL", s["url"]).rstrip("/").replace("//localhost", "//127.0.0.1", 1)  # "localhost" costs about 2 s per call on Windows (IPv6 tried first)

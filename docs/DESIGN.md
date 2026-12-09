@@ -42,7 +42,7 @@ Settings  per-room suction and cycles defaults, history, device status
 
 ## Mode, suction and cycles (parity with the app)
 
-The task panel shows the app's three mode choices as icon buttons: Vacuum, Mop, Vac and Mop. Vacuum is selected and the other two are greyed out and unclickable (`aria-disabled`, not focusable as actions, with a tooltip "Dora is vacuum only here"). They stay visible on purpose: they tell the person at a glance that nothing here can ever send a mop or water setting.
+The task panel shows the app's three mode choices as icon buttons: Vacuum, Mop, Vac and Mop. Vacuum is selected and the other two are greyed out and unclickable (`aria-disabled`, not focusable as actions, with a tooltip "Dora is vacuum only here"). They stay visible on purpose: they tell the person at a glance that nothing here can ever send a mop or water setting. The default is vacuum only. The room-setting writer honours `allowed_cleaning_modes` in `config/config.json` (absent means vacuum only; names vacuum, mop, vacuum_and_mop, mop_after_vacuum), but this panel is unchanged and still shows the mop modes as unclickable.
 
 Suction is four icon buttons (Quiet, Standard, Intense, Max). Cycles is three (x1, x2, x3). Each room in a task carries its own pair, like the app's per-room setup. Today these are compact selects in the drawer; the target is the icon rows above.
 

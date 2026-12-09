@@ -224,15 +224,18 @@ def set_room_cleaning(settings, room_id, suction=None, cycles=None, post=None, c
     """Set one room's suction (0-3) and cleaning passes (1-3) ON THE ROBOT, so the Dreame app shows the same values.
 
     One Home Assistant service call; only the values given are sent. `post(path, body)` is injectable for tests.
-    cleaning_mode is the one-way door: the only value ever sent is 0 (Vac). Any other mode is refused before any post,
+    cleaning_mode is sent only when it is an int in the settings' allowed_cleaning_modes (names mapped to numbers;
+    a settings dict without the key means vacuum only). Any other mode is refused before any post,
     and a mode is never sent with a guessed suction or passes (the service needs both, so the caller passes the room's own).
     robot_state is the vacuum's current HA state; while the robot is busy the write is refused before any post."""
     import json
     import urllib.request
+    from dreame_sched import CLEANING_MODE_NUMBERS, DEFAULT_ALLOWED_MODES
     if robot_busy(robot_state):
         raise WriteRefused("Dora is cleaning right now, so the setting was not sent. Try again when she is docked.")
     if cleaning_mode is not None:
-        if not (isinstance(cleaning_mode, int) and not isinstance(cleaning_mode, bool) and cleaning_mode == 0):
+        allowed = {CLEANING_MODE_NUMBERS[m] for m in settings.get("allowed_cleaning_modes", DEFAULT_ALLOWED_MODES)}
+        if not (isinstance(cleaning_mode, int) and not isinstance(cleaning_mode, bool) and cleaning_mode in allowed):
             raise WriteRefused("DoraDeck only moves rooms toward Vac.")
         if suction is None or cycles is None:
             raise WriteRefused("Current suction and passes are unknown, so the mode was not sent.")
@@ -243,7 +246,7 @@ def set_room_cleaning(settings, room_id, suction=None, cycles=None, post=None, c
             "suction_level": [int(1 if suction is None else suction)],
             "repeats": [int(1 if cycles is None else cycles)]}
     if cleaning_mode is not None:
-        body["cleaning_mode"] = [0]
+        body["cleaning_mode"] = [int(cleaning_mode)]
 
     def real_post(path, payload):
         req = urllib.request.Request(settings["url"] + path, data=json.dumps(payload).encode(), method="POST",
