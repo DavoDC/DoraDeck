@@ -1026,15 +1026,20 @@ class EditHandler(BaseHTTPRequestHandler):
         if cache["raw"] is not None and time.monotonic() - cache["at"] < READ_TTL:
             self.read_source = "robot"
             return cache["raw"]  # the container expect guard still re-checks the live list at apply time
+        per_call = callable(getattr(self.transport, "read_with_source", None))
         try:
-            raw = read()
+            if per_call:  # this call's own (raw, source): a concurrent read cannot overwrite it
+                raw, source = self.transport.read_with_source()
+            else:
+                raw = read()
+                source = getattr(self.transport, "last_read_source", None)
             ds.parse_schedule(raw)  # refuse a value the parser cannot read rather than preview from garbage
         except Exception as e:
             sys.stderr.write(f"{datetime.now():%H:%M:%S} robot schedule read failed, using Home Assistant: {type(e).__name__}\n")
             return None
         if not isinstance(raw, str):
             return None
-        self.read_source = getattr(self.transport, "last_read_source", None) or "robot"
+        self.read_source = source or "robot"
         if self.read_source == "robot":  # a Home Assistant fallback is never cached: the next try asks the robot again
             cache["raw"], cache["at"] = raw, time.monotonic()
         return raw
