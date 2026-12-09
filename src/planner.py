@@ -138,12 +138,13 @@ def measure_areas(attrs, png):
         try:
             (x1, y1), (x2, y2) = _to_px(cal, r["x0"], r["y0"]), _to_px(cal, r["x1"], r["y1"])
             sx, sy = _to_px(cal, r["x"], r["y"])
+            name = r["name"]
         except (KeyError, TypeError):
             continue
         k = _room_class(r)
         if k is None:
             continue
-        info.append({"name": r["name"], "cls": 1 + [c[0] for c in HUE_CLASSES].index(k),
+        info.append({"name": name, "cls": 1 + [c[0] for c in HUE_CLASSES].index(k),
                      "box": (min(x1, x2) - 4, min(y1, y2) - 4, max(x1, x2) + 4, max(y1, y2) + 4), "seed": (sx, sy)})
     ys, xs = np.mgrid[0:H, 0:W]
     L = np.zeros((H, W), np.int32)
