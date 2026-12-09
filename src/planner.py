@@ -196,11 +196,11 @@ def set_room_setting(name, suction, cycles, path=None, fallback=None, backup_dir
         src = p if p.exists() else Path(fallback or EXAMPLE_FILE)
         raw = json.loads(src.read_text(encoding="utf-8"))
         settings = dict(raw.get("room_settings") or {})
-        if only in ("suction", "cycles") and suction is not None and cycles is not None and name in settings:
+        if only in ("suction", "cycles") and name in settings:
             held = settings[name]
-            if only == "suction":
+            if only == "suction" and suction is not None:
                 cycles = held[1]
-            else:
+            elif only == "cycles" and cycles is not None:
                 suction = held[0]
         if suction is None and cycles is None:
             settings.pop(name, None)
