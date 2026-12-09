@@ -18,7 +18,6 @@ Exit 0 when online, offline or with no data; exit 1 only when an explicit --fixt
 """
 import argparse
 import json
-import os
 import re
 import sys
 import urllib.error
@@ -26,6 +25,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import atomic_io  # noqa: E402
 import dreame_sched as ds  # noqa: E402
 import doradeck_web as web  # noqa: E402
 
@@ -263,12 +263,10 @@ def cache_is_fresh(cache_dir, now, name=STATE_CACHE):
 def write_cache(cache_dir, state, now, name=STATE_CACHE):
     """Replace data/cache/<name> whole (temp file, then rename). A write failure is ignored: the screen still shows the read."""
     path = Path(cache_dir) / name
-    tmp = path.with_suffix(".json.tmp")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp.write_text(json.dumps({"saved_at": now.isoformat(timespec="seconds"), "state": state},
-                                  ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, path)
+        atomic_io.atomic_write(path, json.dumps({"saved_at": now.isoformat(timespec="seconds"), "state": state},
+                                                ensure_ascii=False))
     except OSError:
         pass
 
