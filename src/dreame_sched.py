@@ -236,8 +236,13 @@ def load_plan_settings(path=PLAN_FILE, fallback=None):
     return out
 
 
-BASE_ROOMS, WEEK_EXTRAS = load_plan(fallback=EXAMPLE_PLAN)  # day -> extra rooms on top of the daily base
-PLAN_SETTINGS = load_plan_settings(fallback=EXAMPLE_PLAN)
+try:
+    BASE_ROOMS, WEEK_EXTRAS = load_plan(fallback=EXAMPLE_PLAN)  # day -> extra rooms on top of the daily base
+    PLAN_SETTINGS = load_plan_settings(fallback=EXAMPLE_PLAN)
+except json.JSONDecodeError as exc:  # a broken owner plan must not stop the import: one line, then the example plan
+    print(f"dreame_sched: {PLAN_FILE.name} is not valid JSON ({exc}); using {EXAMPLE_PLAN.name}", file=sys.stderr)
+    BASE_ROOMS, WEEK_EXTRAS = load_plan(EXAMPLE_PLAN)
+    PLAN_SETTINGS = load_plan_settings(EXAMPLE_PLAN)
 
 
 def room_settings(options):
