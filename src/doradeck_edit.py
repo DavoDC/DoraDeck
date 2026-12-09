@@ -506,6 +506,11 @@ def no_map():
     raise OSError("saved data has no map")
 
 
+def _floor_list(server, saved):
+    """server._maps_list with the saved_state read shared when the caller has one; stand-ins that take no argument get the default read."""
+    return server._maps_list() if saved is _UNREAD else server._maps_list(saved)
+
+
 class EditHandler(BaseHTTPRequestHandler):
     map_source = None
     maps_source = None
@@ -609,7 +614,7 @@ class EditHandler(BaseHTTPRequestHandler):
         """The map for a key: the live floor for 'current'; any other key only if /api/maps listed it as a saved floor."""
         if key == CURRENT_KEY:
             return self.map_source
-        if not any(m["key"] == key and not m["active"] for m in self._maps_list(saved)):
+        if not any(m["key"] == key and not m["active"] for m in _floor_list(self, saved)):
             raise UnknownFloor(key)
         return lambda: self.saved_source(key)
 
@@ -690,7 +695,7 @@ class EditHandler(BaseHTTPRequestHandler):
         if not self.cache_dir or self.fixture:
             return cam, png, stale_at
         try:
-            name = next(m["name"] for m in self._maps_list(saved) if m["key"] == key or (key == CURRENT_KEY and m["active"]))
+            name = next(m["name"] for m in _floor_list(self, saved) if m["key"] == key or (key == CURRENT_KEY and m["active"]))
         except Exception:
             return cam, png, stale_at
         if name == CURRENT_NAME:
