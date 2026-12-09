@@ -440,7 +440,7 @@ def sequence_after(orders, room_id, new_order):
 
     `orders` is {room id: order number, 0 or None for unnumbered}. `new_order` is 1 for first, None to leave the room
     out of the order. Other rooms keep their relative order. Returns a list of ids; [] turns the custom order off."""
-    ranked = sorted((int(o), int(i)) for i, o in orders.items() if str(o).strip().isdigit() and int(o) and int(i) != int(room_id))
+    ranked = sorted((int(o), int(i)) for i, o in orders.items() if re.fullmatch(r"[0-9]+", str(o).strip()) and int(o) and int(i) != int(room_id))
     ids = [i for _, i in ranked]
     if new_order:
         ids.insert(min(max(int(new_order), 1) - 1, len(ids)), int(room_id))
