@@ -640,7 +640,8 @@ class EditHandler(BaseHTTPRequestHandler):
         """The active map's rooms as the camera reports them; a failed read is logged and gives no rooms.
         strict=True gives None on a failed read, so a caller can refuse before it writes anything."""
         try:
-            return (self.map_source()[0] or {}).get("rooms", {})
+            rooms = (self.map_source()[0] or {}).get("rooms", {})
+            return {k: v for k, v in rooms.items() if isinstance(v, dict)}  # a non-dict entry is no room
         except Exception as e:
             sys.stderr.write(f"{datetime.now():%H:%M:%S} room list unavailable: {type(e).__name__}: {e}\n")
             return None if strict else {}
