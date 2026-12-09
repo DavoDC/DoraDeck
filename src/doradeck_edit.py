@@ -827,6 +827,13 @@ class EditHandler(BaseHTTPRequestHandler):
             return
         self._json(200, payload)
 
+    def _too_big(self):
+        """An oversize body is 413; a malformed one stays 400 (see _body)."""
+        try:
+            return int(self.headers.get("Content-Length", "0")) > MAX_BODY
+        except ValueError:
+            return False
+
     def _body(self):
         try:
             n = int(self.headers.get("Content-Length", "0"))
@@ -859,6 +866,9 @@ class EditHandler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path not in ("/api/preview", "/api/apply", "/api/clear-order", "/api/room-edit", "/api/map-switch", "/__log"):
             self._send(404, "text/plain; charset=utf-8", "not found\n")
+            return
+        if self._too_big():
+            self._json(413, {"ok": False, "error": "send a JSON object under 64 KB"})
             return
         d = self._body()
         if d is None:
