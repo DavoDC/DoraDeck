@@ -781,7 +781,18 @@ class EditHandler(BaseHTTPRequestHandler):
             out["analysis"] = None
             return out
 
+    def _token_missing(self):
+        """ha_get exits when no Home Assistant token is set: a plain JSON 503 from any request that reads Home Assistant."""
+        sys.stderr.write(f"{datetime.now():%H:%M:%S} Home Assistant token missing\n")
+        self._json(503, {"ok": False, "error": "Home Assistant token missing"})
+
     def do_GET(self):
+        try:
+            self._get()
+        except SystemExit:
+            self._token_missing()
+
+    def _get(self):
         if not self._host_ok():
             self._send(403, "text/plain; charset=utf-8", "forbidden host\n")
             return
@@ -870,6 +881,12 @@ class EditHandler(BaseHTTPRequestHandler):
         return adds, edits, deletes
 
     def do_POST(self):
+        try:
+            self._post()
+        except SystemExit:
+            self._token_missing()
+
+    def _post(self):
         if not self._host_ok() or not self._origin_ok():
             self._send(403, "text/plain; charset=utf-8", "forbidden\n")
             return
