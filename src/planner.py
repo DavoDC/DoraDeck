@@ -243,6 +243,14 @@ def _per_week(name, v):
     return v
 
 
+def _room_list(cfg, key):
+    """A list of room names. A bare string would split into characters, so it is refused."""
+    v = cfg.get(key) or []
+    if not isinstance(v, list):
+        raise PlannerError(f"{key} must be a list of room names, got {type(v).__name__}")
+    return list(v)
+
+
 def _pair(name, v):
     """A room's [suction, cycles]: exactly two numbers in a list or tuple, never a string or a short list."""
     if not isinstance(v, (list, tuple)) or len(v) != 2:
@@ -266,11 +274,11 @@ def _validate_config(cfg):
         "min_per_m2": float(cfg.get("min_per_m2", 2.15)),
         "overhead_min": {str(k): float(v) for k, v in (cfg.get("overhead_min") or {}).items()},
         "min_per_m2_by_room": {str(k): float(v) for k, v in (cfg.get("min_per_m2_by_room") or {}).items()},
-        "daily_base": list(cfg.get("daily_base") or []),
+        "daily_base": _room_list(cfg, "daily_base"),
         "cleans_per_week": {str(k): _per_week(str(k), v) for k, v in (cfg.get("cleans_per_week") or {}).items()},
         "pinned_days": {str(k): list(v) for k, v in (cfg.get("pinned_days") or {}).items()},
         "forbidden_days": {str(k): list(v) for k, v in (cfg.get("forbidden_days") or {}).items()},
-        "skip_rooms": list(cfg.get("skip_rooms") or []),
+        "skip_rooms": _room_list(cfg, "skip_rooms"),
         "day_cap_min": float(cfg.get("day_cap_min", 90)),
         "double_gaps": [int(g) for g in (cfg.get("double_gaps") or [3, 4])],
         "area_override_m2": {str(k): float(v) for k, v in (cfg.get("area_override_m2") or {}).items()},
