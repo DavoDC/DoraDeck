@@ -88,11 +88,17 @@ def test_broken_plan_json_falls_back_to_the_example_at_import(tmp_path, capsys):
 # (d) planner: two backups in the same second must not overwrite each other
 
 def test_two_backups_in_the_same_second_do_not_overwrite(tmp_path, monkeypatch):
-    import time
+    class SameSecond:  # the clock stays on one second; only the microseconds move on
+        ticks = iter(range(1, 1000))
+
+        @classmethod
+        def now(cls):
+            return datetime(2026, 1, 1, 0, 0, 0, next(cls.ticks))
+
     p = tmp_path / "planner.json"
     shutil.copy(planner.EXAMPLE_FILE, p)
     backups = tmp_path / "bk"
-    monkeypatch.setattr(time, "strftime", lambda fmt, *a: "20260101-000000")
+    monkeypatch.setattr(planner, "datetime", SameSecond)
     planner.set_room_setting("Kitchen", 2, 1, path=p, backup_dir=backups)
     planner.set_room_setting("Kitchen", 3, 2, path=p, backup_dir=backups)
     assert len(list(backups.glob("planner-*.json"))) == 2
