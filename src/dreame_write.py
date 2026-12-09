@@ -187,6 +187,7 @@ def set_cleaning_sequence(settings, ids, previous, snapshot_dir=SNAPSHOT_DIR, po
     seen to work on this install, a non-empty list is unverified until the first real use.
     """
     import json
+    import urllib.error
     import urllib.request
     snap = Path(snapshot_dir)
     snap.mkdir(parents=True, exist_ok=True)
@@ -201,7 +202,13 @@ def set_cleaning_sequence(settings, ids, previous, snapshot_dir=SNAPSHOT_DIR, po
     try:
         (post or real_post)(SEQUENCE_SERVICE, body)
     except Exception as e:
-        err = WriteRefused("Home Assistant did not accept the change. Nothing was changed; see the log for details.")
+        # an HTTP error reply means Home Assistant refused it; a timeout or lost connection may still have applied it
+        no_reply = isinstance(e, (TimeoutError, urllib.error.URLError)) and not isinstance(e, urllib.error.HTTPError)
+        if no_reply:
+            err = WriteRefused("Home Assistant did not confirm the change, so the result is unknown. Check the robot, "
+                               "or reload DoraDeck to see what Dora has now.")
+        else:
+            err = WriteRefused("Home Assistant did not accept the change. Nothing was changed; see the log for details.")
         err.detail = f"cleaning order change failed after the snapshot: {type(e).__name__}: {e}"
         raise err from e
     return {"cleared": not ids, "order": [int(i) for i in ids]}
