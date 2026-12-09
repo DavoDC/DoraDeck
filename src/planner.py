@@ -16,6 +16,7 @@ import json
 import math
 import sys
 import threading
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -190,7 +191,6 @@ def set_room_setting(name, suction, cycles, path=None, fallback=None, backup_dir
     so a caller holding a stale pair cannot undo a concurrent edit. The merged pair is in the returned room_settings.
     Returns the new room_settings. Raises PlannerError on a value the planner would refuse."""
     import shutil
-    import time
     p = Path(path or PLANNER_FILE)
     with _PLAN_LOCK:
         src = p if p.exists() else Path(fallback or EXAMPLE_FILE)
@@ -210,7 +210,7 @@ def set_room_setting(name, suction, cycles, path=None, fallback=None, backup_dir
         validate_config(raw)  # refuse a bad value before anything is written
         if p.exists() and backup_dir:
             Path(backup_dir).mkdir(parents=True, exist_ok=True)
-            shutil.copy2(p, Path(backup_dir) / f"planner-{time.strftime('%Y%m%d-%H%M%S')}.json")
+            shutil.copy2(p, Path(backup_dir) / f"planner-{datetime.now():%Y%m%d-%H%M%S-%f}.json")
         atomic_io.atomic_write(p, json.dumps(raw, indent=2) + "\n")
         return validate_config(raw)["room_settings"]
 
@@ -218,7 +218,6 @@ def set_room_setting(name, suction, cycles, path=None, fallback=None, backup_dir
 def set_weekly(name, times, path=None, fallback=None, backup_dir=None):
     """Save how many times a week one room is cleaned (1 or 2, local to this app, nothing goes to the robot). None removes it (once a week)."""
     import shutil
-    import time
     p = Path(path or PLANNER_FILE)
     with _PLAN_LOCK:
         src = p if p.exists() else Path(fallback or EXAMPLE_FILE)
@@ -232,7 +231,7 @@ def set_weekly(name, times, path=None, fallback=None, backup_dir=None):
         validate_config(raw)
         if p.exists() and backup_dir:
             Path(backup_dir).mkdir(parents=True, exist_ok=True)
-            shutil.copy2(p, Path(backup_dir) / f"planner-{time.strftime('%Y%m%d-%H%M%S')}.json")
+            shutil.copy2(p, Path(backup_dir) / f"planner-{datetime.now():%Y%m%d-%H%M%S-%f}.json")
         atomic_io.atomic_write(p, json.dumps(raw, indent=2) + "\n")
         return validate_config(raw)["cleans_per_week"]
 
