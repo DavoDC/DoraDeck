@@ -252,9 +252,10 @@ def map_entries(states, entity):
     return [{"key": CURRENT_KEY, "name": active, "active": True}] + found
 
 
-def list_maps(settings):
-    """Read-only, ONE GET of /api/states: the live floor and each saved floor the integration exposes as a camera."""
-    return map_entries(ds.ha_get("/api/states", settings), settings["entity"])
+def list_maps(settings, fetch_states=None):
+    """Read-only, ONE GET of /api/states (or the server's cached read): the live floor and each saved floor the integration exposes as a camera."""
+    states = fetch_states() if fetch_states else ds.ha_get("/api/states", settings)
+    return map_entries(states, settings["entity"])
 
 
 _SHARP = {}
@@ -1280,8 +1281,9 @@ class EditHandler(BaseHTTPRequestHandler):
 
     def _live_table(self, cam):
         """{room name: (suction, passes)} read from the robot's per-room entities (GET only); {} when nothing can be read."""
-        try:  # one read of every state, not two GETs per room
-            states = {x.get("entity_id"): x.get("state") for x in ds.ha_get("/api/states", self.settings)}
+        try:  # one read of every state, not two GETs per room; the server shares it for LIVE_TTL (a bare test handler reads it directly)
+            src = getattr(self, "states_source", None)
+            states = {x.get("entity_id"): x.get("state") for x in (src() if src else ds.ha_get("/api/states", self.settings))}
         except Exception as e:
             _warn_throttled("_live_table", f"_live_table: state list unavailable: {type(e).__name__}")
             states = {}
@@ -1440,11 +1442,13 @@ def make_server(host, port, settings, fixture, transport=None, snapshot_dir=None
     if host != "127.0.0.1":
         raise ValueError("doradeck_edit binds 127.0.0.1 only")
     build = dict(web.BUILD, boot_id=uuid.uuid4().hex[:12], started_at=datetime.now().isoformat(timespec="seconds"))
+    states = keyed_cached(lambda _k: ds.ha_get("/api/states", settings), LIVE_TTL)  # one states read serves the floor list and the room table
     handler = type("BoundEditHandler", (EditHandler,), {
         "settings": settings, "fixture": fixture, "snapshot_dir": snapshot_dir,
         "map_source": staticmethod(map_source or (no_map if fixture else cached(
             remembered(lambda: ha_map(settings), cache_dir) if cache_dir else (lambda: ha_map(settings))))),
-        "maps_source": staticmethod(maps_source or keyed_cached(lambda _k: list_maps(settings))),
+        "maps_source": staticmethod(maps_source or keyed_cached(lambda _k: list_maps(settings, states))),
+        "states_source": staticmethod(states),
         "saved_source": staticmethod(saved_source or keyed_cached(lambda k: camera_map(settings, k))),
         "live_source": staticmethod(keyed_cached(lambda _k: live_read(settings), LIVE_TTL)),
         "cache_dir": cache_dir,
