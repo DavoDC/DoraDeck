@@ -1064,6 +1064,11 @@ class EditHandler(BaseHTTPRequestHandler):
             return
         snap_dir = self.snapshot_dir or dw.SNAPSHOT_DIR
         if field == "weekly":
+            if d.get("preview") is True:  # a preview saves nothing, as for every other field
+                to = "the default" if value is None else value
+                self._confirm_gate(d, ["room-edit", name, field, value],
+                                   f"Set {name} weekly cleanings to {to}. Saved in DoraDeck only; Dora is not changed.")
+                return
             try:
                 saved = planner.set_weekly(name, value, backup_dir=snap_dir)
             except planner.PlannerError as e:
