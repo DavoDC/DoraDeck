@@ -112,3 +112,39 @@ def test_unchanged_floor_is_rewritten_when_its_last_seen_is_over_ten_minutes_old
 def test_unchanged_floor_is_not_rewritten_while_its_last_seen_is_recent(tmp_path):
     stamp = datetime.fromisoformat(_floor_with_saved_at(tmp_path, 1))
     assert datetime.now() - stamp >= timedelta(minutes=0.9), "1-minute-old saved_at was rewritten"
+
+
+def test_floor_switch_during_live_fetch_writes_nothing_into_either_floors_files(tmp_path, monkeypatch):
+    """The active floor changes between the floor check and the floor-memory write: the fetched camera must not land in a floor's files."""
+    monkeypatch.setattr(ed.planner, "analyse", lambda *a, **k: {"areas": {}, "room_minutes": {}, "base": {}, "days": []})
+    cache = tmp_path / "cache"
+    seed = SimpleNamespace(cache_dir=cache, fixture=False,
+                           _maps_list=lambda: [{"key": "current", "name": "Loft", "active": True}])
+    ed.EditHandler._floor_memory(seed, "current", CAMERA, PNG, None)  # Loft's files as saved before the switch
+    loft_before = {n: (cache / n).read_bytes() for n in ("floor-loft.json", "floor-loft.png")}
+
+    floors = {"name": "Loft"}
+    attic_cam = dict(CAMERA, rooms={"5": {"room_id": 5, "name": "Attic", "x0": 0, "y0": 0, "x1": 100, "y1": 100}})
+
+    def switching_map():
+        floors["name"] = "Attic"  # the robot changes floor while the camera is being read
+        return attic_cam, PNG
+
+    srv = ed.make_server("127.0.0.1", 0, SETTINGS, None, transport=FakeTransport(), snapshot_dir=tmp_path,
+                         loader=lambda: json.loads(FIXTURE.read_text("utf-8")), log_dir=tmp_path,
+                         map_source=switching_map,
+                         maps_source=lambda: [{"key": "current", "name": floors["name"], "active": True}],
+                         saved_source=None, cache_dir=cache)
+    threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+    try:
+        assert call(srv, "/api/map")[0] == 200
+        problems = []
+        for n, before in loft_before.items():
+            if (cache / n).read_bytes() != before:
+                problems.append(f"{n} (Loft) was overwritten by the camera fetched across a floor switch")
+        if (cache / "floor-attic.json").exists() or (cache / "floor-attic.png").exists():
+            problems.append("floor-attic files written from a camera fetched before the switch")
+        assert not problems, "\n".join(problems)
+    finally:
+        srv.shutdown()
+        srv.server_close()
