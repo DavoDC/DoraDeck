@@ -243,12 +243,19 @@ def _per_week(name, v):
     return v
 
 
+def _pair(name, v):
+    """A room's [suction, cycles]: exactly two numbers in a list or tuple, never a string or a short list."""
+    if not isinstance(v, (list, tuple)) or len(v) != 2:
+        raise PlannerError(f"room_settings for {name} must be [suction, cycles], got {v!r}")
+    return int(v[0]), int(v[1])
+
+
 def validate_config(cfg):
     try:
         return _validate_config(cfg)
     except PlannerError:
         raise
-    except (TypeError, ValueError, AttributeError) as e:
+    except (TypeError, ValueError, AttributeError, IndexError) as e:
         raise PlannerError(f"planner config has a bad value: {e}") from None
 
 
@@ -267,7 +274,7 @@ def _validate_config(cfg):
         "day_cap_min": float(cfg.get("day_cap_min", 90)),
         "double_gaps": [int(g) for g in (cfg.get("double_gaps") or [3, 4])],
         "area_override_m2": {str(k): float(v) for k, v in (cfg.get("area_override_m2") or {}).items()},
-        "room_settings": {str(k): (int(v[0]), int(v[1])) for k, v in (cfg.get("room_settings") or {}).items()},
+        "room_settings": {str(k): _pair(str(k), v) for k, v in (cfg.get("room_settings") or {}).items()},
     }
     for name, (su, cy) in out["room_settings"].items():
         if su not in range(4):
