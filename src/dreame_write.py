@@ -23,9 +23,21 @@ APPROVAL_FILE = ds.REPO_ROOT / "config" / "WRITE_APPROVED"
 SNAPSHOT_DIR = ds.REPO_ROOT / "config" / "snapshots"
 
 
+KEEP_SNAPSHOTS = 200  # newest files kept per pattern in the snapshot dir; older ones are pruned after each write
+
+
 def _snapshot_stamp():
     """Sortable and unique per write: microseconds keep two writes in one second from overwriting each other."""
     return datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+
+
+def _prune(snap, pattern):
+    """Delete all but the newest KEEP_SNAPSHOTS files matching pattern (names sort by their microsecond stamp)."""
+    for old in sorted(Path(snap).glob(pattern))[:-KEEP_SNAPSHOTS]:
+        try:
+            old.unlink()
+        except OSError:
+            pass  # a file we cannot delete is kept; the next write tries again
 
 
 class WriteRefused(Exception):
@@ -85,6 +97,7 @@ def apply_task(task, existing_raw, transport, approval_file=APPROVAL_FILE, snaps
     snap = Path(snapshot_dir)
     snap.mkdir(parents=True, exist_ok=True)
     (snap / f"snapshot-{_snapshot_stamp()}.txt").write_text(existing_raw + "\n", encoding="utf-8")
+    _prune(snap, "snapshot-*.txt")
     transport.send(merged)
     after = transport.read()
     return {"sent": merged, "verified": after == merged, "read_back": after}
@@ -131,6 +144,7 @@ def apply_changes(new_tasks, delete_ids, existing_raw, transport, snapshot_dir=S
     snap = Path(snapshot_dir)
     snap.mkdir(parents=True, exist_ok=True)
     (snap / f"snapshot-{_snapshot_stamp()}.txt").write_text(existing_raw + "\n", encoding="utf-8")
+    _prune(snap, "snapshot-*.txt")
     after = None
     try:
         if delete_mode == "action" and hasattr(transport, "sync"):  # one login does delete, write and read-back
@@ -198,6 +212,7 @@ def set_cleaning_sequence(settings, ids, previous, snapshot_dir=SNAPSHOT_DIR, po
     snap = Path(snapshot_dir)
     snap.mkdir(parents=True, exist_ok=True)
     (snap / f"order-{_snapshot_stamp()}.json").write_text(json.dumps(previous, sort_keys=True) + "\n", encoding="utf-8")
+    _prune(snap, "order-*.json")
     body = {"entity_id": settings["entity"], "cleaning_sequence": [int(i) for i in ids]}
 
     def real_post(path, payload):
