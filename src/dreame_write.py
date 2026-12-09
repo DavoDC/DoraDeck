@@ -12,6 +12,7 @@ doradeck_web (the data layer) never imports this module (a test enforces that).
 import inspect
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -188,8 +189,12 @@ def apply_changes(new_tasks, delete_ids, existing_raw, transport, snapshot_dir=S
     expected = dict(final)
     unknown = False
     if after is None:
-        after = transport.read()
-        unknown = getattr(transport, "last_read_source", None) == "ha"  # the HA attribute lags: a match there proves nothing
+        if hasattr(transport, "read_with_source"):
+            after, source = transport.read_with_source()  # this read's own label, even with a concurrent read
+        else:
+            after = transport.read()
+            source = getattr(transport, "last_read_source", None)
+        unknown = source == "ha"  # the HA attribute lags: a match there proves nothing
     got = _norm(after)
     return {"verified": got == expected, "verified_unknown": unknown, "read_back": after, "expected": sorted(expected), "sent": value,
             "missing": sorted(set(expected) - set(got)), "unexpected": sorted(set(got) - set(expected)),
@@ -368,7 +373,8 @@ class ContainerTransport:
     ENABLED = True  # flipped 2026-12-05 on the owner's explicit OK after the read-only probe passed
     CONTAINER = "homeassistant"
     SCRIPT = ds.REPO_ROOT / "scripts" / "ha_container_write.py"
-    last_read_source = None  # "robot" or "ha": where the last read() got its value
+    last_read_source = None  # "robot" or "ha": where the last read() got its value (shared; see read_with_source)
+    _source_lock = threading.Lock()  # guards the shared attribute assignment in read()
 
     def _run(self, mode, value=None):
         if not self.ENABLED:
@@ -416,19 +422,27 @@ class ContainerTransport:
         return self._parse_sync(self._run("sync", json.dumps(job)))
 
     def read(self):
-        """Ground truth: the robot's own stored value (read-only), not the HA attribute, which lags the robot."""
+        """Ground truth: the robot's own stored value (read-only), not the HA attribute, which lags the robot.
+
+        Also keeps the source in last_read_source for old callers. That attribute is shared by concurrent reads,
+        so a caller that needs its own label uses read_with_source()."""
+        raw, source = self.read_with_source()
+        with self._source_lock:
+            self.last_read_source = source
+        return raw
+
+    def read_with_source(self):
+        """(raw, source): source is "robot" or "ha" for this call alone."""
         import json
         try:
             raw = json.loads(self._run("read"))[0]["value"]
-            self.last_read_source = "robot"
-            return raw
+            return raw, "robot"
         except (RuntimeError, OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError) as e:
-            self.last_read_source = "ha"
             sys.stderr.write(f"{time.strftime('%H:%M:%S')} robot read failed, falling back to the Home Assistant "
                              f"attribute (it lags the robot): {type(e).__name__}: {str(e)[:200]}\n")
             settings = ds.load_settings()
             attrs = ds.ha_get("/api/states/" + settings["entity"], settings).get("attributes", {})
-            return ";".join(_raw(t) for t in ds.tasks_from_attribute(attrs.get("schedule")))
+            return ";".join(_raw(t) for t in ds.tasks_from_attribute(attrs.get("schedule"))), "ha"
 
 
 def _raw(t):
