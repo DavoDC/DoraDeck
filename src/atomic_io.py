@@ -9,28 +9,32 @@ import tempfile
 import time
 from pathlib import Path
 
-REPLACE_RETRIES = 5     # extra attempts after the first os.replace (six attempts in all)
-REPLACE_WAIT_S = 0.05
+REPLACE_WAITS_S = (0.1, 0.2, 0.3, 0.4, 0.5, 0.5)  # backoff between os.replace attempts: 2.0 s in total (seven attempts)
 
 
 def atomic_write(path, data):
     """Replace the file at path with data (str is written as UTF-8, bytes as they are)."""
     path = Path(path)
-    payload = data.encode("utf-8") if isinstance(data, str) else bytes(data)
+    if isinstance(data, str):
+        payload = data.encode("utf-8")
+    elif isinstance(data, (bytes, bytearray)):
+        payload = bytes(data)
+    else:
+        raise TypeError(f"atomic_write takes str or bytes, got {type(data).__name__}")
     fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=path.name + ".", suffix=".tmp")
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(payload)
             f.flush()
             os.fsync(f.fileno())
-        for attempt in range(REPLACE_RETRIES + 1):
+        for wait in (*REPLACE_WAITS_S, None):
             try:
                 os.replace(tmp, path)
                 return
             except PermissionError:
-                if attempt == REPLACE_RETRIES:
+                if wait is None:
                     raise
-                time.sleep(REPLACE_WAIT_S)
+                time.sleep(wait)
     except BaseException:
         try:
             os.remove(tmp)
