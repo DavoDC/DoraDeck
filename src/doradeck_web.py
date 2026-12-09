@@ -60,11 +60,14 @@ def load_raw_state(settings, fixture=None):
         raise SourceError("ha_token is not set. Put a long-lived token in config/config.json "
                           "(Home Assistant: Profile > Security).")
     try:
-        return ds.ha_get("/api/states/" + settings["entity"], settings)
+        state = ds.ha_get("/api/states/" + settings["entity"], settings)
     except urllib.error.HTTPError as e:
         raise SourceError(f"Cannot reach Home Assistant at {settings['url']}: HTTP {e.code}") from None
     except (OSError, ValueError) as e:
         raise SourceError(f"Cannot reach Home Assistant at {settings['url']}: {type(e).__name__}") from None
+    if not isinstance(state, dict):  # valid JSON that is a list or null is no state object
+        raise SourceError(f"Home Assistant returned no state object for {settings['entity']}")
+    return state
 
 
 def _pick(attrs, *needles):
