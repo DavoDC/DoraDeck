@@ -30,6 +30,14 @@ def _tasks(attrs):
     return ds.tasks_from_attribute(attrs.get("schedule"))
 
 
+def _days(t):
+    """A task's days, or [] when its repeats mask is malformed (its days stay unknown)."""
+    try:
+        return ds.repeats_to_days(t["repeats"])
+    except ValueError:
+        return []
+
+
 def next_ids(attrs, n):
     used = {t["id"] for t in _tasks(attrs)}
     start = max(used | {0}) + 1
@@ -173,7 +181,7 @@ def preview(attrs, adds, deletes, edits=(), reasons=None, names_store=None):
         if t is None:
             errors.append(f"task {d} is not on the robot")
             continue
-        dels.append({"id": d, "time": t["time"], "days": ds.repeats_to_days(t["repeats"]),
+        dels.append({"id": d, "time": t["time"], "days": _days(t),
                      "global": t["options"] is None, "room_names": _task_room_names(t, names_for_map(store, t["map_id"])),
                      "reason": str(del_reasons.get(d) or del_reasons.get(str(d)) or "you removed it")})
     after = len(existing) - len(set(deletes) & set(existing)) + len(new_tasks)
@@ -186,7 +194,7 @@ def preview(attrs, adds, deletes, edits=(), reasons=None, names_store=None):
     gone = set(deletes) | {e["id"] for e in edited}
     for tid, t in existing.items():
         if tid not in gone:
-            covered.update(ds.repeats_to_days(t["repeats"]))
+            covered.update(_days(t))
     for t in new_tasks + edited:
         covered.update(t["days"])
     for day in DISPLAY_DAYS:
@@ -357,7 +365,7 @@ def plan_edit(attrs, week=None, settings=None):
             deletes.append(t["id"])
             reasons[t["id"]] = f"plan replaces your {t['time']} task with its own {t['time']} tasks"
         else:
-            unknown.append({"id": t["id"], "time": t["time"], "days": ds.repeats_to_days(t["repeats"]),
+            unknown.append({"id": t["id"], "time": t["time"], "days": _days(t),
                             "global": t["options"] is None, "room_names": _task_room_names(t, names_for_map(learn_attrs(empty_store(), attrs), t["map_id"]) or names),
                             "reason": "not in the plan"})
     return {"adds": fresh, "deletes": sorted(deletes), "delete_reasons": reasons, "unknown": unknown, "missing": []}

@@ -78,16 +78,20 @@ def parse_schedule(raw):
         p = piece.split("-")
         if len(p) < 9:
             continue
+        try:
+            tid, suction, water = int(p[0]), int(p[6]), int(p[7])
+        except ValueError:
+            continue
         tasks.append({
-            "id": int(p[0]),
+            "id": tid,
             "enabled": p[1] in ("1", "2"),
             "invalid": p[1] == "3",
             "time": p[2],
             "repeats": p[3].zfill(7),
             "once": p[4] == "0",
             "map_id": p[5],
-            "suction": int(p[6]),
-            "water": int(p[7]),
+            "suction": suction,
+            "water": water,
             "options": None if p[8] == "0" else p[8].split(","),
         })
     return tasks
@@ -99,11 +103,15 @@ def tasks_from_attribute(value):
         return parse_schedule(value)
     tasks = []
     for item in value or []:
-        if not isinstance(item, dict):
+        if not isinstance(item, dict) or "id" not in item:
+            continue
+        try:
+            tid, suction, water = int(item["id"]), int(item.get("suction_level", 0)), int(item.get("water_volume", 0))
+        except (TypeError, ValueError):
             continue
         opts = item.get("options")
         tasks.append({
-            "id": int(item["id"]),
+            "id": tid,
             "enabled": bool(item.get("enabled")),
             "invalid": bool(item.get("invalid")),
             "time": str(item.get("time", "")),
@@ -155,7 +163,7 @@ def repeats_to_days(mask):
 def room_names(rooms, selected_map=None):
     """{room id: name} from the HA `rooms` attribute. Every map feeds the dict (a reused id keeps the
     last map's name, the old behaviour); the selected map's own names then win for the ids it lists."""
-    maps = rooms or {}
+    maps = rooms if isinstance(rooms, dict) else {}
     names = {}
     for lst in maps.values():
         for r in lst or []:
