@@ -50,6 +50,8 @@ def _map_id(attrs):
 
 def _build(attrs, names, tid, a, label, keep=None):
     """One task string from a draft entry; `keep` is the existing task whose suction, water and state stay."""
+    if not isinstance(a, dict):
+        return None, f"{label} {tid}: not a task"
     rooms = a.get("rooms") or []
     try:
         if len(set(rooms)) != len(rooms):
@@ -73,7 +75,7 @@ def _build(attrs, names, tid, a, label, keep=None):
         if chosen:
             extra["per_room"] = {**extra.get("per_room", {}), **chosen}
         s = ds.build_task(tid, a.get("time", ""), a.get("days") or [], rooms, _map_id(attrs), **extra)
-    except (ValueError, TypeError) as e:
+    except (ValueError, TypeError, AttributeError) as e:
         return None, f"{label} {tid}: {e}"
     return {"id": tid, "string": s, "days": list(a["days"]), "time": a["time"],
             "room_names": [names[r] for r in rooms],
@@ -166,6 +168,9 @@ def preview(attrs, adds, deletes, edits=(), reasons=None, names_store=None):
             built["reason"] = str(a.get("reason") or "new task you added")
         (errors.append(err) if err else new_tasks.append(built))
     for a in edits:
+        if not isinstance(a, dict):
+            errors.append("edited task: not a task")
+            continue
         tid = a.get("id")
         if tid not in existing:
             errors.append(f"task {tid} is not on the robot")
