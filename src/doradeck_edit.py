@@ -357,6 +357,27 @@ def keyed_cached(source, ttl=MAP_TTL):
     return get
 
 
+MAPS_FAIL_TTL = 5  # seconds a failed floor-list read is replayed: an offline Home Assistant is asked once per window, not once per call
+
+
+def failure_remembered(source, ttl=MAPS_FAIL_TTL):
+    """Like source, but a failure is re-raised for `ttl` seconds without asking again. Successes pass through uncached."""
+    box = {"at": 0.0, "err": None}
+    lock = threading.Lock()
+
+    def get(key=None):
+        with lock:
+            if box["err"] is not None and time.monotonic() - box["at"] < ttl:
+                raise box["err"].with_traceback(None)
+            box["err"] = None
+            try:
+                return source(key)
+            except Exception as e:
+                box["at"], box["err"] = time.monotonic(), e
+                raise
+    return get
+
+
 def cached(source, ttl=30):
     """Reuse the last good map for `ttl` seconds: Home Assistant takes seconds to draw it. Failures are not cached."""
     box = {"at": 0.0, "val": None}
@@ -1447,7 +1468,7 @@ def make_server(host, port, settings, fixture, transport=None, snapshot_dir=None
         "settings": settings, "fixture": fixture, "snapshot_dir": snapshot_dir,
         "map_source": staticmethod(map_source or (no_map if fixture else cached(
             remembered(lambda: ha_map(settings), cache_dir) if cache_dir else (lambda: ha_map(settings))))),
-        "maps_source": staticmethod(maps_source or keyed_cached(lambda _k: list_maps(settings, states))),
+        "maps_source": staticmethod(maps_source or keyed_cached(failure_remembered(lambda _k: list_maps(settings, states)))),
         "states_source": staticmethod(states),
         "saved_source": staticmethod(saved_source or keyed_cached(lambda k: camera_map(settings, k))),
         "live_source": staticmethod(keyed_cached(lambda _k: live_read(settings), LIVE_TTL)),
