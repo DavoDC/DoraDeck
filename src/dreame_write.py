@@ -13,6 +13,7 @@ import inspect
 import subprocess
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 import dreame_sched as ds
@@ -20,6 +21,11 @@ import dreame_sched as ds
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # no console flash when run windowless
 APPROVAL_FILE = ds.REPO_ROOT / "config" / "WRITE_APPROVED"
 SNAPSHOT_DIR = ds.REPO_ROOT / "config" / "snapshots"
+
+
+def _snapshot_stamp():
+    """Sortable and unique per write: microseconds keep two writes in one second from overwriting each other."""
+    return datetime.now().strftime("%Y%m%d-%H%M%S-%f")
 
 
 class WriteRefused(Exception):
@@ -78,7 +84,7 @@ def apply_task(task, existing_raw, transport, approval_file=APPROVAL_FILE, snaps
     merged = merge(existing_raw, task)
     snap = Path(snapshot_dir)
     snap.mkdir(parents=True, exist_ok=True)
-    (snap / f"snapshot-{time.strftime('%Y%m%d-%H%M%S')}.txt").write_text(existing_raw + "\n", encoding="utf-8")
+    (snap / f"snapshot-{_snapshot_stamp()}.txt").write_text(existing_raw + "\n", encoding="utf-8")
     transport.send(merged)
     after = transport.read()
     return {"sent": merged, "verified": after == merged, "read_back": after}
@@ -124,7 +130,7 @@ def apply_changes(new_tasks, delete_ids, existing_raw, transport, snapshot_dir=S
     value = ";".join(final.values())
     snap = Path(snapshot_dir)
     snap.mkdir(parents=True, exist_ok=True)
-    (snap / f"snapshot-{time.strftime('%Y%m%d-%H%M%S')}.txt").write_text(existing_raw + "\n", encoding="utf-8")
+    (snap / f"snapshot-{_snapshot_stamp()}.txt").write_text(existing_raw + "\n", encoding="utf-8")
     after = None
     try:
         if delete_mode == "action" and hasattr(transport, "sync"):  # one login does delete, write and read-back
@@ -191,7 +197,7 @@ def set_cleaning_sequence(settings, ids, previous, snapshot_dir=SNAPSHOT_DIR, po
     import urllib.request
     snap = Path(snapshot_dir)
     snap.mkdir(parents=True, exist_ok=True)
-    (snap / f"order-{time.strftime('%Y%m%d-%H%M%S')}.json").write_text(json.dumps(previous, sort_keys=True) + "\n", encoding="utf-8")
+    (snap / f"order-{_snapshot_stamp()}.json").write_text(json.dumps(previous, sort_keys=True) + "\n", encoding="utf-8")
     body = {"entity_id": settings["entity"], "cleaning_sequence": [int(i) for i in ids]}
 
     def real_post(path, payload):
