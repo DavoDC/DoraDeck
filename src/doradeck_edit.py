@@ -114,7 +114,7 @@ def reminders_view(raw, today):
             "due_date": due,
         })
     return out
-MAX_PLANS = 20
+MAX_PLANS = 200  # a batch fires one preview per room before any send; 20 evicted the early plans
 _PLANS_LOCK = threading.Lock()  # guards the plan list: a check and its remove must not interleave with a racing request
 
 
@@ -636,13 +636,14 @@ class EditHandler(BaseHTTPRequestHandler):
 
     floor_seen = {"name": None}
 
-    def _saved_rooms(self):
-        """The active map's rooms as the camera reports them; a failed read is logged and gives no rooms."""
+    def _saved_rooms(self, strict=False):
+        """The active map's rooms as the camera reports them; a failed read is logged and gives no rooms.
+        strict=True gives None on a failed read, so a caller can refuse before it writes anything."""
         try:
             return (self.map_source()[0] or {}).get("rooms", {})
         except Exception as e:
             sys.stderr.write(f"{datetime.now():%H:%M:%S} room list unavailable: {type(e).__name__}: {e}\n")
-            return {}
+            return None if strict else {}
 
     def _floor_check(self, maps):
         """A floor switch drops the cached live map at once, so a floor's name never sits over the other floor's picture."""
@@ -839,7 +840,7 @@ class EditHandler(BaseHTTPRequestHandler):
             return v if isinstance(v, list) else []
         adds = [a for a in as_list("adds") if isinstance(a, dict)]
         edits = [a for a in as_list("edits") if isinstance(a, dict)]
-        deletes = [x for x in as_list("deletes") if isinstance(x, int)]
+        deletes = [x for x in as_list("deletes") if isinstance(x, int) and not isinstance(x, bool)]
         return adds, edits, deletes
 
     def do_POST(self):
@@ -983,7 +984,11 @@ class EditHandler(BaseHTTPRequestHandler):
             self._json(409, {"ok": False, "error": "Another write is running. Wait for it to finish."})
             return
         try:
-            previous = {str(k): v.get("order", 0) for k, v in self._saved_rooms().items()}
+            rooms = self._saved_rooms(strict=True)
+            if rooms is None:  # no map, no undo record: refuse before any write or snapshot
+                self._json(409, {"ok": False, "error": "The robot's room map could not be read, so the cleaning order was not changed."})
+                return
+            previous = {str(k): v.get("order", 0) for k, v in rooms.items()}
             try:
                 r = dw.clear_cleaning_order(self.settings, previous, snapshot_dir=self.snapshot_dir or dw.SNAPSHOT_DIR,
                                             post=getattr(self, "order_post", None))

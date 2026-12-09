@@ -445,7 +445,10 @@ def test_clear_order_is_refused_without_a_valid_plan_id_and_the_robot_is_untouch
 
 
 def test_clear_order_works_once_with_its_preview_plan_id_then_the_id_is_spent(tmp_path):
-    s = start(tmp_path, transport=FakeTransport(True))
+    s = ed.make_server("127.0.0.1", 0, SETTINGS, None, transport=FakeTransport(True), snapshot_dir=tmp_path,
+                       loader=lambda: json.loads(FIXTURE.read_text("utf-8")), log_dir=tmp_path,
+                       map_source=lambda: (CAMERA, PNG))  # a readable map: an unreadable one now refuses with 409
+    threading.Thread(target=s.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
     posted = []
     s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append(b))
     try:
