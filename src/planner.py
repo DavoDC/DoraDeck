@@ -34,7 +34,7 @@ _PLAN_LOCK = threading.RLock()   # held around each read-modify-write of the own
 # shortcut: overlay colours of the Dreame Light scheme only, upgrade when another colour scheme is in use
 OVERLAY_RGB = ((255, 211, 38), (121, 170, 255), (141, 210, 255), (150, 217, 141))
 # floor colours are told apart by hue: yellow, green, light blue, blue (the robot's four room colours)
-HUE_CLASSES = (("yellow", 25, 65), ("green", 66, 150), ("lightblue", 185, 211), ("blue", 212, 250))
+HUE_CLASSES = (("yellow", 25, 65), ("green", 66, 150), ("lightblue", 185, 211.99), ("blue", 211.99, 250))
 
 
 class PlannerError(ValueError):
@@ -49,10 +49,12 @@ def _calibration(attrs):
         ox, oy = o["map"]["x"], o["map"]["y"]
         ax, ay = px["map"]["x"] - ox, px["map"]["y"] - oy
         bx, by = py["map"]["x"] - ox, py["map"]["y"] - oy
-        sx, sy = px["vacuum"]["x"] or 1000, py["vacuum"]["y"] or 1000
+        sx, sy = px["vacuum"]["x"], py["vacuum"]["y"]
     except (KeyError, TypeError, IndexError):
         raise PlannerError("the map has no calibration points")
-    if (ax, ay) == (0, 0) or (bx, by) == (0, 0):
+    if not sx or not sy:
+        raise PlannerError("the map calibration has a zero vacuum unit")
+    if (ax, ay) == (0, 0) or (bx, by) == (0, 0) or ax * by - ay * bx == 0:
         raise PlannerError("the map calibration is degenerate")
     return (ox, oy), (ax, ay), (bx, by), sx, sy
 
@@ -243,6 +245,15 @@ def _per_week(name, v):
 
 
 def validate_config(cfg):
+    try:
+        return _validate_config(cfg)
+    except PlannerError:
+        raise
+    except (TypeError, ValueError, AttributeError) as e:
+        raise PlannerError(f"planner config has a bad value: {e}") from None
+
+
+def _validate_config(cfg):
     if not isinstance(cfg, dict):
         raise PlannerError("planner config must be an object")
     out = {
@@ -428,7 +439,7 @@ def main(argv=None):
             for d in p["days"]:
                 print(f'{d["day"]}  {d["minutes"]:5.1f} min  + {", ".join(d["extras"]) or "-"}')
             print(f'week {p["week_minutes"]} min, longest {p["longest"]}, shortest {p["shortest"]}')
-    except (OSError, ValueError, KeyError) as e:
+    except (OSError, ValueError, KeyError, TypeError, ZeroDivisionError) as e:
         sys.stderr.write(f"planner: {type(e).__name__}: {e}\n")
         return 1
     return 0

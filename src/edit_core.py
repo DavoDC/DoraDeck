@@ -215,8 +215,10 @@ def map_layout(cam):
         ox, oy = o["map"]["x"], o["map"]["y"]
         ax, ay = px["map"]["x"] - ox, px["map"]["y"] - oy
         bx, by = py["map"]["x"] - ox, py["map"]["y"] - oy
-        sx, sy = px["vacuum"]["x"] or 1000, py["vacuum"]["y"] or 1000
+        sx, sy = px["vacuum"]["x"], py["vacuum"]["y"]
     except (KeyError, TypeError, IndexError, StopIteration, ValueError):
+        return {"rooms": []}
+    if not sx or not sy:   # zero vacuum units give no scale: no rooms, never a guessed 1000
         return {"rooms": []}
 
     def to_px(vx, vy):
