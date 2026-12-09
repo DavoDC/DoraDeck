@@ -39,16 +39,16 @@ def test_two_interleaved_reads_keep_their_own_source(monkeypatch):
     monkeypatch.setattr(ds, "ha_get", lambda path, s: {"attributes": {"schedule": EXISTING}})
     t = w.ContainerTransport()
     calls = []
+    inners = []
 
     def fake_run(self, mode, value=None):
         calls.append(mode)
         if len(calls) == 1:  # the outer read: a second read runs to completion inside it, then the outer one fails
-            inner = t.read_with_source()
-            calls.append(inner)
+            inners.append(t.read_with_source())
             raise RuntimeError("docker down")
         return json.dumps([{"value": NEW}])
     monkeypatch.setattr(w.ContainerTransport, "_run", fake_run)
     outer = t.read_with_source()
-    inner = calls[1]
+    inner = inners[0]
     assert inner == (NEW, "robot"), inner
     assert outer == (EXISTING, "ha"), outer
