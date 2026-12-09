@@ -6,6 +6,7 @@ import pytest
 
 import dreame_sched as ds
 import dreame_write as dw
+import test_doradeck_edit as tde  # the editor server harness (FakeTransport, rcall, csrf_of), reused as-is
 
 CFG = {"entity": "vacuum.dora_l40", "url": "http://ha.invalid", "token": "t"}
 REPO_EXAMPLE = Path(__file__).parent.parent / "config" / "config.example.json"
@@ -106,3 +107,45 @@ def test_example_config_documents_vacuum_only_default():
     data = json.loads(REPO_EXAMPLE.read_text(encoding="utf-8"))
     assert data["allowed_cleaning_modes"] == ["vacuum"]
     assert "vacuum, mop, vacuum_and_mop, mop_after_vacuum" in data["allowed_cleaning_modes_help"]
+
+
+@pytest.mark.parametrize("mode", [0, 1])
+@pytest.mark.parametrize("bad", [["bogus"], ["vacuum", "bogus"], "mop", "vacuum"])
+def test_unknown_name_or_non_list_setting_is_refused_before_any_post(mode, bad):
+    sent = []
+    with pytest.raises(dw.WriteRefused) as info:
+        _call(dict(CFG, allowed_cleaning_modes=bad), mode, sent)
+    assert str(info.value) == "the allowed cleaning modes setting is not valid, so the mode was not sent"
+    assert sent == []
+
+
+def _editor_with_modes(tmp_path, monkeypatch, modes):
+    """The editor server (as start_mode in test_doradeck_edit) with only allowed_cleaning_modes set in its settings."""
+    import threading
+    import planner
+    import doradeck_edit as ed
+    monkeypatch.setattr(planner, "load_config", lambda *a, **k: {"room_settings": {"Zone A": (2, 1)}})
+    monkeypatch.setattr(planner, "set_room_setting", lambda name, su, cy, **k: {})
+    state = json.loads(tde.FIXTURE.read_text("utf-8"))
+    settings = dict(tde.SETTINGS, allowed_cleaning_modes=modes)
+    srv = ed.make_server("127.0.0.1", 0, settings, None, transport=tde.FakeTransport(True), snapshot_dir=tmp_path,
+                         loader=lambda: state, log_dir=tmp_path, map_source=lambda: (tde.CAMERA, tde.PNG))
+    threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+    return srv
+
+
+def test_room_writes_with_vacuum_and_mop_listed_never_post_a_mop_mode(tmp_path, monkeypatch):
+    s = _editor_with_modes(tmp_path, monkeypatch, ["vacuum", "mop"])
+    posted = []
+    s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append((p, b)))
+    try:
+        headers = {"X-CSRF": tde.csrf_of(s)}
+        status_mode, _, _ = tde.rcall(s, "POST", "/api/room-edit", {"room": "Zone A", "field": "mode", "value": 0}, headers)
+        status_suction, _, _ = tde.rcall(s, "POST", "/api/room-edit", {"room": "Zone A", "field": "suction", "value": 3}, headers)
+        assert status_mode == 200 and status_suction == 200
+        assert posted, "the mode call should have reached the post"
+        for _path, body in posted:
+            assert "cleaning_mode" not in body or body["cleaning_mode"] == [0], body
+    finally:
+        s.shutdown()
+        s.server_close()

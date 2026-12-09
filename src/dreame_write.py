@@ -234,7 +234,10 @@ def set_room_cleaning(settings, room_id, suction=None, cycles=None, post=None, c
     if robot_busy(robot_state):
         raise WriteRefused("Dora is cleaning right now, so the setting was not sent. Try again when she is docked.")
     if cleaning_mode is not None:
-        allowed = {CLEANING_MODE_NUMBERS[m] for m in settings.get("allowed_cleaning_modes", DEFAULT_ALLOWED_MODES)}
+        modes = settings.get("allowed_cleaning_modes", DEFAULT_ALLOWED_MODES)  # a missing key means vacuum only
+        if not isinstance(modes, list) or not all(isinstance(m, str) and m in CLEANING_MODE_NUMBERS for m in modes):
+            raise WriteRefused("the allowed cleaning modes setting is not valid, so the mode was not sent")
+        allowed = {CLEANING_MODE_NUMBERS[m] for m in modes}
         if not (isinstance(cleaning_mode, int) and not isinstance(cleaning_mode, bool) and cleaning_mode in allowed):
             raise WriteRefused("DoraDeck only moves rooms toward Vac.")
         if suction is None or cycles is None:
