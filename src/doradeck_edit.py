@@ -504,6 +504,17 @@ def remembered(source, folder):
     return get
 
 
+def is_png(data):
+    """True when the bytes open as a PNG (header only, no pixel decode); a camera reply that is not one is refused."""
+    import io
+
+    from PIL import Image
+    try:
+        return Image.open(io.BytesIO(data)).format == "PNG"
+    except Exception:  # noqa: BLE001 - any unreadable reply is simply not a picture
+        return False
+
+
 def png_size(png):
     if png[:8] != b"\x89PNG\r\n\x1a\n" or len(png) < 24:
         return 0, 0
@@ -698,6 +709,9 @@ class EditHandler(BaseHTTPRequestHandler):
             msg = ("The robot map is not available right now. Check the robot is online." if key == CURRENT_KEY
                    else "That floor's map is not available right now.")
             self._json(200, {"available": False, "rooms": [], "message": msg})
+            return
+        if not is_png(png):  # the camera answered with bytes that are not a picture: a JSON error, nothing cached
+            self._json(502, {"ok": False, "available": False, "rooms": [], "message": "The map picture could not be read."})
             return
         cam, png, stale_at = self._floor_memory(key, cam, png, stale_at, saved, floor_before)
         layout = ec.map_layout(cam)
