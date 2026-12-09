@@ -59,8 +59,11 @@ def _is_doradeck(cmdline):
 
 def port_owner(port, cmdline_of=_cmdline):
     """The listener on the port that runs doradeck_edit.py; else the first listener (a foreign holder), else None."""
-    out = subprocess.run(["netstat", "-ano", "-p", "tcp"], capture_output=True, text=True, timeout=15,
-                         creationflags=NO_WINDOW).stdout
+    try:
+        out = subprocess.run(["netstat", "-ano", "-p", "tcp"], capture_output=True, text=True, timeout=15,
+                             creationflags=NO_WINDOW).stdout
+    except (OSError, subprocess.SubprocessError):   # netstat missing or hung: no listener can be seen
+        return []
     pids = parse_netstat_all(out, port)
     for pid in pids:
         if _is_doradeck(cmdline_of(pid)):
