@@ -275,9 +275,8 @@ class UnknownFloor(Exception):
 
 READ_TTL = 20  # seconds a robot schedule read is reused (a docker exec plus a cloud login takes seconds); apply drops it
 _crop_cache = {}
-
-
 _erase_cache = {}
+_image_cache_lock = threading.Lock()  # guards both dicts above; held through the compute, as keyed_cached does (ThreadingHTTPServer)
 
 
 def erase_cached(png, layout):
@@ -286,24 +285,26 @@ def erase_cached(png, layout):
     if not discs:
         return png
     key = (hashlib.sha1(png).digest(), tuple(discs))
-    got = _erase_cache.get(key)
-    if got is None:
-        got = ec.erase_discs(png, discs)
-        if len(_erase_cache) >= 4:
-            _erase_cache.clear()
-        _erase_cache[key] = got
+    with _image_cache_lock:
+        got = _erase_cache.get(key)
+        if got is None:
+            got = ec.erase_discs(png, discs)
+            if len(_erase_cache) >= 4:
+                _erase_cache.clear()
+            _erase_cache[key] = got
     return got
 
 
 def crop_cached(png, layout):
     """ec.crop_map, remembered by the image bytes and layout so a repeat map request does no pixel work."""
     key = (hashlib.sha1(png).digest(), json.dumps(layout, sort_keys=True, default=str))
-    got = _crop_cache.get(key)
-    if got is None:
-        got = ec.crop_map(png, layout)
-        if len(_crop_cache) >= 4:
-            _crop_cache.clear()
-        _crop_cache[key] = got
+    with _image_cache_lock:
+        got = _crop_cache.get(key)
+        if got is None:
+            got = ec.crop_map(png, layout)
+            if len(_crop_cache) >= 4:
+                _crop_cache.clear()
+            _crop_cache[key] = got
     return got
 
 
@@ -390,8 +391,8 @@ def load_names(folder):
         for fl, n in (d.get("floors") or {}).items():
             ec.learn_floor(store, fl, n)
         store["map_ids"].update({str(k): v for k, v in (d.get("map_ids") or {}).items()})
-    except (ValueError, AttributeError, TypeError):
-        pass
+    except (ValueError, AttributeError, TypeError) as e:
+        sys.stderr.write(f"{datetime.now():%H:%M:%S} load_names: names cache skipped: {type(e).__name__}" + chr(10))
     try:
         for f in sorted(Path(folder).glob("floor-*.json")):
             try:
@@ -402,8 +403,8 @@ def load_names(folder):
             name = attrs.get("map_name") or attrs.get("custom_name") or ""
             if name and not name.startswith("Current"):
                 ec.learn_floor(store, name, _cam_names(attrs), attrs.get("map_id"))
-    except (OSError, ValueError, AttributeError, TypeError):
-        pass
+    except (OSError, ValueError, AttributeError, TypeError) as e:
+        sys.stderr.write(f"{datetime.now():%H:%M:%S} load_names: floor cache scan skipped: {type(e).__name__}" + chr(10))
     return store
 
 
@@ -1139,7 +1140,8 @@ class EditHandler(BaseHTTPRequestHandler):
         """{room name: (suction, passes)} read from the robot's per-room entities (GET only); {} when nothing can be read."""
         try:  # one read of every state, not two GETs per room
             states = {x.get("entity_id"): x.get("state") for x in ds.ha_get("/api/states", self.settings)}
-        except Exception:
+        except Exception as e:
+            sys.stderr.write(f"{datetime.now():%H:%M:%S} _live_table: state list unavailable: {type(e).__name__}" + chr(10))
             states = {}
         read_state = states.get
         out = {}
@@ -1163,7 +1165,8 @@ class EditHandler(BaseHTTPRequestHandler):
             def read_state(eid):
                 try:
                     return ds.ha_get("/api/states/" + eid, self.settings).get("state")
-                except Exception:
+                except Exception as e:
+                    sys.stderr.write(f"{datetime.now():%H:%M:%S} _live_fill: entity read skipped: {type(e).__name__}" + chr(10))
                     return None
             su, cy = ec.live_room_settings(read_state, self.settings["entity"], ids[0])
             return (cur[0] if cur[0] is not None else su, cur[1] if cur[1] is not None else cy)
