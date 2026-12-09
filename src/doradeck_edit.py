@@ -519,6 +519,14 @@ def _floor_list(server, saved):
     return server._maps_list() if saved is _UNREAD else server._maps_list(saved)
 
 
+def _floor_name(server, key, saved):
+    """The name the key's floor has right now, or None when the floor list cannot be read."""
+    try:
+        return next(m["name"] for m in _floor_list(server, saved) if m["key"] == key or (key == CURRENT_KEY and m["active"]))
+    except Exception:
+        return None
+
+
 class EditHandler(BaseHTTPRequestHandler):
     map_source = None
     maps_source = None
@@ -657,9 +665,10 @@ class EditHandler(BaseHTTPRequestHandler):
 
     def _map(self, path, key):
         saved = None if self.fixture else saved_state(self.cache_dir)  # read once per request, shared by the floor checks below
+        floor_before = _floor_name(self, key, saved) if self.cache_dir and not self.fixture else _UNREAD  # the floor the fetch is for
         if key == CURRENT_KEY and path != "/api/map.png":
             try:
-                self._floor_check(self._maps_list(saved))
+                self._floor_check(_floor_list(self, saved))
             except Exception as e:  # the floor list is a guard only; the map still loads
                 sys.stderr.write(f"{datetime.now():%H:%M:%S} floor check skipped: {type(e).__name__}: {e}\n")
         try:
@@ -678,7 +687,7 @@ class EditHandler(BaseHTTPRequestHandler):
                        else "That floor's map is not available right now.")
                 self._json(200, {"available": False, "rooms": [], "message": msg})
             return
-        cam, png, stale_at = self._floor_memory(key, cam, png, stale_at, saved)
+        cam, png, stale_at = self._floor_memory(key, cam, png, stale_at, saved, floor_before)
         layout = ec.map_layout(cam)
         shown_png, shown = crop_cached(erase_cached(png, layout), layout)  # the page sees the map without its baked icons or empty border
         if path == "/api/map.png":
@@ -697,15 +706,15 @@ class EditHandler(BaseHTTPRequestHandler):
             out["stale_at"] = stale_at  # the robot gave no layout, so this is the last saved map
         self._json(200, out)
 
-    def _floor_memory(self, key, cam, png, stale_at, saved=_UNREAD):
+    def _floor_memory(self, key, cam, png, stale_at, saved=_UNREAD, expect=_UNREAD):
         """Per floor, the last camera and picture that had room boxes. Offline the integration serves no rooms for any
-        floor, so a floor with none falls back to its own saved copy (dated), never another floor's."""
+        floor, so a floor with none falls back to its own saved copy (dated), never another floor's.
+        expect: the floor name read before the live fetch; a floor that changed during the fetch gets no write."""
         if not self.cache_dir or self.fixture:
             return cam, png, stale_at
-        try:
-            name = next(m["name"] for m in _floor_list(self, saved) if m["key"] == key or (key == CURRENT_KEY and m["active"]))
-        except Exception:
-            return cam, png, stale_at
+        name = _floor_name(self, key, saved)
+        if name is None or (expect is not _UNREAD and name != expect):
+            return cam, png, stale_at  # no floor list, or the floor switched during the fetch: this camera is not this floor's
         if name == CURRENT_NAME:
             return cam, png, stale_at  # floor unknown (robot offline, nothing applied yet): the single-slot fallback stands
         slug = "floor-" + re.sub(r"[^a-z0-9]+", "-", name.casefold()).strip("-")
