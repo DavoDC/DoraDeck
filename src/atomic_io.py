@@ -38,6 +38,6 @@ def atomic_write(path, data):
     except BaseException:
         try:
             os.remove(tmp)
-        except FileNotFoundError:
+        except OSError:   # a failed cleanup must not replace the original error
             pass
         raise
