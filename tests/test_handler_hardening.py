@@ -77,7 +77,7 @@ def test_a_weekly_preview_returns_a_preview_and_saves_nothing(tmp_path, monkeypa
         s.server_close()
 
 
-def test_a_body_over_64_kb_is_413_and_malformed_stays_400(tmp_path):
+def test_a_body_over_64_kb_is_413(tmp_path):
     s = start_custom(tmp_path, CAMERA)
     try:
         tok = csrf_of(s)
