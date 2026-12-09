@@ -567,6 +567,11 @@ class EditHandler(BaseHTTPRequestHandler):
     def _json(self, status, obj):
         self._send(status, "application/json; charset=utf-8", json.dumps(obj, default=str))
 
+    def _snapshot_failed(self, e):
+        """A backup that cannot be written stops the change before it is sent. The path stays in the log, not the answer."""
+        sys.stderr.write(f"{datetime.now():%H:%M:%S} snapshot not written: {type(e).__name__}: {e}\n")
+        self._json(500, {"ok": False, "error": "The backup could not be written, so the change was not sent to Dora."})
+
     def _host_ok(self):
         port = self.server.server_address[1]
         return self.headers.get("Host", "") in (f"localhost:{port}", f"127.0.0.1:{port}")
@@ -933,6 +938,9 @@ class EditHandler(BaseHTTPRequestHandler):
                                      existing_raw, self.transport,
                                      snapshot_dir=self.snapshot_dir or dw.SNAPSHOT_DIR,
                                      replace_tasks=[e["string"] for e in pv["edits"]], delete_mode="action")
+            except OSError as e:
+                self._snapshot_failed(e)
+                return
             except dw.WriteRefused as e:
                 self._send_log(e, pv)
                 self._json(409, {"ok": False, "error": str(e)})
@@ -993,11 +1001,14 @@ class EditHandler(BaseHTTPRequestHandler):
             try:
                 r = dw.clear_cleaning_order(self.settings, previous, snapshot_dir=self.snapshot_dir or dw.SNAPSHOT_DIR,
                                             post=getattr(self, "order_post", None))
+            except OSError as e:
+                self._snapshot_failed(e)
+                return
             except dw.WriteRefused as e:
                 self._send_log(e, {"new_tasks": [], "edits": [], "deletes": []})
                 self._json(409, {"ok": False, "error": str(e)})
                 return
-            reset = getattr(self.map_source, "reset", None)
+            reset =getattr(self.map_source, "reset", None)
             if reset:
                 reset()  # the next map read draws the robot's new map, not the 30 second old one
             self._json(200, {"ok": True, **r})
@@ -1105,6 +1116,9 @@ class EditHandler(BaseHTTPRequestHandler):
                     res = dw.set_room_cleaning(self.settings, ids[0], su, cy, post=getattr(self, "order_post", None), cleaning_mode=0,
                                                robot_state=(state or {}).get("state"))
                     self._room_log(name, ids[0], "mode", 0, "ok", f"{res.get('body')} status {res.get('status')} in {time.time() - t0:.1f}s")
+                except OSError as e:
+                    self._snapshot_failed(e)
+                    return
                 except dw.WriteRefused as e:
                     self._room_log(name, ids[0], "mode", 0, "FAILED", getattr(e, "detail", "") or str(e))
                     self._send_log(e, {"new_tasks": [], "edits": [], "deletes": []})
@@ -1202,6 +1216,9 @@ class EditHandler(BaseHTTPRequestHandler):
             try:
                 r = dw.set_cleaning_sequence(self.settings, ec.sequence_after(orders, ids[0], value), orders, snapshot_dir=snap_dir,
                                              post=getattr(self, "order_post", None))
+            except OSError as e:
+                self._snapshot_failed(e)
+                return
             except dw.WriteRefused as e:
                 self._room_log(name, ids[0], "order", value, "FAILED", getattr(e, "detail", "") or str(e))
                 self._send_log(e, {"new_tasks": [], "edits": [], "deletes": []})
@@ -1296,6 +1313,9 @@ class EditHandler(BaseHTTPRequestHandler):
             t0 = time.time()
             try:
                 res = dw.select_map(self.settings, fl.get("map_id"), post=getattr(self, "order_post", None))
+            except OSError as e:
+                self._snapshot_failed(e)
+                return
             except dw.WriteRefused as e:
                 self._room_log(fl["name"], fl.get("map_id"), "floor", fl.get("map_id"), "FAILED", getattr(e, "detail", "") or str(e))
                 self._send_log(e, {"new_tasks": [], "edits": [], "deletes": []})
