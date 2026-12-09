@@ -505,14 +505,8 @@ def remembered(source, folder):
 
 
 def is_png(data):
-    """True when the bytes open as a PNG (header only, no pixel decode); a camera reply that is not one is refused."""
-    import io
-
-    from PIL import Image
-    try:
-        return Image.open(io.BytesIO(data)).format == "PNG"
-    except Exception:  # noqa: BLE001 - any unreadable reply is simply not a picture
-        return False
+    """True when the bytes start with the PNG signature. Signature only, no pixel decode: a camera reply without it is refused."""
+    return isinstance(data, bytes) and data[:8] == b"\x89PNG\r\n\x1a\n"
 
 
 def png_size(png):
