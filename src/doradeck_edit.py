@@ -163,6 +163,7 @@ CURRENT_KEY = "current"
 CURRENT_NAME = "Current map"
 SAVED_PREFIX = re.compile(r"^(?:.*?saved map)?\s*", re.IGNORECASE)  # drops "<device> Saved Map " too
 MAP_TTL = 30
+LAST_SEEN_REFRESH = 600  # seconds: an unchanged saved floor or map is rewritten once its saved_at is this old (offline 'last seen')
 LIVE_TTL = 5  # seconds one live robot read is reused, so many browser polls cost at most one Home Assistant read per 5 s
 
 
@@ -449,12 +450,19 @@ def save_names(folder, store):
 
 
 def _saved_attrs_same(folder, name, attrs):
-    """True when the saved cache file already holds these camera attrs (its saved_at is not compared)."""
+    """True when the saved cache file already holds these camera attrs and its saved_at is recent enough to skip a rewrite.
+    Past LAST_SEEN_REFRESH the file is rewritten anyway, so the offline banner's 'last seen' is at most that old."""
     try:
         d = json.loads(_cache_get(folder, name) or b"null")
     except ValueError:
         return False
-    return isinstance(d, dict) and d.get("attrs") == attrs
+    if not (isinstance(d, dict) and d.get("attrs") == attrs):
+        return False
+    try:
+        age = (datetime.now() - datetime.fromisoformat(d.get("saved_at"))).total_seconds()
+    except (TypeError, ValueError):
+        return False
+    return age < LAST_SEEN_REFRESH
 
 
 def saved_state(folder):
