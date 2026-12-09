@@ -70,9 +70,9 @@ def acquire_mutex(name=MUTEX_NAME):
     global _mutex_handle
     try:
         import ctypes
-        k32 = ctypes.windll.kernel32
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
         handle = k32.CreateMutexW(None, False, name)
-        if k32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
+        if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
             return False
         _mutex_handle = handle
         return True
