@@ -276,6 +276,8 @@ class UnknownFloor(Exception):
 READ_TTL = 20  # seconds a robot schedule read is reused (a docker exec plus a cloud login takes seconds); apply drops it
 _crop_cache = {}
 _erase_cache = {}
+_analyse_cache = {}  # planner.analyse output by image bytes + camera + config; a failed analysis is never stored
+_UNREAD = object()  # sentinel: saved_state not yet read for this request
 _image_cache_lock = threading.Lock()  # guards the dict get/set only; the compute runs outside it, so a simultaneous miss may compute twice
 _LOG_EVERY = 60  # seconds before the same HA-outage stderr line is written again
 _last_logged = {}  # throttle key -> clock time of the last line written
@@ -320,6 +322,20 @@ def crop_cached(png, layout):
             if len(_crop_cache) >= 4:
                 _crop_cache.clear()
             _crop_cache[key] = got
+    return got
+
+
+def analysed_cached(cam, png, cfg):
+    """planner.analyse, remembered by the image bytes, camera and config so a repeat map request does no measuring."""
+    key = (hashlib.sha1(png).digest(), json.dumps(cam, sort_keys=True, default=str), json.dumps(cfg, sort_keys=True, default=str))
+    with _image_cache_lock:
+        got = _analyse_cache.get(key)
+    if got is None:
+        got = planner.analyse(cam, png, cfg)  # raises when the map cannot be measured: nothing is stored then
+        with _image_cache_lock:
+            if len(_analyse_cache) >= 4:
+                _analyse_cache.clear()
+            _analyse_cache[key] = got
     return got
 
 
@@ -427,7 +443,18 @@ def load_names(folder):
 
 def save_names(folder, store):
     if folder:
-        _cache_put(folder, NAMES_FILE, json.dumps(store, sort_keys=True).encode("utf-8"))
+        data = json.dumps(store, sort_keys=True).encode("utf-8")
+        if _cache_get(folder, NAMES_FILE) != data:  # only when the content differs from what is on disk
+            _cache_put(folder, NAMES_FILE, data)
+
+
+def _saved_attrs_same(folder, name, attrs):
+    """True when the saved cache file already holds these camera attrs (its saved_at is not compared)."""
+    try:
+        d = json.loads(_cache_get(folder, name) or b"null")
+    except ValueError:
+        return False
+    return isinstance(d, dict) and d.get("attrs") == attrs
 
 
 def saved_state(folder):
@@ -449,9 +476,11 @@ def remembered(source, folder):
         except Exception as e:
             sys.stderr.write(f"{datetime.now():%H:%M:%S} live map failed: {type(e).__name__}: {e}\n")
         if got is not None and ec.map_layout(got[0])["rooms"]:
-            _cache_put(folder, "map.json", json.dumps({"saved_at": datetime.now().isoformat(timespec="seconds"),
-                                                       "attrs": got[0]}).encode("utf-8"))
-            _cache_put(folder, "map.png", got[1])
+            if not _saved_attrs_same(folder, "map.json", got[0]):  # rewrite only when the map changed
+                _cache_put(folder, "map.json", json.dumps({"saved_at": datetime.now().isoformat(timespec="seconds"),
+                                                           "attrs": got[0]}).encode("utf-8"))
+            if _cache_get(folder, "map.png") != got[1]:
+                _cache_put(folder, "map.png", got[1])
             return got[0], got[1]
         meta, png = _cache_get(folder, "map.json"), _cache_get(folder, "map.png")
         if meta and png:
@@ -569,16 +598,18 @@ class EditHandler(BaseHTTPRequestHandler):
         p["reminders"] = reminders_view(load_reminders(), datetime.now().date())
         return p
 
-    def _maps_list(self):
+    def _maps_list(self, saved=_UNREAD):
         if self.fixture:  # no Home Assistant in fixture mode: the one floor the fixture shows
             return [{"key": CURRENT_KEY, "name": active_floor_name((self._state() or {}).get("attributes")), "active": True}]
-        return last_applied_floor(self.maps_source(), saved_state(self.cache_dir))
+        if saved is _UNREAD:
+            saved = saved_state(self.cache_dir)
+        return last_applied_floor(self.maps_source(), saved)
 
-    def _source(self, key):
+    def _source(self, key, saved=_UNREAD):
         """The map for a key: the live floor for 'current'; any other key only if /api/maps listed it as a saved floor."""
         if key == CURRENT_KEY:
             return self.map_source
-        if not any(m["key"] == key and not m["active"] for m in self._maps_list()):
+        if not any(m["key"] == key and not m["active"] for m in self._maps_list(saved)):
             raise UnknownFloor(key)
         return lambda: self.saved_source(key)
 
@@ -612,13 +643,14 @@ class EditHandler(BaseHTTPRequestHandler):
         self._json(200, {"maps": maps})
 
     def _map(self, path, key):
+        saved = None if self.fixture else saved_state(self.cache_dir)  # read once per request, shared by the floor checks below
         if key == CURRENT_KEY and path != "/api/map.png":
             try:
-                self._floor_check(self._maps_list())
+                self._floor_check(self._maps_list(saved))
             except Exception as e:  # the floor list is a guard only; the map still loads
                 sys.stderr.write(f"{datetime.now():%H:%M:%S} floor check skipped: {type(e).__name__}: {e}\n")
         try:
-            got = self._source(key)()
+            got = self._source(key, saved)()
             cam, png = got[0], got[1]
             stale_at = got[2] if len(got) > 2 else None
         except UnknownFloor:
@@ -633,7 +665,7 @@ class EditHandler(BaseHTTPRequestHandler):
                        else "That floor's map is not available right now.")
                 self._json(200, {"available": False, "rooms": [], "message": msg})
             return
-        cam, png, stale_at = self._floor_memory(key, cam, png, stale_at)
+        cam, png, stale_at = self._floor_memory(key, cam, png, stale_at, saved)
         layout = ec.map_layout(cam)
         shown_png, shown = crop_cached(erase_cached(png, layout), layout)  # the page sees the map without its baked icons or empty border
         if path == "/api/map.png":
@@ -644,7 +676,7 @@ class EditHandler(BaseHTTPRequestHandler):
         try:  # the room table is a bonus: a planner or config problem must never hide the map
             cfg = planner.load_config()
             live = self._live_table(cam) if key == CURRENT_KEY and not self.fixture else None  # GET only; the robot's own values
-            out["table"] = ec.room_table(cam, planner.analyse(cam, png, cfg), cfg["room_settings"], cfg["cleans_per_week"], cfg["daily_base"], live=live)
+            out["table"] = ec.room_table(cam, analysed_cached(cam, png, cfg), cfg["room_settings"], cfg["cleans_per_week"], cfg["daily_base"], live=live)
         except Exception as e:
             sys.stderr.write(f"{datetime.now():%H:%M:%S} room table without areas: {type(e).__name__}: {e}\n")
             out["table"] = ec.room_table(cam)
@@ -652,13 +684,13 @@ class EditHandler(BaseHTTPRequestHandler):
             out["stale_at"] = stale_at  # the robot gave no layout, so this is the last saved map
         self._json(200, out)
 
-    def _floor_memory(self, key, cam, png, stale_at):
+    def _floor_memory(self, key, cam, png, stale_at, saved=_UNREAD):
         """Per floor, the last camera and picture that had room boxes. Offline the integration serves no rooms for any
         floor, so a floor with none falls back to its own saved copy (dated), never another floor's."""
         if not self.cache_dir or self.fixture:
             return cam, png, stale_at
         try:
-            name = next(m["name"] for m in self._maps_list() if m["key"] == key or (key == CURRENT_KEY and m["active"]))
+            name = next(m["name"] for m in self._maps_list(saved) if m["key"] == key or (key == CURRENT_KEY and m["active"]))
         except Exception:
             return cam, png, stale_at
         if name == CURRENT_NAME:
@@ -675,10 +707,12 @@ class EditHandler(BaseHTTPRequestHandler):
                     cam = dict(cam, charger_position=dock)  # a copy: the caller's camera dict is never mutated
             store = load_names(self.cache_dir)
             ec.learn_floor(store, name, _cam_names(cam), (cam or {}).get("map_id"))
-            save_names(self.cache_dir, store)
-            _cache_put(self.cache_dir, slug + ".json", json.dumps({"saved_at": datetime.now().isoformat(timespec="seconds"),
-                                                                    "attrs": cam}).encode("utf-8"))
-            _cache_put(self.cache_dir, slug + ".png", png)
+            save_names(self.cache_dir, store)  # writes only when the names changed
+            if not _saved_attrs_same(self.cache_dir, slug + ".json", cam):  # writes only when the floor changed
+                _cache_put(self.cache_dir, slug + ".json", json.dumps({"saved_at": datetime.now().isoformat(timespec="seconds"),
+                                                                        "attrs": cam}).encode("utf-8"))
+            if _cache_get(self.cache_dir, slug + ".png") != png:
+                _cache_put(self.cache_dir, slug + ".png", png)
             return cam, png, stale_at
         meta, pic = _cache_get(self.cache_dir, slug + ".json"), _cache_get(self.cache_dir, slug + ".png")
         if meta and pic:
