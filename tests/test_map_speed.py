@@ -2,7 +2,9 @@
 import json
 import threading
 import urllib.request
+from datetime import datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import doradeck_edit as ed
 
@@ -86,3 +88,27 @@ def test_identical_api_map_requests_do_no_repeat_work(tmp_path, monkeypatch):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def _floor_with_saved_at(tmp_path, age_minutes):
+    """Save the Loft floor once, then age its saved_at to `age_minutes` ago; the camera and picture are unchanged."""
+    cache = tmp_path / "cache"
+    fake = SimpleNamespace(cache_dir=cache, fixture=False,
+                           _maps_list=lambda: [{"key": "k1", "name": "Loft", "active": False}])
+    ed.EditHandler._floor_memory(fake, "k1", CAMERA, PNG, None)
+    meta = cache / "floor-loft.json"
+    d = json.loads(meta.read_bytes())
+    d["saved_at"] = (datetime.now() - timedelta(minutes=age_minutes)).isoformat(timespec="seconds")
+    meta.write_bytes(json.dumps(d).encode("utf-8"))
+    ed.EditHandler._floor_memory(fake, "k1", CAMERA, PNG, None)  # same content: rewritten only if the stamp is old
+    return json.loads(meta.read_bytes())["saved_at"]
+
+
+def test_unchanged_floor_is_rewritten_when_its_last_seen_is_over_ten_minutes_old(tmp_path):
+    stamp = datetime.fromisoformat(_floor_with_saved_at(tmp_path, 11))
+    assert datetime.now() - stamp < timedelta(minutes=1), "11-minute-old saved_at was not refreshed"
+
+
+def test_unchanged_floor_is_not_rewritten_while_its_last_seen_is_recent(tmp_path):
+    stamp = datetime.fromisoformat(_floor_with_saved_at(tmp_path, 1))
+    assert datetime.now() - stamp >= timedelta(minutes=0.9), "1-minute-old saved_at was rewritten"
