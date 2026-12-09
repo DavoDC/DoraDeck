@@ -35,6 +35,16 @@ def test_robot_busy_is_true_only_for_the_cleaning_states():
         assert dw.robot_busy(state) is False, state
 
 
+def test_robot_busy_ignores_case_and_padding():
+    assert dw.robot_busy("Cleaning") is True
+    assert dw.robot_busy(" CLEANING ") is True
+
+
+def test_robot_busy_never_raises_on_a_non_string_state():
+    for state in [["cleaning"], {"state": "cleaning"}, None, 5]:
+        assert dw.robot_busy(state) is False, state
+
+
 @pytest.mark.parametrize("state", BUSY)
 @pytest.mark.parametrize("mode", [None, 0])
 def test_set_room_cleaning_refuses_while_busy_before_any_post(state, mode):

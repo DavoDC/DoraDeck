@@ -276,7 +276,20 @@ class UnknownFloor(Exception):
 READ_TTL = 20  # seconds a robot schedule read is reused (a docker exec plus a cloud login takes seconds); apply drops it
 _crop_cache = {}
 _erase_cache = {}
-_image_cache_lock = threading.Lock()  # guards both dicts above; held through the compute, as keyed_cached does (ThreadingHTTPServer)
+_image_cache_lock = threading.Lock()  # guards the dict get/set only; the compute runs outside it, so a simultaneous miss may compute twice
+_LOG_EVERY = 60  # seconds before the same HA-outage stderr line is written again
+_last_logged = {}  # throttle key -> clock time of the last line written
+_log_clock = time.monotonic
+
+
+def _warn_throttled(key, msg):
+    """Write one timestamped stderr line, at most once per _LOG_EVERY seconds per key (an HA outage repeats every poll)."""
+    now = _log_clock()
+    last = _last_logged.get(key)
+    if last is not None and now - last < _LOG_EVERY:
+        return
+    _last_logged[key] = now
+    sys.stderr.write(f"{datetime.now():%H:%M:%S} {msg}" + chr(10))
 
 
 def erase_cached(png, layout):
@@ -287,8 +300,9 @@ def erase_cached(png, layout):
     key = (hashlib.sha1(png).digest(), tuple(discs))
     with _image_cache_lock:
         got = _erase_cache.get(key)
-        if got is None:
-            got = ec.erase_discs(png, discs)
+    if got is None:
+        got = ec.erase_discs(png, discs)
+        with _image_cache_lock:
             if len(_erase_cache) >= 4:
                 _erase_cache.clear()
             _erase_cache[key] = got
@@ -300,8 +314,9 @@ def crop_cached(png, layout):
     key = (hashlib.sha1(png).digest(), json.dumps(layout, sort_keys=True, default=str))
     with _image_cache_lock:
         got = _crop_cache.get(key)
-        if got is None:
-            got = ec.crop_map(png, layout)
+    if got is None:
+        got = ec.crop_map(png, layout)
+        with _image_cache_lock:
             if len(_crop_cache) >= 4:
                 _crop_cache.clear()
             _crop_cache[key] = got
@@ -400,6 +415,8 @@ def load_names(folder):
                 attrs = body.get("attrs") or {} if isinstance(body, dict) else {}
             except (OSError, ValueError, AttributeError, TypeError):
                 continue  # one unreadable floor file skips that file only
+            if not isinstance(attrs, dict):
+                continue  # attrs that is a list or a number is not a map: that file only
             name = attrs.get("map_name") or attrs.get("custom_name") or ""
             if name and not name.startswith("Current"):
                 ec.learn_floor(store, name, _cam_names(attrs), attrs.get("map_id"))
@@ -440,7 +457,7 @@ def remembered(source, folder):
         if meta and png:
             try:
                 d = json.loads(meta)
-                if isinstance(d, dict):
+                if isinstance(d, dict) and isinstance(d.get("attrs"), dict):
                     return d["attrs"], png, d["saved_at"]
             except (ValueError, KeyError, TypeError):
                 pass
@@ -667,7 +684,7 @@ class EditHandler(BaseHTTPRequestHandler):
         if meta and pic:
             try:
                 d = json.loads(meta)
-                if isinstance(d, dict):
+                if isinstance(d, dict) and isinstance(d.get("attrs"), dict):
                     return d["attrs"], pic, d["saved_at"]
             except (ValueError, KeyError, TypeError):
                 pass
@@ -1141,7 +1158,7 @@ class EditHandler(BaseHTTPRequestHandler):
         try:  # one read of every state, not two GETs per room
             states = {x.get("entity_id"): x.get("state") for x in ds.ha_get("/api/states", self.settings)}
         except Exception as e:
-            sys.stderr.write(f"{datetime.now():%H:%M:%S} _live_table: state list unavailable: {type(e).__name__}" + chr(10))
+            _warn_throttled("_live_table", f"_live_table: state list unavailable: {type(e).__name__}")
             states = {}
         read_state = states.get
         out = {}
@@ -1166,7 +1183,7 @@ class EditHandler(BaseHTTPRequestHandler):
                 try:
                     return ds.ha_get("/api/states/" + eid, self.settings).get("state")
                 except Exception as e:
-                    sys.stderr.write(f"{datetime.now():%H:%M:%S} _live_fill: entity read skipped: {type(e).__name__}" + chr(10))
+                    _warn_throttled("_live_fill", f"_live_fill: entity read skipped: {type(e).__name__}")
                     return None
             su, cy = ec.live_room_settings(read_state, self.settings["entity"], ids[0])
             return (cur[0] if cur[0] is not None else su, cur[1] if cur[1] is not None else cy)

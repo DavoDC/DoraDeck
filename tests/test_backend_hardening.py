@@ -41,6 +41,39 @@ def test_floor_memory_cache_that_is_not_a_dict_falls_through(tmp_path):
     assert got == (cam, b"live", None)
 
 
+def test_remembered_cache_with_non_dict_attrs_falls_through_to_the_miss_path(tmp_path):
+    # attrs that is a list or a number is not a map: a miss, not a 5 handed back as the camera.
+    for raw in (b'{"attrs": [1], "saved_at": 1}', b'{"attrs": 5, "saved_at": 1}'):
+        (tmp_path / "map.json").write_bytes(raw)
+        (tmp_path / "map.png").write_bytes(b"png")
+        get = ed.remembered(lambda: None, tmp_path)
+        try:
+            get()
+        except OSError:
+            continue  # the documented miss: no live map and none saved
+        raise AssertionError(f"cache {raw!r} was served as a map")
+
+
+def test_floor_memory_with_non_dict_attrs_falls_through(tmp_path):
+    fake = SimpleNamespace(cache_dir=tmp_path, fixture=False,
+                           _maps_list=lambda: [{"key": "k1", "name": "Loft", "active": False}])
+    cam = {"rooms": {}}
+    for raw in (b'{"attrs": [1], "saved_at": 1}', b'{"attrs": 5, "saved_at": 1}'):
+        (tmp_path / "floor-loft.json").write_bytes(raw)
+        (tmp_path / "floor-loft.png").write_bytes(b"png")
+        got = ed.EditHandler._floor_memory(fake, "k1", cam, b"live", None)
+        assert got == (cam, b"live", None), (raw, got)
+
+
+def test_load_names_skips_a_floor_file_with_non_dict_attrs_and_keeps_reading(tmp_path, monkeypatch):
+    learned = []
+    monkeypatch.setattr(ed.ec, "learn_floor", lambda store, name, *rest: learned.append(name))
+    (tmp_path / "floor-a.json").write_bytes(b'{"attrs": [1]}')  # attrs is not a dict: that file is skipped
+    (tmp_path / "floor-b.json").write_bytes(json.dumps({"attrs": {"map_name": "Ground", "map_id": 3}}).encode())
+    ed.load_names(tmp_path)
+    assert learned == ["Ground"], f"the loop stopped at the bad file: {learned}"
+
+
 def test_load_names_skips_a_non_dict_floor_file_and_keeps_reading(tmp_path, monkeypatch):
     learned = []
     monkeypatch.setattr(ed.ec, "learn_floor", lambda store, name, *rest: learned.append(name))

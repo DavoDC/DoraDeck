@@ -214,8 +214,10 @@ BUSY_STATES = frozenset({"cleaning", "returning", "segment_cleaning", "zone_clea
 
 
 def robot_busy(state):
-    """True while the vacuum is moving or cleaning (a lowercase HA state string). None or any other state is not busy."""
-    return state in BUSY_STATES
+    """True while the vacuum is moving or cleaning (an HA state string, matched without case or padding). Anything that is not a string is not busy."""
+    if not isinstance(state, str):
+        return False
+    return state.strip().lower() in BUSY_STATES
 
 
 def set_room_cleaning(settings, room_id, suction=None, cycles=None, post=None, cleaning_mode=None, robot_state=None):
