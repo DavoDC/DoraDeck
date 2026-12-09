@@ -1166,7 +1166,7 @@ class EditHandler(BaseHTTPRequestHandler):
                 self._json(500, {"ok": False, "error": "The setting could not be saved. See the log for details."})
                 return
             self._room_log(name, "-", field, value, "ok", f"saved locally, was {cur} now {saved.get(name)} (robot call follows if online)")
-            out = {"ok": True, "room": name, "suction": saved.get(name, (None, None))[0], "cycles": saved.get(name, (None, None))[1], "robot": False}
+            out = {"ok": True, "saved": True, "room": name, "suction": saved.get(name, (None, None))[0], "cycles": saved.get(name, (None, None))[1], "robot": False}
             if value is not None and not write_block(self) and not self._payload(state)["offline"]:
                 known_pair = None not in cur
                 held = list(saved.get(name, cur))  # the merged pair now in the plan file
