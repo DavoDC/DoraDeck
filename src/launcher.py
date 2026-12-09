@@ -162,6 +162,10 @@ def launch(port, open_browser=True, config_path=CONFIG_PATH, owner_of=port_owner
         log(f"started but not answering on port {port} after {READY_SECONDS}s; see data/logs/editor.log")
         message_box(f"DoraDeck started but is not answering on port {port}.\nSee data/logs/editor.log")
         return 1
+    if old and owner_of(port) == old:  # the old instance never let go: the page we would open is still the old one
+        log(f"start refused: earlier DoraDeck (pid {old}) still holds port {port}")
+        message_box(f"DoraDeck could not replace the earlier instance on port {port}.\nSee data/logs/editor.log")
+        return 1
     log(f"launched {url_for(port)}")
     if open_browser and not old:  # replacing a running instance: its open tab reloads itself, a new tab on every reload piles up
         open_url(url_for(port))
