@@ -48,7 +48,10 @@ def load_settings(path=CONFIG_PATH):
     s["allowed_cleaning_modes"] = list(DEFAULT_ALLOWED_MODES)
     p = Path(path)
     if p.exists():
-        data = json.loads(p.read_text(encoding="utf-8"))
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:  # one plain line and a fix, never a traceback
+            raise SystemExit(f"{p.name} is not valid JSON (line {exc.lineno}): restore config.example.json over it, or delete it to use the defaults.")
         s["url"] = data.get("ha_url", s["url"])
         s["token"] = data.get("ha_token", s["token"])
         s["entity"] = data.get("entity_id", s["entity"])
