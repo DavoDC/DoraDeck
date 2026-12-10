@@ -912,7 +912,8 @@ class EditHandler(BaseHTTPRequestHandler):
         if not self._host_ok() or not self._origin_ok():
             self._send(403, "text/plain; charset=utf-8", "forbidden\n")
             return
-        if not secrets.compare_digest(self.headers.get("X-CSRF", ""), self.csrf):
+        # compared as bytes: compare_digest raises TypeError on a non-ASCII str, which would be a 500 instead of a 403
+        if not secrets.compare_digest(self.headers.get("X-CSRF", "").encode("utf-8"), self.csrf.encode("utf-8")):
             self._send(403, "text/plain; charset=utf-8", "missing or wrong CSRF token\n")
             return
         path = self.path.split("?")[0]
