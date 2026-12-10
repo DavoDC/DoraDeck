@@ -484,7 +484,7 @@ def _saved_attrs_same(folder, name, attrs):
         age = (datetime.now() - datetime.fromisoformat(d.get("saved_at"))).total_seconds()
     except (TypeError, ValueError):
         return False
-    return age < LAST_SEEN_REFRESH
+    return 0 <= age < LAST_SEEN_REFRESH  # a stamp from the future (clock moved back) is not recent: rewrite it
 
 
 def saved_state(folder):
