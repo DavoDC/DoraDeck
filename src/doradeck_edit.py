@@ -576,6 +576,10 @@ class EditHandler(BaseHTTPRequestHandler):
         super().handle_one_request()
 
     def log_message(self, fmt, *args):
+        # shortcut: two polled routes skip their success line, upgrade when another route is polled
+        if (self.command == "GET" and self.path.split("?")[0] in ("/api/state", "/api/live")
+                and len(args) > 1 and str(args[1]) in ("200", "204", "304")):
+            return
         took = time.monotonic() - getattr(self, "_t0", time.monotonic())
         sys.stderr.write(f"{datetime.now():%H:%M:%S} {self.command} {self.path.split('?')[0]} "
                          f"{args[1] if len(args) > 1 else ''} took {took:.2f}s\n")
