@@ -229,7 +229,10 @@ def set_cleaning_sequence(settings, ids, previous, snapshot_dir=SNAPSHOT_DIR, po
         (post or real_post)(SEQUENCE_SERVICE, body)
     except Exception as e:
         # an HTTP error reply means Home Assistant refused it; a timeout or lost connection may still have applied it
-        no_reply = isinstance(e, (TimeoutError, urllib.error.URLError)) and not isinstance(e, urllib.error.HTTPError)
+        # a dropped connection (ConnectionError) or a proxy's 502/503/504 may also have been applied: result unknown
+        proxy_gateway = isinstance(e, urllib.error.HTTPError) and e.code in (502, 503, 504)
+        no_reply = (isinstance(e, (TimeoutError, ConnectionError, urllib.error.URLError))
+                    and not isinstance(e, urllib.error.HTTPError)) or proxy_gateway
         if no_reply:
             err = WriteRefused("Home Assistant did not confirm the change, so the result is unknown. Check the robot, "
                                "or reload DoraDeck to see what Dora has now.")
