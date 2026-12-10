@@ -50,6 +50,35 @@ def test_prune_keeps_newest_by_mtime_when_names_disagree(tmp_path):
     assert len(survivors) == w.KEEP_SNAPSHOTS
 
 
+def test_prune_skips_a_file_that_vanishes_before_stat(tmp_path, monkeypatch):
+    """A file deleted between glob and stat must not raise out of the save path. The rest are pruned normally."""
+    import os
+    from pathlib import Path
+    snaps = tmp_path / "snaps"
+    snaps.mkdir()
+    total = w.KEEP_SNAPSHOTS + 3
+    base = 1_800_000_000  # file i gets mtime base - i, so higher i is OLDER by mtime
+    for i in range(total):
+        p = snaps / f"order-20261209-100000-{i:06d}.json"
+        p.write_text("{}\n", encoding="utf-8")
+        os.utime(p, (base - i, base - i))
+    vanished = f"order-20261209-100000-{total - 1:06d}.json"  # the oldest file: stat() raises for it only
+    real_stat = Path.stat
+
+    def flaky_stat(self, *args, **kwargs):
+        if self.name == vanished:
+            raise FileNotFoundError(2, "No such file or directory", str(self))
+        return real_stat(self, *args, **kwargs)
+    monkeypatch.setattr(Path, "stat", flaky_stat)
+    w._prune(snaps, "order-*.json")  # must not raise
+    monkeypatch.setattr(Path, "stat", real_stat)
+    survivors = set(_names(snaps, "order-*.json"))
+    newest = {f"order-20261209-100000-{i:06d}.json" for i in range(w.KEEP_SNAPSHOTS)}
+    pruned = {f"order-20261209-100000-{i:06d}.json" for i in range(w.KEEP_SNAPSHOTS, total - 1)}  # i = 200, 201
+    assert newest <= survivors, sorted(newest - survivors)
+    assert not (pruned & survivors), sorted(pruned & survivors)
+
+
 def test_two_interleaved_reads_keep_their_own_source(monkeypatch):
     """A read that starts inside another read must not take the other read's label (the shared attribute did)."""
     import json
