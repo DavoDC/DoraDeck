@@ -17,6 +17,7 @@ Usage: python src/doradeck_edit.py [--fixture FILE] [--port 8478] [--no-browser]
 import argparse
 import hashlib
 import json
+import os
 import re
 import secrets
 import subprocess
@@ -46,6 +47,7 @@ UI_FILE = Path(__file__).resolve().parent / "editor_ui.html"
 LOG_DIR = Path(__file__).resolve().parent.parent / "data" / "logs"
 CACHE_DIR = Path(__file__).resolve().parent.parent / "data" / "cache"
 MAX_BODY = 64 * 1024
+LOG_MAX_BYTES = 512 * 1024  # editor.log is rotated once at startup; a live file cannot be replaced on Windows
 SCHEMA = 1
 POLL_SECONDS = 30
 REMINDER_PICKS = ("lightest", "first")
@@ -1512,6 +1514,18 @@ def watch_source(on_change, interval=1.0, src_dir=None, stop=None):
             return
 
 
+def rotate_log(path, max_bytes=LOG_MAX_BYTES):
+    """Startup only: move an oversized log to <name>.1, replacing an older .1. True if rotated. Never raises."""
+    path = Path(path)
+    try:
+        if path.stat().st_size <= max_bytes:
+            return False
+        os.replace(path, path.with_name(path.name + ".1"))
+        return True
+    except OSError:
+        return False  # a missing or locked log is left alone; startup must not fail over it
+
+
 def main(argv):
     t0 = time.time()
     ap = argparse.ArgumentParser(description="DoraDeck schedule editor")
@@ -1542,6 +1556,7 @@ def main(argv):
     if sys.stdout is None or sys.stderr is None:  # pythonw has no console: log instead of crashing on a print
         log_file = launcher.LOG_PATH.with_name("editor.log")
         log_file.parent.mkdir(parents=True, exist_ok=True)
+        rotate_log(log_file)  # before the open below: the file is not yet held, so the replace can succeed
         sys.stdout = sys.stderr = open(log_file, "a", buffering=1, encoding="utf-8")
     settings = ds.load_settings()
     try:
