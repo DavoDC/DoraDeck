@@ -1173,10 +1173,7 @@ class EditHandler(BaseHTTPRequestHandler):
                 self._json(409, {"ok": False, "error": "Another write is running. Wait for it to finish."})
                 return
             try:
-                rooms = self._saved_rooms(strict=True)
-                if rooms is None:  # no room map, so no room id: refuse before any write
-                    self._json(409, {"ok": False, "error": "The robot's room map could not be read, so the room was not changed."})
-                    return
+                rooms = self._saved_rooms()
                 ids = [str(k) for k, v in rooms.items() if v.get("name") == name]
                 if len(ids) != 1:
                     self._json(400, {"ok": False, "error": "That room is not on the robot map."})
@@ -1245,11 +1242,9 @@ class EditHandler(BaseHTTPRequestHandler):
                         reset = getattr(self.map_source, "reset", None)
                         if reset:
                             reset()  # ids come from a fresh read, never a cache from before a floor change
-                        rooms = self._saved_rooms(strict=True)
-                        ids = [k for k, v in (rooms or {}).items() if v.get("name") == name]
-                        if rooms is None:  # unreadable map: the local save stands, the robot is not sent to
-                            out["warning"] = "Saved in DoraDeck, but the robot's room map could not be read, so the robot was not updated."
-                        elif len(ids) == 1:
+                        rooms = self._saved_rooms()
+                        ids = [k for k, v in rooms.items() if v.get("name") == name]
+                        if len(ids) == 1:
                             su, cy = cur
                             t0 = time.time()
                             res = dw.set_room_cleaning(self.settings, ids[0], su, cy, post=getattr(self, "order_post", None),
@@ -1285,10 +1280,7 @@ class EditHandler(BaseHTTPRequestHandler):
             reset = getattr(self.map_source, "reset", None)
             if reset:
                 reset()  # ids come from a fresh read, never a cache from before a floor change
-            rooms = self._saved_rooms(strict=True)
-            if rooms is None:  # no room map, so no order can be checked: refuse before any write
-                self._json(409, {"ok": False, "error": "The robot's room map could not be read, so the room order was not changed."})
-                return
+            rooms = self._saved_rooms()
             orders = {str(k): v.get("order", 0) for k, v in rooms.items()}
             ids = [str(k) for k, v in rooms.items() if v.get("name") == name]
             if len(ids) != 1 or (value is not None and value < 1):
