@@ -51,11 +51,11 @@ def test_floor_switch_resets_the_cached_live_map_but_an_unchanged_floor_does_not
     src = FakeMapSource()
     h = _handler_like(src)
     check = ed.EditHandler._floor_check
-    check(h, [{"name": "Upstairs"}])  # first sight of a floor: nothing cached to drop yet
+    check(h, [{"name": "Floor A"}])  # first sight of a floor: nothing cached to drop yet
     assert src.resets == 0
-    check(h, [{"name": "Upstairs"}])  # same floor again: keep the cache
+    check(h, [{"name": "Floor A"}])  # same floor again: keep the cache
     assert src.resets == 0
-    check(h, [{"name": "Downstairs"}])  # the floor changed: drop the cached live map
+    check(h, [{"name": "Floor B"}])  # the floor changed: drop the cached live map
     assert src.resets == 1
-    check(h, [{"name": "Downstairs"}])  # unchanged again
+    check(h, [{"name": "Floor B"}])  # unchanged again
     assert src.resets == 1
