@@ -164,8 +164,11 @@ def apply_changes(new_tasks, delete_ids, existing_raw, transport, snapshot_dir=S
         raise WriteRefused("this would omit every task; delete the last task in the app instead")
     value = ";".join(final.values())
     snap = Path(snapshot_dir)
-    snap.mkdir(parents=True, exist_ok=True)
-    (snap / f"snapshot-{_snapshot_stamp()}.txt").write_text(existing_raw + "\n", encoding="utf-8")
+    try:
+        snap.mkdir(parents=True, exist_ok=True)
+        (snap / f"snapshot-{_snapshot_stamp()}.txt").write_text(existing_raw + "\n", encoding="utf-8")
+    except OSError as e:  # full disk, permissions: refuse before any send, so the caller gets a reply
+        raise WriteRefused(f"Could not save the safety snapshot, nothing was sent to the robot: {e}") from e
     _prune(snap, "snapshot-*.txt")
     after = None
     synced = False  # True once the one sync call ran: it already wrote, so it is never followed by a resend
