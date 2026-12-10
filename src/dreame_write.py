@@ -168,8 +168,10 @@ def apply_changes(new_tasks, delete_ids, existing_raw, transport, snapshot_dir=S
     (snap / f"snapshot-{_snapshot_stamp()}.txt").write_text(existing_raw + "\n", encoding="utf-8")
     _prune(snap, "snapshot-*.txt")
     after = None
+    synced = False  # True once the one sync call ran: it already wrote, so it is never followed by a resend
     try:
         if delete_mode == "action" and hasattr(transport, "sync"):  # one login does delete, write and read-back
+            synced = True
             sync_value = value if (new_tasks or replace_tasks) else None
             if "expect" in inspect.signature(transport.sync).parameters:
                 after = transport.sync(delete_ids, sync_value, expect=existing_raw)
@@ -181,7 +183,7 @@ def apply_changes(new_tasks, delete_ids, existing_raw, transport, snapshot_dir=S
             else:
                 for d in delete_ids:
                     transport.delete(d)
-        if after is None and (new_tasks or replace_tasks or delete_mode == "omit"):
+        if not synced and after is None and (new_tasks or replace_tasks or delete_mode == "omit"):
             transport.send(value)
     except WriteRefused:  # a gate inside the transport (stale list): it already says exactly what happened
         raise
@@ -209,6 +211,9 @@ def apply_changes(new_tasks, delete_ids, existing_raw, transport, snapshot_dir=S
         raise err from e
     expected = dict(final)
     unknown = False
+    if after is None and synced:  # the sync wrote but gave no read-back: unverified, and not resent or re-read
+        return {"verified": False, "verified_unknown": True, "read_back": None, "expected": sorted(expected), "sent": value,
+                "missing": [], "unexpected": [], "changed": []}
     if after is None:
         if hasattr(transport, "read_with_source"):
             after, source = transport.read_with_source()  # this read's own label, even with a concurrent read
