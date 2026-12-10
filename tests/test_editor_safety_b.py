@@ -103,6 +103,17 @@ def test_room_edit_refuses_when_the_room_map_cannot_be_read_and_sends_nothing(tm
         stop(s)
 
 
+def test_a_non_ascii_csrf_header_gets_the_same_403_as_a_wrong_token(tmp_path, monkeypatch):
+    s = start_room(tmp_path, monkeypatch, readable_map)
+    try:
+        wrong = call(s, "POST", "/api/preview", {"preview": True}, {"X-CSRF": "not-the-token"})
+        odd = call(s, "POST", "/api/preview", {"preview": True}, {"X-CSRF": "tokén"})  # latin-1 on the wire, str on the server
+        assert wrong[0] == 403 and odd[0] == wrong[0], (wrong[0], odd[0])
+        assert odd[2] == wrong[2]
+    finally:
+        stop(s)
+
+
 def test_a_failed_room_mode_write_leaves_a_failed_line_in_the_room_log(tmp_path, monkeypatch):
     s = start_room(tmp_path, monkeypatch, readable_map)
 
