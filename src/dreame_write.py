@@ -316,11 +316,7 @@ def set_room_cleaning(settings, room_id, suction=None, cycles=None, post=None, c
     try:
         status = (post or real_post)(ROOM_SERVICE, body)
     except Exception as e:
-        resp = ""
-        try:
-            resp = e.read().decode("utf-8", "replace")[:300]  # HA's reply text, for the log only
-        except Exception:
-            pass
+        resp = _http_reply(e)[:300]  # HA's reply text, for the log only
         if getattr(e, "code", None) == 500:  # HA 500 = the integration has no saved settings for the room (KeyError in set_segment_suction_level, 2026-12-06)
             err = WriteRefused("Saved in DoraDeck, but Dora has no stored settings for this room yet. Open the room once in the Dreame app, then try again.")
         else:
@@ -351,11 +347,7 @@ def select_map(settings, map_id, post=None):
     try:
         status = (post or real_post)(SELECT_MAP_SERVICE, body)
     except Exception as e:
-        resp = ""
-        try:
-            resp = e.read().decode("utf-8", "replace")[:300]
-        except Exception:
-            pass
+        resp = _http_reply(e)[:300]
         err = WriteRefused("Dora did not switch floors. Make sure she is docked and not mapping, then try again.")
         err.detail = f"floor switch failed: {type(e).__name__}: {e} | http: {getattr(e, 'code', None)} | reply: {resp or 'none'} | sent: {body}"
         raise err from e
