@@ -1445,9 +1445,12 @@ class EditHandler(BaseHTTPRequestHandler):
         """Browser errors land in a gitignored log (WS-053, WS-055). Capped, one line, never the token."""
         msg = " ".join(str(d.get("msg", "")).split())[:500]
         folder = Path(self.log_dir or LOG_DIR)
-        folder.mkdir(parents=True, exist_ok=True)
-        with open(folder / "ui-errors.log", "a", encoding="utf-8") as fh:
-            fh.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} boot {self.build['boot_id']} {msg}\n")
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            with open(folder / "ui-errors.log", "a", encoding="utf-8") as fh:
+                fh.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} boot {self.build['boot_id']} {msg}\n")
+        except OSError:
+            pass  # a full or locked disk must not cost the browser its 204; the report is best-effort
         self._send(204, "text/plain; charset=utf-8", "")
 
 

@@ -54,3 +54,15 @@ def test_an_oserror_on_replace_does_not_raise(tmp_path, monkeypatch):
     monkeypatch.setattr(ed.os, "replace", locked)
     assert ed.rotate_log(log) is False  # a locked log stays where it is and startup goes on
     assert log.exists()
+
+
+def test_a_browser_log_on_a_disk_error_still_answers_204(tmp_path):
+    (tmp_path / "ui-errors.log").mkdir()  # the log cannot be written: its path is a directory
+    s = start_custom(tmp_path, CAMERA)
+    try:
+        tok = csrf_of(s)
+        status, _, out = call(s, "POST", "/__log", {"msg": "page broke"}, {"X-CSRF": tok})
+        assert status == 204, out  # a disk error must not turn a browser error report into a 500
+    finally:
+        s.shutdown()
+        s.server_close()
