@@ -1199,6 +1199,7 @@ class EditHandler(BaseHTTPRequestHandler):
                     return
                 except Exception as e:
                     sys.stderr.write(f"{datetime.now():%H:%M:%S} room mode write failed: {type(e).__name__}: {e}\n")
+                    self._room_log(name, ids[0], "mode", 0, "FAILED", f"{type(e).__name__}: {e}")
                     self._json(500, {"ok": False, "error": "The robot could not be updated. See the log for details."})
                     return
                 reset = getattr(self.map_source, "reset", None)
@@ -1261,6 +1262,7 @@ class EditHandler(BaseHTTPRequestHandler):
                         out["warning"] = str(e)
                     except Exception as e:
                         sys.stderr.write(f"{datetime.now():%H:%M:%S} room robot write failed: {type(e).__name__}: {e}" + chr(10))
+                        self._room_log(name, ids[0] if len(ids) == 1 else "?", field, value, "FAILED", f"{type(e).__name__}: {e}")
                         out["warning"] = "Saved in DoraDeck, but the robot could not be updated."
                     finally:
                         self.write_lock.release()
