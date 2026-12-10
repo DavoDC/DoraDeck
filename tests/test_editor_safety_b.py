@@ -88,7 +88,7 @@ def stop(s):
     s.server_close()
 
 
-def test_room_edit_refuses_when_the_room_map_cannot_be_read_and_sends_nothing(tmp_path, monkeypatch):
+def test_room_edit_refuses_before_any_send_when_the_room_map_is_unreadable(tmp_path, monkeypatch):
     s = start_room(tmp_path, monkeypatch, unreadable_map)
     posted = []
     s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append((p, b)))
@@ -96,8 +96,8 @@ def test_room_edit_refuses_when_the_room_map_cannot_be_read_and_sends_nothing(tm
         tok = csrf_of(s)
         for field, value in (("mode", 0), ("order", 1)):
             status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Zone A", "field": field, "value": value}, {"X-CSRF": tok})
-            assert status == 409, (field, status, out)
-            assert "could not be read" in json.loads(out)["error"], (field, out)
+            assert status == 400, (field, status, out)
+            assert "not on the robot map" in json.loads(out)["error"], (field, out)
         assert posted == []
     finally:
         stop(s)
