@@ -30,6 +30,26 @@ def test_order_json_keeps_only_the_newest_200(tmp_path, monkeypatch):
     assert names == [f"order-20261209-100000-{i:06d}.json" for i in range(6, 206)]
 
 
+def test_prune_keeps_newest_by_mtime_when_names_disagree(tmp_path):
+    """After a DST fall-back the local-time names can sort against the real write order. Prune must go by mtime."""
+    import os
+    snaps = tmp_path / "snaps"
+    snaps.mkdir()
+    total = w.KEEP_SNAPSHOTS + 3
+    base = 1_800_000_000  # a fixed epoch; file i gets mtime base - i, so higher i is OLDER by mtime
+    for i in range(total):
+        p = snaps / f"order-20261209-100000-{i:06d}.json"  # name order is the reverse of mtime order
+        p.write_text("{}\n", encoding="utf-8")
+        os.utime(p, (base - i, base - i))
+    w._prune(snaps, "order-*.json")
+    survivors = set(_names(snaps, "order-*.json"))
+    newest = {f"order-20261209-100000-{i:06d}.json" for i in range(w.KEEP_SNAPSHOTS)}  # i = 0..199 are newest by mtime
+    oldest = {f"order-20261209-100000-{i:06d}.json" for i in range(w.KEEP_SNAPSHOTS, total)}
+    assert newest <= survivors, sorted(newest - survivors)
+    assert not (oldest & survivors), sorted(oldest & survivors)
+    assert len(survivors) == w.KEEP_SNAPSHOTS
+
+
 def test_two_interleaved_reads_keep_their_own_source(monkeypatch):
     """A read that starts inside another read must not take the other read's label (the shared attribute did)."""
     import json
