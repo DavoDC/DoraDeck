@@ -33,8 +33,11 @@ def _snapshot_stamp():
 
 
 def _prune(snap, pattern):
-    """Delete all but the newest KEEP_SNAPSHOTS files matching pattern (names sort by their microsecond stamp)."""
-    for old in sorted(Path(snap).glob(pattern))[:-KEEP_SNAPSHOTS]:
+    """Delete all but the newest KEEP_SNAPSHOTS files matching pattern, by mtime (names break ties).
+
+    Names are local time, so a DST fall-back can make the name order disagree with the real write order."""
+    by_age = sorted(Path(snap).glob(pattern), key=lambda p: (p.stat().st_mtime, p.name))
+    for old in by_age[:-KEEP_SNAPSHOTS]:
         try:
             old.unlink()
         except OSError:
