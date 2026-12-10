@@ -2,6 +2,7 @@
 import json
 import re
 import threading
+import time
 import types
 import urllib.error
 import urllib.request
@@ -1356,6 +1357,10 @@ def test_room_edit_mode_failure_branches_answer_plainly(tmp_path, monkeypatch):
         monkeypatch.setattr(ed.dw, "set_room_cleaning", boom)
         status, _, out = rcall(s, "POST", "/api/room-edit", body, {"X-CSRF": tok})
         assert status == 500 and "See the log" in json.loads(out)["error"] and "secret" not in out
+        # The 500 reaches the client before the server thread leaves its finally, so wait a bounded moment, then assert.
+        deadline = time.monotonic() + 5
+        while lock.locked() and time.monotonic() < deadline:
+            time.sleep(0.01)
         assert not lock.locked()  # a failed write never leaves the lock held
     finally:
         s.shutdown()
