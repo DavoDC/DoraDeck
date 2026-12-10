@@ -36,8 +36,14 @@ def _prune(snap, pattern):
     """Delete all but the newest KEEP_SNAPSHOTS files matching pattern, by mtime (names break ties).
 
     Names are local time, so a DST fall-back can make the name order disagree with the real write order."""
-    by_age = sorted(Path(snap).glob(pattern), key=lambda p: (p.stat().st_mtime, p.name))
-    for old in by_age[:-KEEP_SNAPSHOTS]:
+    dated = []
+    for p in Path(snap).glob(pattern):
+        try:
+            dated.append((p.stat().st_mtime, p.name, p))
+        except OSError:
+            continue  # deleted between glob and stat: already gone, so nothing to prune and no error on the save path
+    dated.sort(key=lambda t: (t[0], t[1]))
+    for _, _, old in dated[:-KEEP_SNAPSHOTS]:
         try:
             old.unlink()
         except OSError:
