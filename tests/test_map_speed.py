@@ -29,7 +29,8 @@ class FakeTransport:
 
 def call(s, path):
     port = s.server_address[1]
-    req = urllib.request.Request(f"http://localhost:{port}{path}", headers={"Host": f"localhost:{port}"})
+    # dial 127.0.0.1 (the bound address): "localhost" tries ::1 first and Windows waits ~2 s before falling back
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", headers={"Host": f"localhost:{port}"})
     with urllib.request.urlopen(req, timeout=5) as r:
         return r.status, r.read()
 

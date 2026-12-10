@@ -16,7 +16,7 @@ def test_table_rooms_stay_the_active_floors_while_the_other_floor_is_viewed(tmp_
     import ui_check as u
     srv, _robot = u.make_map_server(str(ROOT / "tests" / "fixtures" / "ha_state_sample.json"), tmp_path)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    url = f"http://localhost:{srv.server_address[1]}/"
+    url = f"http://127.0.0.1:{srv.server_address[1]}/"  # not localhost: Windows tries ::1 first and waits ~2 s
     with pw.sync_playwright() as p:
         try:
             browser = p.chromium.launch(channel="chrome", headless=True)
