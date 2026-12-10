@@ -59,7 +59,8 @@ def test_each_real_room_colour_classifies_as_itself(name):
     assert _hue_class(ROOM_COLOURS[name]) == name
 
 
-def test_a_zero_unit_camera_gives_no_rooms_and_the_planner_refuses_it():
+def test_a_zero_unit_camera_gives_no_rooms_and_the_planner_refuses_it(monkeypatch):
+    monkeypatch.setattr(ed, "_analyse_cache", {})  # other tests fill the module-level cache: start empty here
     cam = _zero_unit_camera()
     assert ec.map_layout(cam)["rooms"] == []  # no scale: no boxes, never a guessed unit
     with pytest.raises(pl.PlannerError):
