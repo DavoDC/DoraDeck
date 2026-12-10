@@ -37,3 +37,36 @@ def test_http_reply_returns_empty_for_an_error_without_a_body():
 def test_http_reply_caps_a_huge_body_at_2000_chars():
     got = w._http_reply(_http_error(b"x" * 50000))
     assert len(got) == 2000 and got == "x" * 2000
+
+
+EXISTING = "5-1-13:00-1111111-1-1-0-0-1124208898,1124208907;12-1-14:00-1000000-1-1-0-0-1124143370"
+NEW = "20-1-13:00-0100000-1-1-0-0-1124143369"
+
+
+class _SyncReadNone:
+    """Action-mode transport whose one sync call wrote the list but returned a null read-back. Counts every write."""
+
+    def __init__(self):
+        self.writes = []
+
+    def sync(self, ids, value):
+        self.writes.append(("sync", value))
+        return None
+
+    def delete(self, task_id):
+        raise AssertionError("sync replaces the separate delete")
+
+    def send(self, value):
+        self.writes.append(("send", value))
+
+    def read(self):
+        return EXISTING
+
+
+def test_null_readback_after_sync_is_not_resent_and_is_unverified(tmp_path):
+    t = _SyncReadNone()
+    r = w.apply_changes([NEW], [5], EXISTING, t, snapshot_dir=tmp_path, delete_mode="action")
+    assert len(t.writes) == 1, f"expected one write, got {t.writes}"
+    assert t.writes[0][0] == "sync"
+    assert r["verified_unknown"] is True
+    assert r["verified"] is False
