@@ -101,3 +101,35 @@ def test_room_edit_refuses_when_the_room_map_cannot_be_read_and_sends_nothing(tm
         assert posted == []
     finally:
         stop(s)
+
+
+def test_a_failed_room_mode_write_leaves_a_failed_line_in_the_room_log(tmp_path, monkeypatch):
+    s = start_room(tmp_path, monkeypatch, readable_map)
+
+    def boom(*a, **k):  # an unexpected error, not a WriteRefused: the robot layer does not wrap it
+        raise RuntimeError("socket reset")
+    monkeypatch.setattr(ed.dw, "set_room_cleaning", boom)
+    try:
+        tok = csrf_of(s)
+        status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Zone A", "field": "mode", "value": 0}, {"X-CSRF": tok})
+        assert status == 500, out
+        log = (tmp_path / "room-log.log").read_text("utf-8")
+        assert "FAILED" in log and "room='Zone A'" in log and "socket reset" in log
+    finally:
+        stop(s)
+
+
+def test_a_failed_room_suction_write_leaves_a_failed_line_in_the_room_log(tmp_path, monkeypatch):
+    s = start_room(tmp_path, monkeypatch, readable_map, pair=(2, 3), saved={})
+
+    def boom(*a, **k):  # an unexpected error, not a WriteRefused: the robot layer does not wrap it
+        raise RuntimeError("socket reset")
+    monkeypatch.setattr(ed.dw, "set_room_cleaning", boom)
+    try:
+        tok = csrf_of(s)
+        status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Zone A", "field": "suction", "value": 3}, {"X-CSRF": tok})
+        assert status == 200 and json.loads(out)["robot"] is False, out
+        log = (tmp_path / "room-log.log").read_text("utf-8")
+        assert "FAILED" in log and "room='Zone A'" in log and "socket reset" in log
+    finally:
+        stop(s)
