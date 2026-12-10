@@ -10,6 +10,7 @@ After the send the schedule is read back and compared; a mismatch is reported, n
 doradeck_web (the data layer) never imports this module (a test enforces that).
 """
 import inspect
+import secrets
 import subprocess
 import sys
 import threading
@@ -391,9 +392,13 @@ class ContainerTransport:
     def _run(self, mode, value=None):
         if not self.ENABLED:
             raise WriteRefused("transport is disabled: probe it and get the owner's OK first")
-        subprocess.run(["docker", "cp", str(self.SCRIPT), f"{self.CONTAINER}:/tmp/ha_container_write.py"],
+        # A fresh unguessable name per call: a fixed /tmp path could be swapped by another process in the window.
+        remote = "/tmp/ha_container_write_%s.py" % secrets.token_hex(16)
+        subprocess.run(["docker", "cp", str(self.SCRIPT), f"{self.CONTAINER}:{remote}"],
                        check=True, timeout=30, creationflags=NO_WINDOW)
-        cmd = ["docker", "exec", "-i", self.CONTAINER, "python", "-I", "/tmp/ha_container_write.py", mode]  # -i: without it stdin is dropped
+        # sh removes the copy once python exits (exit status kept), so no second docker call is needed.
+        cmd = ["docker", "exec", "-i", self.CONTAINER, "sh", "-c", 'python -I "$0" "$1"; rc=$?; rm -f "$0"; exit $rc',
+               remote, mode]  # -i: without it stdin is dropped
         done = subprocess.run(cmd, input=value, text=True, capture_output=True, timeout=60,
                               creationflags=NO_WINDOW)
         if done.returncode != 0:  # surface the script's own words, not just "exit status 1"
