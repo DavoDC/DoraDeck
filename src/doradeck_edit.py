@@ -1007,6 +1007,10 @@ class EditHandler(BaseHTTPRequestHandler):
                 return
             except dw.WriteRefused as e:
                 self._send_log(e, pv)
+                if e.sent is False:  # refused before any send: the reviewed plan stays valid for a retry
+                    with _PLANS_LOCK:
+                        self.plans.append(pid)
+                        del self.plans[:-MAX_PLANS]
                 self._json(409, {"ok": False, "error": str(e)})
                 return
             r["seconds"] = round(time.monotonic() - started, 1)

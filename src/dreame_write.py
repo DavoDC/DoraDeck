@@ -54,6 +54,15 @@ def _prune(snap, pattern):
 class WriteRefused(Exception):
     """A gate said no. Nothing was sent."""
     detail = ""  # the technical text for the log; str(e) is what a person reads
+    sent = None  # False only where the refusal came before any send (the caller may re-arm the plan); None = not proven
+
+
+def _snapshot_refusal(e):
+    """The safety snapshot could not be written: refused before any send, so the same plan may be retried."""
+    err = WriteRefused("Could not save the safety snapshot, nothing was sent to the robot.")  # no path in the answer
+    err.detail = f"snapshot not written: {type(e).__name__}: {e}"
+    err.sent = False
+    return err
 
 
 REPLY_CAP = 2000  # longest HA reply kept from an HTTP error body (the log cuts shorter)
@@ -117,8 +126,11 @@ def apply_task(task, existing_raw, transport, approval_file=APPROVAL_FILE, snaps
     _approved(task, approval_file)
     merged = merge(existing_raw, task)
     snap = Path(snapshot_dir)
-    snap.mkdir(parents=True, exist_ok=True)
-    (snap / f"snapshot-{_snapshot_stamp()}.txt").write_text(existing_raw + "\n", encoding="utf-8")
+    try:
+        snap.mkdir(parents=True, exist_ok=True)
+        (snap / f"snapshot-{_snapshot_stamp()}.txt").write_text(existing_raw + "\n", encoding="utf-8")
+    except OSError as e:  # full disk, permissions: refuse before any send
+        raise _snapshot_refusal(e) from e
     _prune(snap, "snapshot-*.txt")
     transport.send(merged)
     after = transport.read()
@@ -168,7 +180,7 @@ def apply_changes(new_tasks, delete_ids, existing_raw, transport, snapshot_dir=S
         snap.mkdir(parents=True, exist_ok=True)
         (snap / f"snapshot-{_snapshot_stamp()}.txt").write_text(existing_raw + "\n", encoding="utf-8")
     except OSError as e:  # full disk, permissions: refuse before any send, so the caller gets a reply
-        raise WriteRefused(f"Could not save the safety snapshot, nothing was sent to the robot: {e}") from e
+        raise _snapshot_refusal(e) from e
     _prune(snap, "snapshot-*.txt")
     after = None
     synced = False  # True once the one sync call ran: it already wrote, so it is never followed by a resend
@@ -244,8 +256,11 @@ def set_cleaning_sequence(settings, ids, previous, snapshot_dir=SNAPSHOT_DIR, po
     import urllib.error
     import urllib.request
     snap = Path(snapshot_dir)
-    snap.mkdir(parents=True, exist_ok=True)
-    (snap / f"order-{_snapshot_stamp()}.json").write_text(json.dumps(previous, sort_keys=True) + "\n", encoding="utf-8")
+    try:
+        snap.mkdir(parents=True, exist_ok=True)
+        (snap / f"order-{_snapshot_stamp()}.json").write_text(json.dumps(previous, sort_keys=True) + "\n", encoding="utf-8")
+    except OSError as e:  # nothing sent yet: refuse so the caller may retry
+        raise _snapshot_refusal(e) from e
     _prune(snap, "order-*.json")
     body = {"entity_id": settings["entity"], "cleaning_sequence": [int(i) for i in ids]}
 

@@ -36,7 +36,7 @@ def test_a_string_room_entry_does_not_drop_the_connection_on_room_edit(tmp_path)
         s.server_close()
 
 
-def test_an_unwritable_snapshot_dir_answers_a_json_500_without_the_path(tmp_path):
+def test_an_unwritable_snapshot_dir_answers_a_json_409_without_the_path(tmp_path):
     blocker = tmp_path / "not-a-dir.txt"
     blocker.write_text("file, so no snapshot can be written under it", "utf-8")
     t = FakeTransport(True)
@@ -49,7 +49,7 @@ def test_an_unwritable_snapshot_dir_answers_a_json_500_without_the_path(tmp_path
         assert status == 200, out
         pid = json.loads(out)["plan_id"]
         status, _, out = call(s, "POST", "/api/clear-order", {"plan_id": pid}, {"X-CSRF": tok})
-        assert status == 500, out
+        assert status == 409, out
         answer = json.loads(out)
         assert answer["ok"] is False and answer["error"]
         assert "not-a-dir" not in out and str(tmp_path) not in out
