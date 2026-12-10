@@ -56,6 +56,17 @@ class WriteRefused(Exception):
     detail = ""  # the technical text for the log; str(e) is what a person reads
 
 
+REPLY_CAP = 2000  # longest HA reply kept from an HTTP error body (the log cuts shorter)
+
+
+def _http_reply(e):
+    """The decoded reply body of an HTTP error, capped to REPLY_CAP chars. Never raises: "" when there is no body."""
+    try:
+        return e.read().decode("utf-8", "replace")[:REPLY_CAP]
+    except Exception:
+        return ""
+
+
 def friendly(e):
     """Plain-language reason for a failed send. Technical text goes to the log, never the popup."""
     s = (str(e) + " " + type(e).__name__).lower()
