@@ -26,7 +26,10 @@ A robot vacuum that only supports 2.4 GHz Wi-Fi and has no Ethernet port still n
 - The model's datasheet lists "Enable/Disable Wireless Radio", and its admin menu is split per band (`Wireless 2.4GHz/5GHz`), so each band is set up on its own page. Transmit Power (High, Middle, Low) sits on each band's Wireless Advanced page.
 - The side Mode Switch has three positions: `Share ETH` (router), `Share Hotspot`, and `AP/Rng Ext/Client`. Use the last one, then pick "Access Point" in the web Quick Setup at `http://tplinkwifi.net`.
 - Its single 10/100 Ethernet port acts as a LAN port in access point mode, so it connects to the powerline adapter. With the default Smart IP setting it takes an address from the main router.
-- Security options are WPA/WPA2 only (no WPA3): use WPA2-PSK.
+- Security options are WPA/WPA2 only (no WPA3): use WPA2-PSK with AES, and disable WPS on both bands.
+- The admin page is reached over the wired home network, so it can be managed from any PC or phone on the home LAN, even out of the box's Wi-Fi range.
+- LEDs can be kept permanently off with `System Tools > LED Control`: tick Night Mode and set the off time 00:00 to 23:59 (set the clock first under Time Settings).
+- If a PC suddenly sees only the 5GHz network after a reboot, replug its USB Wi-Fi adapter before changing router settings.
 
 ## Status
 
