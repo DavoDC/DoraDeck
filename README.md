@@ -18,6 +18,7 @@ It decodes the raw schedule string the robot stores, prints every task as a read
 - Settings tab: a view-only page of the robot's setup, wear, last run, lifetime totals, status (with Wi-Fi signal strength only, never the network name or address) and saved maps, laid out to fit one screen without scrolling.
 - History tab: every run on the robot's cleaning history sensor as a table grouped by day (start, end, result with the stop reason, whole home or selected rooms, area, minutes, blocked rooms) with totals on top; times are 12-hour.
 - Map tab picks one room per click; tick "Select several rooms" to pick more (remembered).
+- Overview tab (leftmost): Dora's state and time in it, battery, and Dock, Locate, Pause and Stop buttons. Each asks first (Locate just beeps) and sends one gated call.
 - Map tab "Start cleaning" button: starts Dora on the selected rooms of the active floor. It asks first (a preview with a single-use plan_id and a confirm dialog), works only while she is docked and online, and sends one call with the room ids so each room uses its stored mode, suction and cycles.
 - A tray icon (needs `pystray` and Pillow) shows the robot state as a dot on the app icon. Open and Quit are in its menu, and two quick left clicks open the page.
 - The first write to a real robot is a supervised test; read the result back before relying on it.
