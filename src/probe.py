@@ -311,7 +311,7 @@ def _leading_number(text):
 def history_view(hist_state):
     """The Cleaning History page's data: every run the sensor holds, newest first, plus totals (the Dreame app's header).
 
-    A run is ok=False only when the sensor says so (completed false or a status that is not "completed"); a run that
+    A run is ok=False only when the sensor says so (completed is false); a run that
     says nothing counts as done. area_m2 and minutes are numbers or None. The sensor keeps no Global vs Selected Area
     flag, so none is shown."""
     attrs = (hist_state or {}).get("attributes") or {}
@@ -325,7 +325,7 @@ def history_view(hist_state):
         except (ValueError, OverflowError, OSError):
             continue
         status = value.get("status")
-        ok = value.get("completed") is not False and status in (None, "completed")
+        ok = value.get("completed") is not False  # "status" is the task type (Room cleaning), not the outcome
         runs.append({"timestamp": ts, "start": start, "area_m2": _leading_number(value.get("cleaned_area")),
                      "minutes": _leading_number(value.get("cleaning_time")), "ok": ok, "status": status,
                      "suction": value.get("suction_level"), "water": value.get("water_volume")})

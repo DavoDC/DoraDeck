@@ -71,3 +71,12 @@ def test_saved_robot_position_keeps_its_heading_through_the_crop():
     layout = ec.map_layout(cam(vacuum_position={"x": -2000, "y": 8000, "a": 187}))
     assert layout["robot"]["a"] == 187
     assert "a" not in ec.map_layout(cam(vacuum_position={"x": -2000, "y": 8000}))["robot"]
+
+
+def test_task_type_status_is_not_an_outcome():
+    """The real sensor's status is the task type (Room cleaning), so only completed decides red."""
+    from probe import history_view
+    attrs = {"a": {"timestamp": 1796390400, "status": "Room cleaning", "completed": True},
+             "b": {"timestamp": 1796390500, "status": "Cleaning", "completed": False}}
+    runs = history_view({"attributes": attrs})["runs"]
+    assert [r["ok"] for r in runs] == [False, True]
