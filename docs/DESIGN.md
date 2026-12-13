@@ -72,6 +72,10 @@ Room labels on the map are dark pills sized to their text, with a white outline 
 The mode badge on the map is slate with light text rather than green, so the only bright thing on the map stays the amber selection. Map colours are calmer overall, and floor names are shown with a capital first letter and a capital M on a trailing Map.
 The Per week cell explains in its tooltip that the value is kept in DoraDeck only, so it works offline.
 
+Column operations (observed 2026-12-13): the column headers Mode, Suction, Cycles, Per week and Order each carry a small menu button that sets that column for every room. Mode, Suction and Cycles ask for one confirm covering all rooms, then send one room-edit per room in turn. Per week is saved in DoraDeck only. Order has "Order by Per week" (Daily first, then 2 a week, then 1 a week, current order kept inside a group; `POST /api/order-by-frequency`, same gates and two-step confirm as `/api/clear-order`, the old order saved first as the undo record) and "Clear the order". Rows with equal values in the sorted column fall back to the cleaning order, then the name, so the table reads in cleaning order.
+
+Freshness rule (observed 2026-12-13): Home Assistant lags the robot by several seconds, so a re-read right after a write draws the old values back. Every write path therefore applies the server's reply to the page at once (suction, cycles, mode and the whole order list come back in the reply), and the delayed map re-read waits 9 s. A new write path must do the same: show the reply immediately, never wait for a re-read.
+
 ## Confirms and read-back messages
 
 Every change that reaches the robot (room settings, floor switch) shows a confirm dialog that states the exact change, from the server's own preview, before anything is sent. The dialog is the in-page modal, Cancel is focused, and the change is not sent until the person chooses the confirm button.

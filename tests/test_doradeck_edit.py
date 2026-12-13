@@ -1270,7 +1270,7 @@ def test_live_table_reads_each_rooms_own_values_with_one_get_only(monkeypatch):
 def test_rooms_table_has_a_confirmed_set_all_for_per_week_only():
     """BL-157 slice: one confirm, then each room saves through the normal Per week path (local only, never the robot)."""
     html = (Path(__file__).resolve().parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
-    block = html.split("var setAll = h('select'", 1)[1].split("var setAllRow", 1)[0]
+    block = html.split("function bulkWeekly(v)", 1)[1].split("var COLMENU", 1)[0]
     assert "askConfirm(" in block and "DoraDeck only" in block and "every room" in block and "c.r.daily" not in block
     assert "'/api/room-edit'" not in block and "suction" not in block.lower()
 
@@ -1622,3 +1622,11 @@ def test_order_by_frequency_is_gated_then_sends_every_visible_room_once_and_the_
     finally:
         s.shutdown()
         s.server_close()
+
+
+def test_page_never_rereads_the_map_sooner_than_home_assistant_catches_up():
+    import re
+    html = (Path(__file__).resolve().parent.parent / "src" / "editor_ui.html").read_text("utf-8")
+    delays = [int(m) for m in re.findall(r"setTimeout\(loadMap,\s*(\d+)\)", html)]
+    assert all(d == 0 or d >= 9000 or d == 1000 for d in delays), delays   # 1000 is the busy-table retry; 0 a state flip
+    assert "applyOrder" in html and "/api/order-by-frequency" in html

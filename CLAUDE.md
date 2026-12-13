@@ -35,7 +35,8 @@ A Python CLI plus ONE local web page (port 8478) for a Dreame L40 Plus robot vac
 
 ## Working rules (owner, 2026-12-13)
 
-- A missing action or setting is built INTO the app (pure function in `edit_core.py`, gated endpoint in `doradeck_edit.py`, UI control in `editor_ui.html`, tests), never a TEMP script. Example: "Order by Per week" in the Map table's Set all rooms menu.
+- A missing action or setting is built INTO the app (pure function in `edit_core.py`, gated endpoint in `doradeck_edit.py`, UI control in `editor_ui.html`, tests), never a TEMP script. Example: "Order by Per week" in the Order column's header menu (the three-dot button on each Map table column replaced the old Set all rooms dropdown, owner liked it 2026-12-13).
+- Nothing on the page may show stale values after a write (owner, 2026-12-13): apply the server's reply to the page at once; Home Assistant lags the robot, so a re-read sooner than 9 s draws old values back. See `docs/DESIGN.md` "Freshness rule".
 - Before calling a number on the page a defect, grep the source for what it counts. "Robot holds N of 10 tasks" is N tasks held against the robot's capacity of 10, not a sync gap (the Weekly plan dialog says "The robot already holds this plan").
 
 ## Safety rules

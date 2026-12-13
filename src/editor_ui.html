@@ -145,6 +145,15 @@ select[data-f=suction][data-v='0'],select[data-f=suction][data-v='1'],select[dat
 .roomtab td[data-m='1'],.roomtab td[data-m='2'],.roomtab td[data-m='3']{color:var(--signal);font-weight:600}
 .roomtab td.dash{color:var(--mute)}
 .roomtab th button::after{content:'\21C5';font-size:11px;opacity:.45}
+/* column operations: a quiet header button opens a menu that sets the whole column */
+.roomtab th button.colop{margin-left:4px;padding:0 5px;border-radius:5px;font-size:16px;line-height:1.1;opacity:.55}
+.roomtab th button.colop::after{content:none}
+.roomtab th button.colop:hover,.roomtab th button.colop[aria-expanded=true]{opacity:1;background:var(--raise);color:var(--signal)}
+.colpop{position:absolute;top:100%;right:0;z-index:30;min-width:190px;margin-top:2px;padding:4px;background:var(--card);border:1px solid var(--rule);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.45);display:flex;flex-direction:column;text-align:left}
+.roomtab th .colpop button{all:unset;box-sizing:border-box;cursor:pointer;padding:7px 10px;border-radius:5px;color:var(--ink);font-size:14px;font-weight:600;white-space:nowrap}
+.roomtab th .colpop button::after{content:none}
+.roomtab th .colpop button:hover,.roomtab th .colpop button:focus-visible{background:var(--raise);color:var(--signal)}
+.roomtab th .colpop button:focus-visible{outline:2px solid var(--signal);outline-offset:-2px}
 .roomtab tfoot td{font-weight:600;border-bottom:0}
 .roomtab tr.setall td{overflow:visible;text-align:left}  /* the Set all rooms select needs its own width: the shared 112px cap clipped its text and caret */
 .roomtab tr.setall select{width:auto;min-width:172px;max-width:none;padding:3px 28px 3px 8px}
@@ -1314,7 +1323,8 @@ function roomTable(rows) {
     wkCells.push({r: r, sel: cells.wk.firstChild});
     cells.or = pickCell(r, 'order', rows.map(function (x, i) { return [i + 1, String(i + 1)]; }), r.order, function (j, v) {
       r.order = v; totals();
-      setTimeout(loadMap, 3000); setTimeout(loadMap, 9000);  // the robot takes a few seconds to draw its new numbers
+      if (j && j.order) applyOrder(j.order);  // the reply holds the whole new order: show every room's number at once
+      setTimeout(loadMap, 9000);  // Home Assistant lags the robot; an earlier read would draw the old numbers back
     });
     var md = h('td', {class: 'pick'});  // a dropdown like Suction; only Vac can be picked, the mop modes stay greyed
     var msel = h('select', {'aria-label': 'mode for ' + r.name, disabled: offline, title: offline ? 'Robot offline: the mode cannot be changed' : ''});
@@ -1338,7 +1348,7 @@ function roomTable(rows) {
       });
     }
     tr.appendChild(md); tr.appendChild(cells.su); tr.appendChild(cells.cy); tr.appendChild(cells.wk); tr.appendChild(cells.or);
-    tr._row = r; tr._modeCell = md;
+    tr._row = r; tr._modeCell = md; tr._both = both; tr._orderSel = cells.or.firstChild;
     body.appendChild(tr);
   });
   var heads = COLS.map(function (c) {
@@ -1353,12 +1363,15 @@ function roomTable(rows) {
   function sortBody() {
     var k = S.sort.key, d = S.sort.dir;
     heads.forEach(function (th, i) { if (COLS[i][1] === k) th.setAttribute('aria-sort', d === 1 ? 'ascending' : 'descending'); else th.removeAttribute('aria-sort'); });
-    Array.prototype.slice.call(body.children).sort(function (a, b) {
-      var x = a._row[k], y = b._row[k];
+    function cmp(a, b, key, dir) {
+      var x = a._row[key], y = b._row[key];
       if (x == null && y == null) return 0;
       if (x == null) return 1;  // an empty value always sorts last, either way round
       if (y == null) return -1;
-      return (typeof x === 'string' ? x.localeCompare(y, undefined, {numeric: true}) : x - y) * d;
+      return (typeof x === 'string' ? x.localeCompare(y, undefined, {numeric: true}) : x - y) * dir;
+    }
+    Array.prototype.slice.call(body.children).sort(function (a, b) {  // ties fall back to the cleaning order, then the name
+      return cmp(a, b, k, d) || (k !== 'order' && cmp(a, b, 'order', 1)) || cmp(a, b, 'name', 1);
     }).forEach(function (tr) { body.appendChild(tr); });
     markRooms();
   }
@@ -1386,31 +1399,97 @@ function roomTable(rows) {
       h('li', {}, h('b', {text: 'Order'}), ': sent to the robot at once.'),
       h('li', {text: 'Darker means more. ~ means partly hidden on the map.'})),
     wkInfo);
-  var setAll = h('select', {'aria-label': 'Set Per week for every room'}, h('option', {value: '', text: 'Set all rooms...'}),
-    h('option', {value: '1', text: 'All 1 per week'}), h('option', {value: '2', text: 'All 2 per week'}),
-    h('option', {value: 'order', text: 'Order by Per week'}));
-  setAll.addEventListener('change', function () {  // BL-157: Per week only; it is kept in DoraDeck, nothing goes to the robot
-    var v = setAll.value; setAll.value = '';
-    if (!v) return;
-    if (v === 'order') {  // the one bulk action that reaches the robot: Daily first, then 2 a week, then 1 a week
-      confirmEdits('/api/order-by-frequency', [{}], 'Order cleaning by Per week?').then(function (cf) {
-        if (!cf.ok) { if (!cf.cancelled) status.textContent = (cf.json && cf.json.error) || 'Could not check that change.'; return; }
-        status.textContent = 'Ordering rooms by Per week...';
-        api('/api/order-by-frequency', cf.bodies[0]).then(function (res) {
-          status.textContent = res.ok ? 'Order set by Per week and sent to the robot.' : ((res.json && res.json.error) || 'Could not set the order.');
-          if (res.ok) loadMap();
+  // Column operations: a small button in each column header opens a menu that sets that column for every room.
+  function trs() { return Array.prototype.slice.call(body.children); }
+  function applyOrder(ids) {  // show the order the robot was just given, at once: Home Assistant lags the robot by several seconds
+    var pos = {};
+    ids.forEach(function (id, i) { pos[id] = i + 1; });
+    trs().forEach(function (tr) {
+      var r = tr._row; r.order = pos[r.id] || null;
+      tr._orderSel.value = r.order == null ? '' : String(r.order); tint(tr._orderSel, 'order');
+    });
+    totals(); sortBody();
+  }
+  function orderBy(path, title, doneText) {  // the two order operations reach the robot: preview, confirm, one call
+    confirmEdits(path, [{}], title).then(function (cf) {
+      if (!cf.ok) { if (!cf.cancelled) status.textContent = (cf.json && cf.json.error) || 'Could not check that change.'; return; }
+      status.textContent = 'Sending the order to the robot...'; S.saving = (S.saving || 0) + 1;
+      api(path, cf.bodies[0]).then(function (res) {
+        S.saving = Math.max(0, (S.saving || 1) - 1);
+        if (!res.ok) { status.textContent = (res.json && res.json.error) || 'Could not set the order.'; return; }
+        status.textContent = doneText;
+        applyOrder((res.json && res.json.order) || []);
+        setTimeout(loadMap, 9000);  // by then Home Assistant shows the new numbers too; an earlier read would draw the old ones back
+      });
+    });
+  }
+  function bulkRobot(field, value, title) {  // suction, cycles and mode: one confirm for all, then one room-edit each, in turn
+    var todo = trs().filter(function (tr) {
+      var r = tr._row;
+      return (field === 'mode' ? modeNum(r.mode) : field === 'suction' ? r.suction_id : r.cycles) !== value;
+    });
+    if (!todo.length) { status.textContent = 'Every room already has that.'; return; }
+    confirmEdits('/api/room-edit', todo.map(function (tr) { return {room: tr._row.name, field: field, value: value}; }), title).then(function (cf) {
+      if (!cf.ok) { if (!cf.cancelled) status.textContent = (cf.json && cf.json.error) || 'Could not check that change.'; return; }
+      S.saving = (S.saving || 0) + 1;
+      var chain = Promise.resolve(true), done = 0;
+      todo.forEach(function (tr, k) {
+        chain = chain.then(function (ok) {
+          if (!ok) return false;
+          status.textContent = 'Saving ' + tr._row.name + ' (' + (k + 1) + ' of ' + todo.length + ')...';
+          return api('/api/room-edit', cf.bodies[k]).then(function (res) {
+            if (!res.ok) { status.textContent = (res.json && res.json.error) || 'Could not save ' + tr._row.name + '.'; return false; }
+            if (field === 'mode') { var got = modeNum(res.json && res.json.mode); tr._row.mode = got == null ? 0 : got; tr._row.mode_name = MODE_NAMES[tr._row.mode]; paintModeCell(tr._modeCell, tr._row.mode); }
+            else tr._both(res.json);
+            done++; return true;
+          });
         });
       });
-      return;
-    }
-    askConfirm('Set every room to ' + v + ' per week?', 'This is saved in DoraDeck only, and it changes every room, Daily ones included.', 'Set all').then(function (ok) {
-      if (!ok) return;
-      wkCells.forEach(function (c) { if (!c.sel.disabled && c.sel.value !== v) { c.sel.value = v; c.sel.dispatchEvent(new Event('change')); } });
+      chain.then(function (ok) {
+        S.saving = Math.max(0, (S.saving || 1) - 1);
+        if (ok) status.textContent = 'Set ' + done + ' room' + (done === 1 ? '' : 's') + ' and sent to the robot.';
+        totals(); markRooms();
+      });
     });
+  }
+  function bulkWeekly(v) {  // kept in DoraDeck only; each cell saves itself
+    askConfirm('Set every room to ' + v + ' per week?', 'Saved in DoraDeck only. It changes every room, Daily ones included.', 'Set all').then(function (ok) {
+      if (!ok) return;
+      wkCells.forEach(function (c) { if (!c.sel.disabled && c.sel.value !== String(v)) { c.sel.value = String(v); c.sel.dispatchEvent(new Event('change')); } });
+    });
+  }
+  var COLMENU = {
+    mode: [['Set every room to Vac', function () { bulkRobot('mode', 0, 'Set every room to Vac?'); }]],
+    suction_id: SUCTION.map(function (n, i) { return ['Every room ' + n, function () { bulkRobot('suction', i, 'Set every room to ' + n + ' suction?'); }]; }),
+    cycles: [1, 2, 3].map(function (n) { return ['Every room ' + n + (n === 1 ? ' cycle' : ' cycles'), function () { bulkRobot('cycles', n, 'Set every room to ' + n + (n === 1 ? ' cycle?' : ' cycles?')); }]; }),
+    weekly: [['Every room 1 per week', function () { bulkWeekly(1); }], ['Every room 2 per week', function () { bulkWeekly(2); }]],
+    order: [['Order by Per week', function () { orderBy('/api/order-by-frequency', 'Order cleaning by Per week?', 'Order set by Per week and sent to the robot.'); }],
+            ['Clear the order', function () { orderBy('/api/clear-order', 'Turn off the custom cleaning order?', 'Cleaning order cleared on the robot.'); }]]
+  };
+  var openMenu = null;
+  function closeMenu() { if (openMenu) { openMenu.pop.remove(); openMenu.btn.setAttribute('aria-expanded', 'false'); openMenu = null; } }
+  document.addEventListener('click', function (ev) { if (openMenu && !openMenu.th.contains(ev.target)) closeMenu(); });
+  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && openMenu) { var b = openMenu.btn; closeMenu(); b.focus(); } });
+  heads.forEach(function (th, i) {
+    var items = COLMENU[COLS[i][1]];
+    if (!items) return;
+    var btn = h('button', {type: 'button', class: 'colop', 'aria-haspopup': 'menu', 'aria-expanded': 'false', title: 'Set every room: ' + COLS[i][0], 'aria-label': 'Set every room: ' + COLS[i][0], text: '⋯'});
+    btn.addEventListener('click', function () {
+      var same = openMenu && openMenu.btn === btn;
+      closeMenu(); if (same) return;
+      var pop = h('div', {class: 'colpop', role: 'menu'});
+      items.forEach(function (it) {
+        var b = h('button', {type: 'button', role: 'menuitem', text: it[0]});
+        b.addEventListener('click', function () { closeMenu(); it[1](); });
+        pop.appendChild(b);
+      });
+      th.appendChild(pop); btn.setAttribute('aria-expanded', 'true'); openMenu = {pop: pop, btn: btn, th: th};
+      pop.firstChild.focus();
+    });
+    th.appendChild(btn);
   });
-  var setAllRow = h('tr', {class: 'setall'}, h('td', {colspan: '8'}, setAll));
   var tbl = h('table', {}, h('thead', {}, headRow), body,
-    h('tfoot', {}, h('tr', {}, h('td', {text: 'Totals'}), tot.m2, tot.min, tot.mode, tot.su, tot.cy, tot.wk, tot.ord), setAllRow));
+    h('tfoot', {}, h('tr', {}, h('td', {text: 'Totals'}), tot.m2, tot.min, tot.mode, tot.su, tot.cy, tot.wk, tot.ord)));
   totals(); setTimeout(sortBody, 0);
   return h('section', {class: 'roomtab', id: 'roomtab', 'aria-label': 'Rooms'}, h('h3', {text: 'Rooms'}), status, h('div', {class: 'tabcols'}, tbl, info),
     h('span'));
