@@ -90,7 +90,7 @@ def _schedule_key(attrs):
 
 SETTING_KEYS = ("suction_level", "cleaning_route", "carpet_boost", "intensive_carpet_cleaning", "obstacle_avoidance", "resume_cleaning", "self_clean",
                 "auto_empty_mode", "auto_dust_collecting", "auto_drying", "off_peak_charging", "volume", "child_lock",
-                "firmware_version", "timezone", "main_brush_left", "side_brush_left", "filter_left", "sensor_dirty_left")
+                "firmware_version", "timezone", "mop_pad_left", "main_brush_left", "side_brush_left", "filter_left", "sensor_dirty_left")
 
 
 def robot_name(attrs):
@@ -156,6 +156,7 @@ def build_payload(state, entity, source):
             "name": robot_name(attrs),
             "battery": attrs.get("battery", attrs.get("battery_level")),
             "selected_map": attrs.get("selected_map"),
+            "since": state.get("last_changed") if isinstance(state.get("last_changed"), str) else None,
         },
         "robot_settings": {k: attrs[k] for k in SETTING_KEYS if isinstance(attrs.get(k), (bool, int, float, str))},
         "robot_info": robot_info(attrs),

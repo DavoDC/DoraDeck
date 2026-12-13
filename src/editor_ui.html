@@ -527,6 +527,13 @@ function taskCount() {
   return Object.keys(ids).length + S.draft.adds.length;
 }
 
+function stateWord(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' '); }
+function sinceWord(iso) {  // " 6h", " 25m": how long the robot has been in this state; nothing when unknown
+  var t = new Date(iso).getTime();
+  if (!iso || isNaN(t)) return '';
+  var m = Math.max(0, Math.round((Date.now() - t) / 60000));
+  return ' ' + (m < 60 ? m + 'm' : m < 2880 ? Math.floor(m / 60) + 'h' : Math.floor(m / 1440) + 'd');
+}
 function renderTop() {
   var top = clear($('top'));
   document.body.setAttribute('data-tab', curTab());
@@ -553,6 +560,7 @@ function renderTop() {
   if (d && d.ok) {
     chips.appendChild(h('span', {class: 'pill' + (d.offline ? ' down' : '')}, h('span', {class: 'live ' + (d.offline ? 'off' : 'on'), title: d.offline ? 'Home Assistant cannot reach the robot, so its schedule is unknown (not empty). Check the robot has Wi-Fi.' : 'Robot online'}), 'Robot ', h('b', {text: d.offline ? 'offline' : String((d.robot || {}).state)})));
     if (d.robot && d.robot.name) chips.appendChild(h('span', {class: 'pill'}, h('b', {text: d.robot.name})));
+    if (d.robot && d.robot.state && !d.offline) chips.appendChild(h('span', {class: 'pill', title: 'Robot state' + (d.robot.since ? ', changed ' + stampTime(d.robot.since) : '')}, h('b', {text: stateWord(d.robot.state) + sinceWord(d.robot.since)})));
     if (d.robot && d.robot.battery != null) chips.appendChild(h('span', {class: 'pill', title: d.stale ? 'Battery as of the last saved state' : ''}, d.stale ? 'Battery (last known) ' : 'Battery ', h('b', {text: d.robot.battery + '%'})));
     if (d.source === 'fixture') chips.appendChild(h('span', {class: 'pill', text: 'Saved data'}));
   }
@@ -1122,7 +1130,7 @@ var SETTING_GROUPS = [
     ['resume_cleaning', 'Resume after charging', 'bool'], ['self_clean', 'Self clean', 'bool']]],
   ['Dock', [['auto_empty_mode', 'Auto empty'], ['auto_dust_collecting', 'Dust collecting', 'bool'], ['auto_drying', 'Drying', 'bool'], ['off_peak_charging', 'Off peak charging', 'bool']]],
   ['Robot', [['volume', 'Volume', 'pct'], ['child_lock', 'Child lock', 'bool'], ['firmware_version', 'Firmware'], ['timezone', 'Time zone']]],
-  ['Wear left', [['main_brush_left', 'Main brush', 'pct'], ['side_brush_left', 'Side brush', 'pct'], ['filter_left', 'Filter', 'pct'], ['sensor_dirty_left', 'Sensors', 'pct'],
+  ['Wear left', [['main_brush_left', 'Main brush', 'pct'], ['side_brush_left', 'Side brush', 'pct'], ['filter_left', 'Filter', 'pct'], ['sensor_dirty_left', 'Sensors', 'pct'], ['mop_pad_left', 'Mop pad', 'pct'],
     ['main_brush_time_left', 'Main brush time', 'hrs'], ['side_brush_time_left', 'Side brush time', 'hrs'], ['filter_time_left', 'Filter time', 'hrs'],
     ['sensor_dirty_time_left', 'Sensors time', 'hrs'], ['mop_pad_time_left', 'Mop pad time', 'hrs']]],
   ['Last run', [['cleaning_time', 'Cleaning time', 'min'], ['cleaned_area', 'Cleaned area', 'm2'], ['startup_method', 'Started by']], 'info'],

@@ -168,3 +168,13 @@ def test_robot_info_dnd_list_and_rssi_only_when_int():
     attrs = {"dnd": [], "ap": {"ssid": "X", "rssi": "bad"}}
     info = web.build_payload({"state": "docked", "attributes": attrs}, "e", "fixture")["robot_info"]
     assert info == {"dnd": []}
+
+
+def test_payload_carries_mop_pad_wear_and_state_since():
+    state = {"state": "docked", "last_changed": "2026-12-13T07:26:08+00:00",
+             "attributes": {"mop_pad_left": 100, "battery_level": 90}}
+    p = web.build_payload(state, "vacuum.dora_l40", "live")
+    assert p["robot_settings"]["mop_pad_left"] == 100
+    assert p["robot"]["since"] == "2026-12-13T07:26:08+00:00"
+    assert "since" not in web.build_payload({"state": "docked", "attributes": {}}, "e", "live")["robot"] or \
+        web.build_payload({"state": "docked", "attributes": {}}, "e", "live")["robot"]["since"] is None
