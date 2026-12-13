@@ -93,3 +93,5 @@ Floor switching: the tab for the floor Dora is on carries a green dot (hover say
 Lessons: a status field can be a task type, not an outcome (check real values before colouring); a numeric field can be a timestamp (check magnitude before labelling it a count); a constant field is not worth showing.
 
 Result colour: "Done" is a pale green pill, a failed run a pale red pill carrying the stop reason, and a failed row's other cells are tinted faintly red so a bad run reads across the whole row. Pale fills with light text keep contrast on the dark card; the colours are used for result only, never for days.
+
+Map labels: the room name on each map label takes that room's own map colour (yellow, green, light blue, blue), the same colour used for the room name in the side panel and the Map Table. The selected label is the exception: dark text on gold.
