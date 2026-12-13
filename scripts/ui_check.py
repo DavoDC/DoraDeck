@@ -42,7 +42,7 @@ def edit_flow(page, out):
     expect("Edit task 12" in page.inner_text("#overlay"), "existing task did not open for editing")
     page.get_by_role("button", name="Cancel").click()
     # one room dropdown on the Map table: a change asks first, the dialog names it, Cancel sends nothing
-    page.get_by_role("tab", name="Map table", exact=True).click()
+    page.get_by_role("tab", name="Map Table", exact=True).click()
     room = page.get_by_label("suction for Room A", exact=True)
     room.wait_for(timeout=8000)
     wk = page.locator("select[aria-label^='weekly for']")  # every Per week dropdown, Daily rows included
@@ -303,7 +303,7 @@ def map_flow(page, out, robot):
     except Exception:
         pass  # the expect below reports the miss
     expect(page.locator("#tablebox tbody tr").count() > 0, "Map table has no active floor rooms while the second floor is viewed")
-    page.get_by_role("tab", name="Map table", exact=True).click()
+    page.get_by_role("tab", name="Map Table", exact=True).click()
     for _ in range(3):  # the page re-draws the table on its own refresh; a shot taken mid-redraw just retries
         try:
             page.locator("#roomtab").screenshot(path=str(out / "map-table-while-viewing-other.png"), timeout=5000)
@@ -339,7 +339,7 @@ def offline_map_flow(page, out):
     icon_checks(page, expect, "offline")  # offline the robot and dock still show, at the saved positions
     page.screenshot(path=str(out / "map-offline.png"))
     expect(page.locator(".mapwrap .livepill").count() == 0, "offline: progress pill is shown while the robot is offline")
-    page.get_by_role("tab", name="Map table", exact=True).click()
+    page.get_by_role("tab", name="Map Table", exact=True).click()
     room = page.get_by_label("suction for Room A", exact=True)
     try:
         room.wait_for(timeout=8000)

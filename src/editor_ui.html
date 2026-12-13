@@ -364,7 +364,7 @@ details code{display:block;word-break:break-all;margin:4px 0}
 <div id="banners"></div>
 <main id="week" class="week" aria-label="Weekly schedule, Monday first"><div class="loading" role="status">Reading the robot schedule...</div></main>
 <section id="pane-map" class="pane mappane" aria-label="Map"><div class="floorrow"><div id="floors" class="floorbar"></div><div id="floorswitch" class="floorswitch" hidden></div></div><p id="modewarn" class="modewarn" role="status" hidden></p><div id="mapbox"><div class="loading" role="status">Loading the robot map...</div></div><label class="multi" id="multi-wrap"><input type="checkbox" id="multi"><span class="track" aria-hidden="true"></span>Select several rooms</label></section>
-<section id="pane-table" class="pane" aria-label="Map table"><div id="tablebox"><div class="loading" role="status">Loading the rooms...</div></div></section>
+<section id="pane-table" class="pane" aria-label="Map Table"><div id="tablebox"><div class="loading" role="status">Loading the rooms...</div></div></section>
 <section id="pane-history" class="pane" aria-label="Cleaning history"><div id="history-body"><div class="loading" role="status">Loading the cleaning history...</div></div></section>
 <section id="pane-settings" class="pane" aria-label="Settings"><p class="mapnote">How the robot is set up, as Home Assistant reports it. View only here; change them in the Dreame app or Home Assistant.</p><div id="settings-body"></div></section>
 <div id="bar" class="bar"></div>
@@ -492,7 +492,7 @@ function views() {
   return out;
 }
 
-var TABS = [['map', 'Map'], ['table', 'Map table'], ['schedule', 'Schedule'], ['history', 'History'], ['settings', 'Settings']];
+var TABS = [['map', 'Map'], ['table', 'Map Table'], ['schedule', 'Schedule'], ['history', 'History'], ['settings', 'Settings']];
 function mapTab() { var t = curTab(); return t === 'map' || t === 'table'; }  // both draw from the one map read
 function curTab() { var t = (location.hash || '').slice(1); return TABS.some(function (x) { return x[0] === t; }) ? t : 'schedule'; }
 function taskCount() {
@@ -1349,7 +1349,7 @@ function orderPanel(rows) {
     ranked.forEach(function (r) { ol.appendChild(h('li', {}, h('b', {text: String(r.order)}), h('span', {text: r.name}))); });
     sec.appendChild(ol);
   }
-  sec.appendChild(h('p', {class: 'mapnote'}, 'Change it in the ', h('a', {href: '#table', text: 'Map table'}), '.'));
+  sec.appendChild(h('p', {class: 'mapnote'}, 'Change it in the ', h('a', {href: '#table', text: 'Map Table'}), '.'));
   return sec;
 }
 function tint(sel, f) { sel.setAttribute('data-f', f); sel.setAttribute('data-v', sel.value === 'mixed' ? '' : sel.value); }
