@@ -1387,10 +1387,22 @@ function roomTable(rows) {
       h('li', {text: 'Darker means more. ~ means partly hidden on the map.'})),
     wkInfo);
   var setAll = h('select', {'aria-label': 'Set Per week for every room'}, h('option', {value: '', text: 'Set all rooms...'}),
-    h('option', {value: '1', text: 'All 1 per week'}), h('option', {value: '2', text: 'All 2 per week'}));
+    h('option', {value: '1', text: 'All 1 per week'}), h('option', {value: '2', text: 'All 2 per week'}),
+    h('option', {value: 'order', text: 'Order by Per week'}));
   setAll.addEventListener('change', function () {  // BL-157: Per week only; it is kept in DoraDeck, nothing goes to the robot
     var v = setAll.value; setAll.value = '';
     if (!v) return;
+    if (v === 'order') {  // the one bulk action that reaches the robot: Daily first, then 2 a week, then 1 a week
+      confirmEdits('/api/order-by-frequency', [{}], 'Order cleaning by Per week?').then(function (cf) {
+        if (!cf.ok) { if (!cf.cancelled) status.textContent = (cf.json && cf.json.error) || 'Could not check that change.'; return; }
+        status.textContent = 'Ordering rooms by Per week...';
+        api('/api/order-by-frequency', cf.bodies[0]).then(function (res) {
+          status.textContent = res.ok ? 'Order set by Per week and sent to the robot.' : ((res.json && res.json.error) || 'Could not set the order.');
+          if (res.ok) loadMap();
+        });
+      });
+      return;
+    }
     askConfirm('Set every room to ' + v + ' per week?', 'This is saved in DoraDeck only, and it changes every room, Daily ones included.', 'Set all').then(function (ok) {
       if (!ok) return;
       wkCells.forEach(function (c) { if (!c.sel.disabled && c.sel.value !== v) { c.sel.value = v; c.sel.dispatchEvent(new Event('change')); } });

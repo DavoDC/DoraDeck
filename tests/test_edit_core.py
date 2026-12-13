@@ -783,3 +783,10 @@ def test_preview_cap_error_still_plain_when_unknown_tasks_are_kept():
     attrs["schedule"] = [dict(HAND_MADE, id=20 + i) for i in range(10)]
     pv = ec.preview(attrs, [{"days": ["Mon"], "time": "13:00", "rooms": [2]}], [])
     assert not pv["ok"] and "at most 10 tasks" in pv["errors"][0]
+
+
+def test_frequency_sequence_puts_daily_first_then_twice_then_once_keeping_current_order_within_a_group():
+    rows = [{"id": 1, "name": "A", "weekly": 1, "order": 3}, {"id": 2, "name": "B", "weekly": 7, "order": None},
+            {"id": 3, "name": "C", "weekly": 2, "order": 2}, {"id": 4, "name": "D", "weekly": 2, "order": 1},
+            {"id": 5, "name": "E", "weekly": 1, "order": None}, {"id": None, "name": "F", "weekly": 7, "order": None}]
+    assert ec.frequency_sequence(rows) == [2, 4, 3, 1, 5]   # no-id room skipped; D(1) before C(2); unset order last, then by name

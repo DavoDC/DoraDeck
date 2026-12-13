@@ -1593,3 +1593,32 @@ def test_preview_passes_reasons_through_to_every_row(srv):
     assert d["ok"] and d["new_tasks"][0]["reason"] == "plan adds it"
     d = json.loads(call(srv, "POST", "/api/preview", {"adds": [], "edits": [], "deletes": [], "reasons": "junk"}, {"X-CSRF": tok})[2])
     assert "ok" in d
+
+
+def test_order_by_frequency_is_gated_then_sends_every_visible_room_once_and_the_id_is_spent(tmp_path):
+    s = start(tmp_path, transport=FakeTransport(False))
+    try:
+        tok = csrf_of(s)
+        assert call(s, "POST", "/api/order-by-frequency", {"preview": True})[0] == 403                      # no csrf
+        assert call(s, "POST", "/api/order-by-frequency", {"preview": True}, {"X-CSRF": tok})[0] == 403     # writes off
+    finally:
+        s.shutdown()
+        s.server_close()
+    s = ed.make_server("127.0.0.1", 0, SETTINGS, None, transport=FakeTransport(True), snapshot_dir=tmp_path,
+                       loader=lambda: json.loads(FIXTURE.read_text("utf-8")), log_dir=tmp_path,
+                       map_source=lambda: (CAMERA, PNG))
+    threading.Thread(target=s.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+    posted = []
+    s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append(b))
+    try:
+        tok = csrf_of(s)
+        assert call(s, "POST", "/api/order-by-frequency", {}, {"X-CSRF": tok})[0] == 400                    # no plan
+        pv = json.loads(call(s, "POST", "/api/order-by-frequency", {"preview": True}, {"X-CSRF": tok})[2])
+        assert pv["plan_id"] and posted == []
+        assert call(s, "POST", "/api/order-by-frequency", {"plan_id": pv["plan_id"]}, {"X-CSRF": tok})[0] == 200
+        assert sorted(posted[0]["cleaning_sequence"]) == sorted(int(k) for k, r in CAMERA["rooms"].items() if r.get("visibility") != "Hidden")
+        assert call(s, "POST", "/api/order-by-frequency", {"plan_id": pv["plan_id"]}, {"X-CSRF": tok})[0] == 400  # single use
+        assert len(posted) == 1
+    finally:
+        s.shutdown()
+        s.server_close()

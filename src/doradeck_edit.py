@@ -939,7 +939,7 @@ class EditHandler(BaseHTTPRequestHandler):
             self._send(403, "text/plain; charset=utf-8", "missing or wrong CSRF token\n")
             return
         path = self.path.split("?")[0]
-        if path not in ("/api/preview", "/api/apply", "/api/clear-order", "/api/room-edit", "/api/map-switch", "/__log"):
+        if path not in ("/api/preview", "/api/apply", "/api/clear-order", "/api/order-by-frequency", "/api/room-edit", "/api/map-switch", "/__log"):
             self._send(404, "text/plain; charset=utf-8", "not found\n")
             return
         if self._too_big():
@@ -959,6 +959,9 @@ class EditHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/clear-order":
             self._clear_order(d, state)
+            return
+        if path == "/api/order-by-frequency":
+            self._order_by_frequency(d, state)
             return
         if path == "/api/room-edit":
             self._room_edit(d, state)
@@ -1106,6 +1109,52 @@ class EditHandler(BaseHTTPRequestHandler):
             reset =getattr(self.map_source, "reset", None)
             if reset:
                 reset()  # the next map read draws the robot's new map, not the 30 second old one
+            self._json(200, {"ok": True, **r})
+        finally:
+            self.write_lock.release()
+
+    def _order_by_frequency(self, d, state):
+        """Set the robot's cleaning order so Daily rooms come first, then 2 a week, then 1 a week. Same gates and
+        two-step confirm as clear-order: one Home Assistant call, the old order saved first as the undo record."""
+        block = write_block(self)
+        if block:
+            self._json(403, {"ok": False, "error": block})
+            return
+        if not self._confirm_gate(d, ["order-by-frequency"], "Order Dora's cleaning by Per week: Daily rooms first, then "
+                                  "2 a week, then 1 a week. Rooms keep their current order inside each group. This is sent to Dora now."):
+            return
+        if self._payload(state)["offline"]:
+            self._json(409, {"ok": False, "error": "The robot is offline, so nothing was changed."})
+            return
+        if not self.write_lock.acquire(blocking=False):
+            self._json(409, {"ok": False, "error": "Another write is running. Wait for it to finish."})
+            return
+        try:
+            reset = getattr(self.map_source, "reset", None)
+            if reset:
+                reset()  # ids and order numbers come from a fresh read
+            rooms = self._saved_rooms(strict=True)
+            if rooms is None:
+                self._json(409, {"ok": False, "error": "The robot's room map could not be read, so the cleaning order was not changed."})
+                return
+            cfg = planner.load_config()
+            rows = ec.room_table({"rooms": rooms}, None, cfg["room_settings"], cfg["cleans_per_week"], cfg["daily_base"])
+            ids = ec.frequency_sequence(rows)
+            previous = {str(k): v.get("order", 0) for k, v in rooms.items()}
+            try:
+                r = dw.set_cleaning_sequence(self.settings, ids, previous, snapshot_dir=self.snapshot_dir or dw.SNAPSHOT_DIR,
+                                             post=getattr(self, "order_post", None))
+            except OSError as e:
+                self._snapshot_failed(e)
+                return
+            except dw.WriteRefused as e:
+                self._room_log("(all rooms)", "-", "order", None, "FAILED", getattr(e, "detail", "") or str(e))
+                self._send_log(e, {"new_tasks": [], "edits": [], "deletes": []})
+                self._json(409, {"ok": False, "error": str(e)})
+                return
+            self._room_log("(all rooms)", "-", "order", None, "ok", f"by frequency before={previous} now={r}")
+            if reset:
+                reset()
             self._json(200, {"ok": True, **r})
         finally:
             self.write_lock.release()

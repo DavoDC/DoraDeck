@@ -528,3 +528,13 @@ def sharpen_map(png, min_share=0.004, max_colours=48):
         return buf.getvalue()
     except Exception:  # noqa: BLE001 - never hide the map over a cosmetic step
         return png
+
+
+def frequency_sequence(rows):
+    """Room ids for the cleaning order, most often cleaned first: Daily, then 2 a week, then 1 a week.
+
+    `rows` is room_table output. Within one frequency a room keeps its current order number (unset ones go last, by
+    name), so the change is predictable and a second run changes nothing. Rooms with no id are left out."""
+    ranked = sorted((r for r in rows if r.get("id") is not None),
+                    key=lambda r: (-int(r.get("weekly") or 1), r.get("order") or 10 ** 6, str(r.get("name"))))
+    return [int(r["id"]) for r in ranked]
