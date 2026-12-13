@@ -20,6 +20,7 @@ import json
 import os
 import re
 import secrets
+import socket
 import subprocess
 import sys
 import threading
@@ -1654,6 +1655,22 @@ class QuietServer(ThreadingHTTPServer):
         super().handle_error(request, client_address)
 
 
+class QuietServer6(QuietServer):
+    """The same handler on ::1. A browser resolves "localhost" to ::1 first; with nothing listening there Windows takes up to
+    2 s to refuse each new connection, which made every page and map request feel slow (measured 2026-12-13)."""
+    address_family = socket.AF_INET6
+
+
+def listen_ipv6(srv, port):
+    """Best effort: serve the same handler on ::1 too. Returns the second server, or None when IPv6 loopback is unavailable."""
+    try:
+        srv6 = QuietServer6(("::1", port), srv.RequestHandlerClass)
+    except OSError:
+        return None
+    threading.Thread(target=srv6.serve_forever, kwargs={"poll_interval": 0.2}, daemon=True).start()
+    return srv6
+
+
 class OfflineTransport:
     """Fixture mode: nothing is read from or sent to the robot, and Home Assistant is never asked for the schedule."""
     ENABLED = False
@@ -1759,6 +1776,7 @@ def main(argv):
     except OSError as e:
         print(f"[fail] cannot bind 127.0.0.1:{args.port} ({type(e).__name__}); is it in use? Pass --port N.")
         return 1
+    srv6 = listen_ipv6(srv, args.port)
     url = f"http://localhost:{args.port}/"
     mode = f"fixture {args.fixture}" if args.fixture else "live Home Assistant"
     print(f"[start] {datetime.now():%Y-%m-%d %H:%M:%S} DoraDeck editor {web.BUILD['sha']} ({web.BUILD['date']})")
@@ -1781,6 +1799,8 @@ def main(argv):
         pass
     finally:
         srv.server_close()
+        if srv6:
+            srv6.shutdown(); srv6.server_close()
         print(f"[end] {datetime.now():%Y-%m-%d %H:%M:%S} stopped after {time.time() - t0:.1f}s")
     return 0
 
