@@ -308,6 +308,18 @@ def _leading_number(text):
     return float(m.group(1)) if m else None
 
 
+def _run_kind(status):
+    """The sensor has no Global/Selected flag; its status text is the closest signal: Cleaning = whole home, Room cleaning = chosen rooms."""
+    return {"cleaning": "Whole home", "room cleaning": "Selected rooms"}.get(str(status).strip().lower())
+
+
+def _blocked(value):
+    """blocked_rooms is {room id: reason}; a list of 'Room N: reason' strings, empty when none."""
+    if not isinstance(value, dict):
+        return []
+    return [f"Room {k}: {v}" for k, v in value.items()]
+
+
 def history_view(hist_state):
     """The Cleaning History page's data: every run the sensor holds, newest first, plus totals (the Dreame app's header).
 
@@ -329,8 +341,8 @@ def history_view(hist_state):
         runs.append({"timestamp": ts, "start": start, "area_m2": _leading_number(value.get("cleaned_area")),
                      "minutes": _leading_number(value.get("cleaning_time")), "ok": ok, "status": status,
                      "suction": value.get("suction_level"), "water": value.get("water_volume"),
-                     "method": value.get("cleanup_method"), "reason": value.get("interrupt_reason"),
- "blocked": value.get("blocked_rooms"), "pet": value.get("pet")})
+                     "kind": _run_kind(status), "reason": value.get("interrupt_reason"),
+                     "blocked": _blocked(value.get("blocked_rooms")), "end": value.get("multiple_cleaning_time")})
     runs.sort(key=lambda r: r["timestamp"], reverse=True)
     totals = {"area_m2": round(sum(r["area_m2"] or 0 for r in runs)), "minutes": round(sum(r["minutes"] or 0 for r in runs)),
               "cycles": len(runs)}

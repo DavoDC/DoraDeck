@@ -1125,22 +1125,22 @@ function renderHistory(box, j) {
   if (!j.runs.length) { box.appendChild(h('p', {class: 'mapnote', text: 'No cleaning runs recorded yet.'})); return; }
   function facts(r) {
     var f = [];
-    if (r.method) f.push(['Method', r.method]);
-    if (r.suction) f.push(['Suction', r.suction]);
-    if (r.water) f.push(['Water', r.water]);
-    if (Array.isArray(r.blocked) && r.blocked.length) f.push(['Skipped rooms', r.blocked.join(', ')]);
+    if (r.end) { var d = new Date(r.end * 1000); if (!isNaN(d)) f.push(['Ended', pad2(d.getHours()) + ':' + pad2(d.getMinutes())]); }
+    if (Array.isArray(r.blocked) && r.blocked.length) f.push(['Blocked', r.blocked.join('; ')]);
     return f;
   }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  box.appendChild(h('p', {class: 'mapnote', text: 'Home Assistant keeps no route or room list for past runs, so the app\'s path view is not possible here.'}));
   j.runs.forEach(function (r) {
-    var why = r.ok ? null : (r.reason || 'Did not finish'), f = facts(r);
+    var why = r.ok ? null : (r.reason || 'Did not finish'), f = facts(r), sub = why || r.kind;
     var row = h('summary', {class: 'hrun' + (r.ok ? '' : ' bad')},
       h('span', {class: 'dot', role: 'img', 'aria-label': r.ok ? 'Completed' : 'Did not finish'}),
-      h('span', {class: 'when'}, histWhen(r.start), why ? h('i', {text: why}) : null),
+      h('span', {class: 'when'}, histWhen(r.start), sub ? h('i', {text: sub}) : null),
       h('span', {class: 'm', text: r.area_m2 == null ? 'n/a' : Math.round(r.area_m2) + ' m²'}),
       h('span', {class: 'm', text: r.minutes == null ? 'n/a' : Math.round(r.minutes) + ' min'}));
     var dl = h('dl', {class: 'hfacts'});
     f.forEach(function (x) { dl.appendChild(h('dt', {text: x[0]})); dl.appendChild(h('dd', {text: x[1]})); });
-    dl.appendChild(h('dt', {text: 'Path'})); dl.appendChild(h('dd', {class: 'mute', text: 'Home Assistant does not keep the route or rooms for a past run.'}));
+    if (!f.length) return box.appendChild(h('div', {class: 'hitem'}, row));  // nothing more to show: a plain row
     box.appendChild(h('details', {class: 'hitem'}, row, dl));
   });
 }

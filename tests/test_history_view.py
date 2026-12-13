@@ -80,3 +80,13 @@ def test_task_type_status_is_not_an_outcome():
              "b": {"timestamp": 1796390500, "status": "Cleaning", "completed": False}}
     runs = history_view({"attributes": attrs})["runs"]
     assert [r["ok"] for r in runs] == [False, True]
+
+
+def test_run_kind_and_blocked_rooms_come_from_status_and_blocked_rooms():
+    from probe import history_view
+    attrs = {"a": {"timestamp": 1796390400, "status": "Cleaning", "completed": True},
+             "b": {"timestamp": 1796390500, "status": "Room cleaning", "completed": True,
+                   "blocked_rooms": {"4": "Blocked by door"}}}
+    b, a = history_view({"attributes": attrs})["runs"]
+    assert a["kind"] == "Whole home" and b["kind"] == "Selected rooms"
+    assert b["blocked"] == ["Room 4: Blocked by door"] and a["blocked"] == []
