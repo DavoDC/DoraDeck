@@ -415,11 +415,11 @@ def history_flow(page, out):
     """Open the History tab: the totals and one row per saved run must draw (history fixture below), failed runs flagged. Returns failures."""
     page.evaluate("() => { location.hash = 'history'; }")  # by hash: earlier flows can leave a panel over the tab bar
     try:
-        page.wait_for_selector("#history-body .hrun", timeout=8000)
+        page.wait_for_selector("#history-body tbody tr", timeout=8000)
     except Exception:
         return ["history: no run rows drew in the History tab"]
-    m = page.evaluate("""() => ({rows: document.querySelectorAll('#history-body .hrun').length,
-        bad: document.querySelectorAll('#history-body .hrun.bad').length, sum: document.querySelector('#history-body .hsum').innerText})""")
+    m = page.evaluate("""() => ({rows: document.querySelectorAll('#history-body tbody tr').length,
+        bad: document.querySelectorAll('#history-body tr.bad').length, sum: document.querySelector('#history-body .hsum').innerText})""")
     print(f"history: rows={m['rows']} failed={m['bad']} totals={m['sum']!r}")
     page.screenshot(path=str(out / "history.png"))
     return [] if m["rows"] == 6 and m["bad"] == 1 else [f"history: expected 6 runs and 1 failed, got {m['rows']} and {m['bad']}"]
