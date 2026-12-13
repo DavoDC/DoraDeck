@@ -418,7 +418,7 @@ def history_flow(page, out):
         page.wait_for_selector("#history-body tbody tr", timeout=8000)
     except Exception:
         return ["history: no run rows drew in the History tab"]
-    m = page.evaluate("""() => ({rows: document.querySelectorAll('#history-body tbody tr').length,
+    m = page.evaluate("""() => ({rows: document.querySelectorAll('#history-body tbody tr:not(.dayrow)').length,
         bad: document.querySelectorAll('#history-body tr.bad').length, sum: document.querySelector('#history-body .hsum').innerText})""")
     print(f"history: rows={m['rows']} failed={m['bad']} totals={m['sum']!r}")
     page.screenshot(path=str(out / "history.png"))

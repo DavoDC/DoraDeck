@@ -191,7 +191,7 @@ body[data-tab=schedule] .pane,body:not([data-tab=map]) #pane-map,body:not([data-
 .hsum b small{font-size:15px;font-weight:400;color:var(--mute);margin-left:4px}
 .hsum span{color:var(--mute);font-size:13px}
 .hrun{display:grid;grid-template-columns:14px 1fr auto auto;align-items:center;gap:14px;padding:12px 18px;margin:0 0 8px;background:var(--card);border:1px solid var(--rule);border-radius:10px;font-variant-numeric:tabular-nums}.multi{display:flex;gap:8px;align-items:center;margin:0 0 10px;font-size:13px;cursor:pointer}.multi input{accent-color:var(--signal,#f5b800);width:16px;height:16px}.multi input:focus-visible{outline:2px solid var(--signal,#f5b800);outline-offset:2px}
-.htab{border-collapse:collapse;width:100%;max-width:980px;background:var(--card);border:1px solid var(--rule);border-radius:10px;overflow:hidden;font-variant-numeric:tabular-nums;font-size:14px}.htab th{text-align:left;font-weight:400;color:var(--mute);font-size:12px;padding:8px 14px;border-bottom:1px solid var(--rule)}.htab td{padding:6px 14px;border-bottom:1px solid var(--rule);white-space:nowrap}.htab tr:last-child td{border-bottom:0}.htab .n{text-align:right}.htab th.n{text-align:right}.htab td.t{color:var(--text,inherit)}.htab .dt{font-weight:600}.htab .kind,.htab .note{color:var(--mute)}.htab .note{font-size:13px}.htab .res .dot{display:inline-block;margin-right:8px;vertical-align:middle}.htab .dot{width:8px;height:8px;border-radius:50%;background:var(--add);flex:none}.htab tr.bad .dot{background:var(--del)}.htab tr.bad .res{color:var(--del)}.htab tbody tr:hover td{background:rgba(255,255,255,.03)}.hsum{padding:12px 20px;margin:6px 0 10px}.hsum b{font-size:28px}
+.htab{border-collapse:collapse;width:100%;max-width:980px;background:var(--card);border:1px solid var(--rule);border-radius:10px;overflow:hidden;font-variant-numeric:tabular-nums;font-size:14px}.htab th{text-align:left;font-weight:400;color:var(--mute);font-size:12px;padding:8px 14px;border-bottom:1px solid var(--rule)}.htab td{padding:6px 14px;border-bottom:1px solid var(--rule);white-space:nowrap}.htab tr:last-child td{border-bottom:0}.htab .n{text-align:right}.htab th.n{text-align:right}.htab td.t{color:var(--text,inherit)}.htab .dayrow th{text-align:left;font-weight:400;padding:9px 14px 7px;background:rgba(255,255,255,.05);border-top:2px solid var(--mute);border-bottom:1px solid var(--rule);color:var(--mute);font-size:13px}.htab .dayrow b{color:inherit;font-weight:700;font-size:14px;margin-right:12px;color:#fff}.htab tbody tr.dayrow:first-child th{border-top:0}.htab .kind,.htab .note{color:var(--mute)}.htab .note{font-size:13px}.htab .res .dot{display:inline-block;margin-right:8px;vertical-align:middle}.htab .dot{width:8px;height:8px;border-radius:50%;background:var(--add);flex:none}.htab tr.bad .dot{background:var(--del)}.htab tr.bad .res{color:var(--del)}.htab tbody tr:hover td{background:rgba(255,255,255,.03)}.hsum{padding:12px 20px;margin:6px 0 10px}.hsum b{font-size:28px}
 .hitem{margin:0 0 8px}.hitem>summary{list-style:none;cursor:pointer;margin:0}.hitem>summary::-webkit-details-marker{display:none}.hitem>summary:focus-visible{outline:2px solid var(--signal,#f5b800);outline-offset:2px}.hitem[open]>summary{border-radius:10px 10px 0 0;border-bottom-color:transparent}.hitem:not([open])>summary:hover{border-color:var(--mute)}.hfacts{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:0;padding:12px 18px 14px 46px;background:var(--card);border:1px solid var(--rule);border-top:0;border-radius:0 0 10px 10px;font-size:13px}.hfacts dt{color:var(--mute)}.hfacts dd{margin:0}.hfacts .mute{color:var(--mute)}
 .hrun .dot{width:10px;height:10px;border-radius:50%;background:var(--add)}
 .hrun.bad .dot{background:var(--del)}
@@ -1131,12 +1131,24 @@ function renderHistory(box, j) {
   box.appendChild(h('div', {class: 'hsum'}, fig(t.area_m2 || 0, 'm²', 'Total area'), fig(t.minutes || 0, 'min', 'Duration'), fig(t.cycles || 0, '', 'Cycles')));
   if (!j.runs.length) { box.appendChild(h('p', {class: 'mapnote', text: 'No cleaning runs recorded yet.'})); return; }
   function endText(r) { var d = r.end ? new Date(r.end * 1000) : null; return d && !isNaN(d) ? t12(pad2(d.getHours()) + ':' + pad2(d.getMinutes())) : ''; }
+  var days = [], byDay = {};
+  j.runs.forEach(function (r) {  // newest first, so each day's runs are already adjacent
+    var k = String(r.start || '').slice(0, 10);
+    if (!byDay[k]) { byDay[k] = {key: k, runs: [], area: 0, min: 0}; days.push(byDay[k]); }
+    var g = byDay[k]; g.runs.push(r); g.area += r.area_m2 || 0; g.min += r.minutes || 0;
+  });
+  var WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  function dayHead(g) {
+    var d = new Date(g.key + 'T12:00:00'), label = isNaN(d) ? g.key : WD[d.getDay()] + ' ' + (d.getMonth() + 1) + '/' + d.getDate();
+    return h('tr', {class: 'dayrow'}, h('th', {colspan: '7', scope: 'colgroup'}, h('b', {text: label}),
+      h('span', {text: g.runs.length + (g.runs.length === 1 ? ' run' : ' runs') + ', ' + Math.round(g.area) + ' m², ' + Math.round(g.min) + ' min'})));
+  }
   var tb = h('tbody');
-  j.runs.forEach(function (r) {
+  days.forEach(function (g) { tb.appendChild(dayHead(g)); g.runs.forEach(addRun); });
+  function addRun(r) {
     var end = endText(r), res = r.ok ? 'Done' : (r.reason || 'Did not finish');
     var note = (Array.isArray(r.blocked) ? r.blocked : []).map(function (b) { var m = /^Room (\w+): (?:Blocked by )?(?:detected )?(.*)$/i.exec(b); return m ? 'Room ' + m[1] + ' (' + m[2].toLowerCase() + ')' : b; }).join(', ');
     tb.appendChild(h('tr', {class: r.ok ? '' : 'bad'},
-      h('td', {class: 'dt', text: histWhen(r.start).replace(/ .*$/, '')}),
       h('td', {class: 'n', text: histWhen(r.start).replace(/^\S+ /, '')}),
       h('td', {class: 'n', text: end}),
       h('td', {class: 'res'}, h('span', {class: 'dot', 'aria-hidden': 'true'}), h('span', {text: res})),
@@ -1144,9 +1156,9 @@ function renderHistory(box, j) {
       h('td', {class: 'n', text: r.area_m2 == null ? 'n/a' : Math.round(r.area_m2) + ' m²'}),
       h('td', {class: 'n', text: r.minutes == null ? 'n/a' : Math.round(r.minutes) + ' min'}),
       h('td', {class: 'note', text: note})));
-  });
+  }
   var th = function (t, c) { return h('th', {scope: 'col', class: c || '', text: t}); };
-  box.appendChild(h('table', {class: 'htab'}, h('thead', {}, h('tr', {}, th('Date'), th('Start', 'n'), th('End', 'n'), th('Result'), th('Type'), th('Area', 'n'), th('Duration', 'n'), th('Blocked rooms'))), tb));
+  box.appendChild(h('table', {class: 'htab'}, h('thead', {}, h('tr', {}, th('Start', 'n'), th('End', 'n'), th('Result'), th('Type'), th('Area', 'n'), th('Duration', 'n'), th('Blocked rooms'))), tb));
 }
 function renderSettings() {
   var box = $('settings-body');
