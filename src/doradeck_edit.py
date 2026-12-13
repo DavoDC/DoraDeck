@@ -861,6 +861,8 @@ class EditHandler(BaseHTTPRequestHandler):
             self._live()
         elif path == "/api/history":
             self._history()
+        elif path == "/api/activity":
+            self._activity()
         elif path in ("/api/state", "/api/plan"):
             saved = saved_state(self.cache_dir)
             try:
@@ -914,6 +916,28 @@ class EditHandler(BaseHTTPRequestHandler):
             return
         view = probe.history_view(state) if status == "ok" else {"runs": [], "totals": {"area_m2": 0, "minutes": 0, "cycles": 0}}
         self._json(200, dict(view, ok=status == "ok", status=status, reason=reason))
+
+    def _activity(self):
+        """Read-only state changes of today for the Overview tab: ONE history GET, cached 60 s in memory. Fixture mode reads nothing."""
+        import probe
+        now = datetime.now().astimezone()
+        if self.fixture:
+            self._json(200, {"ok": True, "events": [], "segments": [], "day_start": None, "note": "fixture mode: no history read"})
+            return
+        cache = getattr(type(self), "_activity_cache", None)
+        if cache and (now - cache[0]).total_seconds() < 60:
+            self._json(200, cache[1])
+            return
+        start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        try:
+            raw = ds.ha_get(probe.activity_path(self.settings["entity"], start.isoformat()), self.settings)
+            view = dict(probe.activity_view(raw, now.isoformat()), ok=True, day_start=start.isoformat())
+        except Exception as e:
+            sys.stderr.write(f"{datetime.now():%H:%M:%S} activity read failed: {type(e).__name__}: {e}\n")
+            self._json(503, {"ok": False, "error": f"cannot read the activity ({type(e).__name__})"})
+            return
+        type(self)._activity_cache = (now, view)
+        self._json(200, view)
 
     def _too_big(self):
         """An oversize body is 413; a malformed one stays 400 (see _body)."""

@@ -21,6 +21,7 @@ import json
 import re
 import sys
 import urllib.error
+import urllib.parse
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -640,3 +641,28 @@ def main(argv=None):
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+def activity_path(entity, start_iso):
+    """The one Home Assistant history GET for the Overview tab: the vacuum's state changes since start_iso, no attributes."""
+    return ("/api/history/period/" + urllib.parse.quote(start_iso, safe="") + "?filter_entity_id="
+            + urllib.parse.quote(entity, safe="._") + "&minimal_response&no_attributes")
+
+
+def activity_view(raw, now_iso):
+    """Pure: HA history rows -> {"events": newest first [{state, at}], "segments": oldest first [{state, from, to}]}.
+    Repeats of the same state are merged; rows without a state or a time are skipped."""
+    rows = raw[0] if isinstance(raw, list) and raw and isinstance(raw[0], list) else []
+    seq = []
+    for r in rows:
+        if not isinstance(r, dict) or not isinstance(r.get("state"), str):
+            continue
+        at = r.get("last_changed") or r.get("last_updated")
+        if not isinstance(at, str):
+            continue
+        if seq and seq[-1]["state"] == r["state"]:
+            continue
+        seq.append({"state": r["state"], "at": at})
+    segs = [{"state": e["state"], "from": e["at"], "to": seq[i + 1]["at"] if i + 1 < len(seq) else now_iso}
+            for i, e in enumerate(seq)]
+    return {"events": list(reversed(seq)), "segments": segs}

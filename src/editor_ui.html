@@ -209,8 +209,20 @@ body[data-tab=schedule] .pane,body:not([data-tab=map]) #pane-map,body:not([data-
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-left:14px;padding-left:20px;border-left:1px solid var(--rule)}
 .pill{border:1px solid var(--rule);border-radius:999px;padding:3px 12px;background:var(--paper);font-size:14px}
 .pill b{font-weight:700}
-#pane-overview{max-width:640px}.rstate{margin:6px 0 18px}.rbig{font-size:34px;font-weight:700;line-height:1.1}.rsince{color:var(--mute-text,#9aa4b2);margin-top:4px}
-#pane-overview .actbtn{padding:9px 20px;font-size:16px}#pane-overview .actmsg{flex-basis:100%;margin-top:6px;font-size:14px}#pane-overview .rwhy{margin-top:14px}
+#pane-overview{max-width:960px}.ovgrid{display:grid;grid-template-columns:minmax(260px,320px) 1fr;gap:28px;align-items:start}
+@media (max-width:760px){.ovgrid{grid-template-columns:1fr}}
+.rcard{border:1px solid var(--rule);border-radius:14px;padding:22px 20px 16px;text-align:center}
+.rbig{font-size:34px;font-weight:700;line-height:1.1}.rsince{color:var(--mute-text,#9aa4b2);margin:4px 0 14px}
+.rbat{display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:18px;font-size:14px;color:var(--mute-text,#9aa4b2)}.rbat meter{width:120px;height:8px}
+.rside h2{margin:0 0 10px;font-size:18px}.rside h3{margin:20px 0 6px;font-size:16px}
+.daywrap{max-width:560px}.daybar{display:block;width:100%;height:22px}.sg-track{fill:#232b33}.sg{stroke:none}.sg-on{fill:#2bb3a3}.sg-warn{fill:#e0a93a}.sg-bad{fill:#e5584f}.sg-rest{fill:#6b7480}
+.dayaxis{display:grid;grid-template-columns:repeat(4,1fr);font-size:12px;color:var(--mute-text,#9aa4b2);margin-top:4px}
+.actlist{list-style:none;margin:0;padding:0;max-width:560px}.actlist li{display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--rule)}
+.adot{width:10px;height:10px;border-radius:50%;background:#6b7480;flex:none}.adot.on{background:#2bb3a3}.adot.warn{background:#e0a93a}.adot.bad{background:#e5584f}
+.aname{flex:1}.atime{color:var(--mute-text,#9aa4b2);font-size:14px}
+.linkbtn{background:none;border:0;padding:8px 0;color:var(--signal);cursor:pointer;font-size:14px}
+.rcard .acts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.rcard .actbtn{display:flex;flex-direction:column;align-items:center;gap:4px;border-radius:12px;padding:10px 4px;font-size:13px}
+.acti{font-size:18px;line-height:1}.rcard .actmsg{min-height:1.3em;margin:10px 0 0}
 .acts{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .actbtn{border:1px solid var(--rule);border-radius:999px;padding:3px 12px;background:transparent;color:inherit;font-size:14px;font-weight:600;cursor:pointer}
 .actbtn:hover:not(:disabled){border-color:var(--signal);color:var(--signal)}
@@ -546,8 +558,8 @@ function sinceWord(iso) {  // " 6h", " 25m": how long the robot has been in this
   return ' ' + (m < 60 ? m + 'm' : m < 2880 ? Math.floor(m / 60) + 'h' : Math.floor(m / 1440) + 'd');
 }
 var ROBOT_ACTS = [  // [action, label, robot states it fits (null = any), confirm first]. The server checks the same again.
-  ['pause', 'Pause', ['cleaning'], true], ['dock', 'Dock', ['cleaning', 'paused', 'idle', 'error', 'returning'], true],
-  ['stop', 'Stop', ['cleaning', 'paused', 'returning', 'idle', 'error'], true], ['locate', 'Locate', null, false]
+  ['pause', 'Pause', ['cleaning'], true, '\u275a\u275a'], ['dock', 'Dock', ['cleaning', 'paused', 'idle', 'error', 'returning'], true, '\u2302'],
+  ['stop', 'Stop', ['cleaning', 'paused', 'returning', 'idle', 'error'], true, '\u25a0'], ['locate', 'Locate', null, false, '\u25ce']
 ];
 function robotAct(act, label, confirmFirst) {  // preview, ask (except Locate, which is harmless), send ONE call, then ONE state read
   S.acting = act; paintRobotCtl();
@@ -559,32 +571,83 @@ function robotAct(act, label, confirmFirst) {  // preview, ask (except Locate, w
       if (!yes) { say('Cancelled. Nothing was sent.'); return; }
       api('/api/robot-action', {action: act, plan_id: pv.json.plan_id}).then(function (res) {
         say(res.ok ? label + ' sent.' : (res.json && res.json.error) || 'Dora did not respond.');
-        if (res.ok) setTimeout(refresh, 4000);  // Home Assistant lags the robot; one read, never a poll
+        if (res.ok) setTimeout(function () { S.actAt = 0; refresh(); }, 4000);  // Home Assistant lags the robot; one read, never a poll
       });
     });
   });
 }
-function robotActions(d) {
-  var st = d.robot && d.robot.state, box = h('span', {class: 'acts'});
+function robotActions(d) {  // all four always show; the ones that do not fit the state are greyed with the reason
+  var st = d.robot && d.robot.state, box = h('div', {class: 'acts'});
   ROBOT_ACTS.forEach(function (a) {
-    if (a[2] && a[2].indexOf(st) < 0) return;
-    box.appendChild(h('button', {type: 'button', class: 'actbtn' + (a[0] === 'stop' ? ' stop' : ''), text: a[1], disabled: !!S.acting || !d.writes_enabled,
-      title: d.writes_enabled ? '' : (d.write_block || 'Sending is not available.'), click: function () { robotAct(a[0], a[1], a[3]); }}));
+    var fits = !a[2] || a[2].indexOf(st) >= 0, off = !!S.acting || !d.writes_enabled || !fits;
+    var why = !d.writes_enabled ? (d.write_block || 'Sending is not available.') : !fits ? 'Not available while Dora is ' + stateWord(st).toLowerCase() + '.' : '';
+    box.appendChild(h('button', {type: 'button', class: 'actbtn' + (a[0] === 'stop' ? ' stop' : ''), disabled: off, title: why, 'aria-label': a[1],
+      click: function () { robotAct(a[0], a[1], a[3]); }}, h('span', {class: 'acti', text: a[4]}), h('span', {text: a[1]})));
   });
-  if (S.actMsg) box.appendChild(h('span', {class: 'actmsg', role: 'status', text: S.actMsg}));
   return box;
 }
-function paintRobotCtl() {  // the Robot tab: the state, how long, battery, and only the actions that fit the state right now
+var ACT_DOT = {cleaning: 'on', returning: 'on', error: 'bad', paused: 'warn', idle: 'warn'};
+function loadActivity() {  // ONE read-only GET (the server caches it 60 s); only while the Overview tab is open
+  if (S.actBusy || (S.actAt && Date.now() - S.actAt < 60000)) return;
+  S.actBusy = true;
+  api('/api/activity').then(function (r) {
+    S.actBusy = false; S.actAt = Date.now(); S.act = r.ok ? r.json : {ok: false};
+    if (curTab() === 'overview') paintRobotCtl();
+  });
+}
+function dayBar(a) {  // the state segments of today on a 24 h track, like the Home Assistant History bar
+  var NS = 'http://www.w3.org/2000/svg', day0 = new Date(a.day_start).getTime(), W = 1000;
+  var svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 ' + W + ' 22'); svg.setAttribute('class', 'daybar'); svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'What Dora did today');
+  var track = document.createElementNS(NS, 'rect');
+  track.setAttribute('width', W); track.setAttribute('height', 22); track.setAttribute('rx', 4); track.setAttribute('class', 'sg-track');
+  svg.appendChild(track);
+  (a.segments || []).forEach(function (g) {
+    var x0 = Math.max(0, (new Date(g.from).getTime() - day0) / 864e5 * W), x1 = Math.min(W, (new Date(g.to).getTime() - day0) / 864e5 * W);
+    if (!(x1 > x0)) return;
+    var r = document.createElementNS(NS, 'rect'), t = document.createElementNS(NS, 'title');
+    r.setAttribute('x', x0.toFixed(1)); r.setAttribute('width', Math.max(2, x1 - x0).toFixed(1)); r.setAttribute('height', 22);
+    r.setAttribute('class', 'sg sg-' + (ACT_DOT[g.state] || 'rest'));
+    t.textContent = stateWord(g.state) + ' from ' + stampTime(g.from);
+    r.appendChild(t); svg.appendChild(r);
+  });
+  var axis = h('div', {class: 'dayaxis'});
+  ['12am', '6am', '12pm', '6pm'].forEach(function (x) { axis.appendChild(h('span', {text: x})); });
+  return h('div', {class: 'daywrap'}, svg, axis);
+}
+function activityList(a) {
+  var ev = a.events || [], shown = S.actAll ? ev : ev.slice(0, 6), ul = h('ul', {class: 'actlist'});
+  if (!ev.length) return h('p', {class: 'mapnote', text: 'No changes yet today.'});
+  shown.forEach(function (e) {
+    ul.appendChild(h('li', {}, h('span', {class: 'adot ' + (ACT_DOT[e.state] || 'rest')}), h('span', {class: 'aname', text: stateWord(e.state)}),
+      h('span', {class: 'atime', text: stampTime(e.at)})));
+  });
+  var wrap = h('div', {}, ul);
+  if (ev.length > 6) wrap.appendChild(h('button', {type: 'button', class: 'linkbtn', text: S.actAll ? 'Show fewer' : 'Show all ' + ev.length,
+    click: function () { S.actAll = !S.actAll; paintRobotCtl(); }}));
+  return wrap;
+}
+function paintRobotCtl() {  // the Overview tab: robot card (state, time in it, battery, actions) beside today's day bar and activity
   var box = $('robotbox'), d = S.data;
   if (!box) return;
   clear(box);
   if (!d || !d.ok) { box.appendChild(h('p', {class: 'mapnote', text: 'Waiting for Home Assistant.'})); return; }
   if (d.offline || !d.robot || !d.robot.state) { box.appendChild(h('p', {class: 'mapnote', text: 'Dora is offline, so nothing can be sent.'})); return; }
-  var bat = d.robot.battery != null ? ' \u00b7 Battery ' + d.robot.battery + '%' : '';
-  box.appendChild(h('div', {class: 'rstate'}, h('div', {class: 'rbig', text: stateWord(d.robot.state)}),
-    h('div', {class: 'rsince', text: (d.robot.since ? 'for ' + sinceWord(d.robot.since).trim() : '') + bat})));
-  box.appendChild(robotActions(d));
-  if (!d.writes_enabled) box.appendChild(h('p', {class: 'mapnote rwhy', text: d.write_block || 'Sending is not available.'}));
+  var r = d.robot, card = h('div', {class: 'rcard'});
+  card.appendChild(h('div', {class: 'rbig', text: stateWord(r.state)}));
+  card.appendChild(h('div', {class: 'rsince', text: r.since ? sinceWord(r.since).trim() + ' ago' : ''}));
+  if (r.battery != null) card.appendChild(h('div', {class: 'rbat'}, h('meter', {min: 0, max: 100, low: 20, optimum: 100, value: r.battery}), h('span', {text: r.battery + '%'})));
+  card.appendChild(robotActions(d));
+  card.appendChild(h('p', {class: 'actmsg', role: 'status', text: S.actMsg || (d.writes_enabled ? '' : (d.write_block || 'Sending is not available.'))}));
+  var side = h('div', {class: 'rside'}, h('h2', {text: 'Today'}));
+  if (S.act && S.act.ok && S.act.day_start) {
+    side.appendChild(dayBar(S.act)); side.appendChild(h('h3', {text: 'Activity'})); side.appendChild(activityList(S.act));
+  } else if (S.act && !S.act.ok) side.appendChild(h('p', {class: 'mapnote', text: 'Could not read today’s activity. It tries again on the next refresh.'}));
+  else if (S.act) side.appendChild(h('p', {class: 'mapnote', text: 'No activity is read in saved-data mode.'}));
+  else side.appendChild(h('p', {class: 'mapnote', text: 'Loading…'}));
+  box.appendChild(h('div', {class: 'ovgrid'}, card, side));
+  if (curTab() === 'overview') loadActivity();
 }
 function renderTop() {
   var top = clear($('top'));
