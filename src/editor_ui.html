@@ -1128,7 +1128,6 @@ function renderHistory(box, j) {
     if (r.method) f.push(['Method', r.method]);
     if (r.suction) f.push(['Suction', r.suction]);
     if (r.water) f.push(['Water', r.water]);
-    if (r.repeats) f.push(['Cycles', String(r.repeats)]);
     if (Array.isArray(r.blocked) && r.blocked.length) f.push(['Skipped rooms', r.blocked.join(', ')]);
     return f;
   }
