@@ -15,6 +15,7 @@ import urllib.request
 import webbrowser
 
 import app_icon
+import tray_identity
 
 NO_TRAY_ENV = "DORADECK_NO_TRAY"
 MUTEX_NAME = "Local\\DoraDeckTray"
@@ -118,6 +119,7 @@ def start(port, on_quit, log=print, fetch=fetch_state, on_reload=None):
               pystray.MenuItem("Quit", quit_item)]
     menu = pystray.Menu(*items)
     icon = pystray.Icon("DoraDeck", app_icon.render("OFFLINE", 64, bare=True), "DoraDeck", menu)
+    tray_identity.apply_guid(icon, tray_identity.TRAY_GUID, log=log)
     stop = threading.Event()
 
     def refresh():
