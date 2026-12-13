@@ -190,8 +190,8 @@ body[data-tab=schedule] .pane,body:not([data-tab=map]) #pane-map,body:not([data-
 .hsum b{font-size:34px;line-height:1.05;font-weight:600;font-variant-numeric:tabular-nums}
 .hsum b small{font-size:15px;font-weight:400;color:var(--mute);margin-left:4px}
 .hsum span{color:var(--mute);font-size:13px}
-.hrun{display:grid;grid-template-columns:14px 1fr auto auto;align-items:center;gap:14px;padding:12px 18px;margin:0 0 8px;background:var(--card);border:1px solid var(--rule);border-radius:10px;font-variant-numeric:tabular-nums}.floorrow{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.multi{margin-left:auto;display:inline-flex;align-items:center;gap:10px;font-size:14px;color:var(--ink);cursor:pointer;user-select:none}.multi input{position:absolute;opacity:0;width:1px;height:1px}.multi .track{width:34px;height:20px;border-radius:10px;background:var(--rule);border:1px solid var(--mute);position:relative;transition:background .15s}.multi .track::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--mute);transition:transform .15s,background .15s}.multi input:checked+.track{background:var(--signal);border-color:var(--signal)}.multi input:checked+.track::after{transform:translateX(14px);background:var(--on-signal,#111)}.multi input:focus-visible+.track{outline:2px solid var(--ink);outline-offset:2px}
-.htab{border-collapse:collapse;width:100%;max-width:980px;background:var(--card);border:1px solid var(--rule);border-radius:10px;overflow:hidden;font-variant-numeric:tabular-nums;font-size:14px}.htab th{text-align:left;font-weight:400;color:var(--mute);font-size:12px;padding:8px 14px;border-bottom:1px solid var(--rule)}.htab td{padding:6px 14px;border-bottom:1px solid var(--rule);white-space:nowrap}.htab tr:last-child td{border-bottom:0}.htab .n{text-align:right}.htab th.n{text-align:right}.htab td.t{color:var(--text,inherit)}.htab .dayrow th{text-align:left;font-weight:400;padding:9px 14px 7px;background:rgba(255,255,255,.05);border-top:2px solid var(--mute);border-bottom:1px solid var(--rule);color:var(--mute);font-size:13px}.htab .dayrow b{color:inherit;font-weight:700;font-size:14px;margin-right:12px;color:#fff}.htab tbody tr.dayrow:first-child th{border-top:0}.htab .kind,.htab .note{color:var(--mute)}.htab .note{font-size:13px}.htab .res .dot{display:inline-block;margin-right:8px;vertical-align:middle}.htab .dot{width:8px;height:8px;border-radius:50%;background:var(--add);flex:none}.htab tr.bad .dot{background:var(--del)}.htab tr.bad .res{color:var(--del)}.htab tbody tr:hover td{background:rgba(255,255,255,.03)}.hsum{padding:12px 20px;margin:6px 0 10px}.hsum b{font-size:28px}
+.hrun{display:grid;grid-template-columns:14px 1fr auto auto;align-items:center;gap:14px;padding:12px 18px;margin:0 0 8px;background:var(--card);border:1px solid var(--rule);border-radius:10px;font-variant-numeric:tabular-nums}.floorrow{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.multi[hidden]{display:none}.multi{margin:6px 0 0;display:flex;width:max-content;align-items:center;gap:10px;font-size:14px;color:var(--ink);cursor:pointer;user-select:none}.multi input{position:absolute;opacity:0;width:1px;height:1px}.multi .track{width:34px;height:20px;border-radius:10px;background:var(--rule);border:1px solid var(--mute);position:relative;transition:background .15s}.multi .track::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--mute);transition:transform .15s,background .15s}.multi input:checked+.track{background:var(--signal);border-color:var(--signal)}.multi input:checked+.track::after{transform:translateX(14px);background:var(--on-signal,#111)}.multi input:focus-visible+.track{outline:2px solid var(--ink);outline-offset:2px}
+.htab{border-collapse:collapse;width:100%;max-width:980px;background:var(--card);border:1px solid var(--rule);border-radius:10px;overflow:hidden;font-variant-numeric:tabular-nums;font-size:14px}.htab th{text-align:left;font-weight:400;color:var(--mute);font-size:12px;padding:8px 14px;border-bottom:1px solid var(--rule)}.htab td{padding:6px 14px;border-bottom:1px solid var(--rule);white-space:nowrap}.htab tr:last-child td{border-bottom:0}.htab .n{text-align:right}.htab th.n{text-align:right}.htab td.t{color:var(--text,inherit)}.htab th.day{text-align:left;vertical-align:top;padding:10px 14px;width:1%;white-space:nowrap;background:rgba(255,255,255,.05);border-right:1px solid var(--rule);font-weight:400}.htab th.day b{display:block;font-size:14px;color:#fff;margin-bottom:2px}.htab th.day span{display:block;color:var(--mute);font-size:12px}.htab tr.first>*{border-top:2px solid var(--mute)}.htab tbody tr.first:first-child>*{border-top:0}
 .hitem{margin:0 0 8px}.hitem>summary{list-style:none;cursor:pointer;margin:0}.hitem>summary::-webkit-details-marker{display:none}.hitem>summary:focus-visible{outline:2px solid var(--signal,#f5b800);outline-offset:2px}.hitem[open]>summary{border-radius:10px 10px 0 0;border-bottom-color:transparent}.hitem:not([open])>summary:hover{border-color:var(--mute)}.hfacts{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:0;padding:12px 18px 14px 46px;background:var(--card);border:1px solid var(--rule);border-top:0;border-radius:0 0 10px 10px;font-size:13px}.hfacts dt{color:var(--mute)}.hfacts dd{margin:0}.hfacts .mute{color:var(--mute)}
 .hrun .dot{width:10px;height:10px;border-radius:50%;background:var(--add)}
 .hrun.bad .dot{background:var(--del)}
@@ -319,16 +319,15 @@ input[type=time],input[type=text]{border:2px solid var(--mute);background:var(--
 .floorrow .floorbar{margin:0}
 .floorswitch{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .floorswitch[hidden]{display:none}
-.floorswitch .why{flex:0 1 auto;color:var(--mute);display:inline-flex;align-items:center;gap:8px}
-.floorswitch .why::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--add);flex:none}
-.floorswitch .switchfloor{padding:5px 14px;font-weight:700;background:transparent;color:var(--ink);border:2px solid var(--signal);border-radius:6px;cursor:pointer}
+.floorswitch .why{flex:0 1 auto;color:var(--mute);font-size:13px}
+.floorswitch .switchfloor{padding:4px 12px;font-size:13px;font-weight:700;background:transparent;color:var(--signal);border:1px solid var(--signal);border-radius:6px;cursor:pointer}
 .floorswitch .switchfloor:hover:not(:disabled){background:var(--signal);color:var(--on-signal)}
 .floorswitch .switchfloor:disabled{opacity:.45;cursor:not-allowed}
 .floorswitch .switchfloor:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .floorbar .seg button{padding:6px 14px;white-space:nowrap;flex:none}
 .floorbar .seg button[aria-pressed=true]{background:var(--signal);color:var(--on-signal)}
 .floorbar .seg button:focus-visible{outline:3px solid var(--ink);outline-offset:-3px}
-.floorbar .floormark{margin-left:8px;font-size:12px;font-weight:600;opacity:.85;white-space:nowrap}
+.floorbar .floormark{display:inline-block;margin-left:9px;width:8px;height:8px;border-radius:50%;background:var(--add);vertical-align:middle;box-shadow:0 0 0 2px rgba(0,0,0,.25)}
 .order li{flex-wrap:wrap}
 .modes{display:flex;gap:8px;margin-bottom:4px}
 .mode{border:1px solid var(--rule);border-radius:10px;padding:8px 14px;background:var(--raise);font-weight:700}
@@ -363,7 +362,7 @@ details code{display:block;word-break:break-all;margin:4px 0}
 <header id="top"><img src="/icon.png" alt=""><h1>DoraDeck</h1></header>
 <div id="banners"></div>
 <main id="week" class="week" aria-label="Weekly schedule, Monday first"><div class="loading" role="status">Reading the robot schedule...</div></main>
-<section id="pane-map" class="pane mappane" aria-label="Map"><div class="floorrow"><div id="floors" class="floorbar"></div><div id="floorswitch" class="floorswitch" hidden></div><label class="multi" id="multi-wrap"><input type="checkbox" id="multi"><span class="track" aria-hidden="true"></span>Select several rooms</label></div><p id="modewarn" class="modewarn" role="status" hidden></p><div id="mapbox"><div class="loading" role="status">Loading the robot map...</div></div></section>
+<section id="pane-map" class="pane mappane" aria-label="Map"><div class="floorrow"><div id="floors" class="floorbar"></div><div id="floorswitch" class="floorswitch" hidden></div></div><p id="modewarn" class="modewarn" role="status" hidden></p><div id="mapbox"><div class="loading" role="status">Loading the robot map...</div></div><label class="multi" id="multi-wrap"><input type="checkbox" id="multi"><span class="track" aria-hidden="true"></span>Select several rooms</label></section>
 <section id="pane-table" class="pane" aria-label="Map table"><div id="tablebox"><div class="loading" role="status">Loading the rooms...</div></div></section>
 <section id="pane-history" class="pane" aria-label="Cleaning history"><div id="history-body"><div class="loading" role="status">Loading the cleaning history...</div></div></section>
 <section id="pane-settings" class="pane" aria-label="Settings"><p class="mapnote">How the robot is set up, as Home Assistant reports it. View only here; change them in the Dreame app or Home Assistant.</p><div id="settings-body"></div></section>
@@ -1148,17 +1147,17 @@ function renderHistory(box, j) {
     var g = byDay[k]; g.runs.push(r); g.area += r.area_m2 || 0; g.min += r.minutes || 0;
   });
   var WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  function dayHead(g) {
+  function dayCell(g) {  // one merged cell down the left of the day's rows: weekday and date, then the day's totals
     var d = new Date(g.key + 'T12:00:00'), label = isNaN(d) ? g.key : WD[d.getDay()] + ' ' + (d.getMonth() + 1) + '/' + d.getDate();
-    return h('tr', {class: 'dayrow'}, h('th', {colspan: '7', scope: 'colgroup'}, h('b', {text: label}),
-      h('span', {text: g.runs.length + (g.runs.length === 1 ? ' run' : ' runs') + ', ' + Math.round(g.area) + ' m², ' + Math.round(g.min) + ' min'})));
+    return h('th', {class: 'day', scope: 'rowgroup', rowspan: String(g.runs.length)}, h('b', {text: label}),
+      h('span', {text: Math.round(g.area) + ' m²'}), h('span', {text: Math.round(g.min) + ' min'}));
   }
   var tb = h('tbody');
-  days.forEach(function (g) { tb.appendChild(dayHead(g)); g.runs.forEach(addRun); });
-  function addRun(r) {
+  days.forEach(function (g) { g.runs.forEach(function (r, i) { addRun(r, i === 0 ? g : null); }); });
+  function addRun(r, first) {
     var end = endText(r), res = r.ok ? 'Done' : (r.reason || 'Did not finish');
     var note = (Array.isArray(r.blocked) ? r.blocked : []).map(function (b) { var m = /^Room (\w+): (?:Blocked by )?(?:detected )?(.*)$/i.exec(b); return m ? 'Room ' + m[1] + ' (' + m[2].toLowerCase() + ')' : b; }).join(', ');
-    tb.appendChild(h('tr', {class: r.ok ? '' : 'bad'},
+    tb.appendChild(h('tr', {class: (r.ok ? '' : 'bad ') + (first ? 'first' : '')}, first ? dayCell(first) : null,
       h('td', {class: 'n', text: histWhen(r.start).replace(/^\S+ /, '')}),
       h('td', {class: 'n', text: end}),
       h('td', {class: 'res'}, h('span', {class: 'dot', 'aria-hidden': 'true'}), h('span', {text: res})),
@@ -1168,7 +1167,7 @@ function renderHistory(box, j) {
       h('td', {class: 'note', text: note})));
   }
   var th = function (t, c) { return h('th', {scope: 'col', class: c || '', text: t}); };
-  box.appendChild(h('table', {class: 'htab'}, h('thead', {}, h('tr', {}, th('Start', 'n'), th('End', 'n'), th('Result'), th('Type'), th('Area', 'n'), th('Duration', 'n'), th('Blocked rooms'))), tb));
+  box.appendChild(h('table', {class: 'htab'}, h('thead', {}, h('tr', {}, th('Day'), th('Start', 'n'), th('End', 'n'), th('Result'), th('Type'), th('Area', 'n'), th('Duration', 'n'), th('Blocked rooms'))), tb));
 }
 function renderSettings() {
   var box = $('settings-body');
@@ -1207,11 +1206,12 @@ function renderMap(m, floor) {  // floor: null for the live floor, else the save
   var note = h('p', {class: 'mapnote', role: 'status'});
   var swbox = $('floorswitch');
   swbox.hidden = !ro; clear(swbox);
+  var mw = $('multi-wrap'); if (mw) mw.hidden = !!ro;  // a saved floor is view only: nothing to select
   function paintSwitch(note) {  // the switch lives under the floor tabs, where the floor is chosen, never below the map
     if (!ro) return;
     var docked = S.data && S.data.robot && S.data.robot.state === 'docked';
     var act = floorLabel((S.maps.filter(function (f) { return f.active; })[0] || {}).name) || 'the other floor';
-    var sw = h('button', {type: 'button', class: 'switchfloor', disabled: !docked, text: 'Make ' + floorLabel(floor.name) + ' active', click: function () {
+    var sw = h('button', {type: 'button', class: 'switchfloor', disabled: !docked, text: 'Make active', title: 'Switch Dora to ' + floorLabel(floor.name) + '. Nothing starts cleaning.', click: function () {
       confirmEdits('/api/map-switch', [{key: floor.key}], 'Switch Dora to ' + floorLabel(floor.name) + '?', 'Make active').then(function (cf) {
         if (!cf.ok) { if (!cf.cancelled) why.textContent = (cf.json && cf.json.error) || 'Dora did not switch floors.'; return; }
         sw.disabled = true;
@@ -1222,8 +1222,8 @@ function renderMap(m, floor) {  // floor: null for the live floor, else the save
         });
       });
     }});
-    var why = h('span', {class: 'why', role: 'status', text: docked ? 'Dora is on ' + act + '. Nothing starts cleaning.' : 'Dora must be docked to switch floors.'});
-    clear(swbox); swbox.appendChild(sw); swbox.appendChild(why);
+    var why = h('span', {class: 'why', role: 'status', text: docked ? 'Dora is on ' + act : 'Dora must be docked to switch floors.'});
+    clear(swbox); swbox.appendChild(why); swbox.appendChild(sw);
   }
   var img = wrap.firstChild, drawn = false;
   img.addEventListener('load', function () { drawn = true; wrap.classList.add('ready'); say(); });  // hidden until fully loaded, so a half-drawn PNG never shows blurry
@@ -1779,7 +1779,7 @@ function renderFloors() {
   var seg = h('div', {class: 'seg', role: 'group', 'aria-label': 'Floor'});
   floorList().forEach(function (f) {
     var b = h('button', {type: 'button', 'aria-pressed': 'false', click: function () { pickFloor(f.key); }},
-      floorLabel(f.name), f.active ? h('span', {class: 'floormark', text: 'Active'}) : '');
+      floorLabel(f.name), f.active ? h('span', {class: 'floormark', role: 'img', title: 'Dora is on this floor', 'aria-label': 'Dora is on this floor'}) : '');
     S.floorBtns[f.key] = b; seg.appendChild(b);
   });
   box.appendChild(seg);
