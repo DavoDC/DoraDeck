@@ -18,6 +18,10 @@ def test_draft_keeps_valid_entries_next_to_a_bad_key():
     assert got == ([{"a": 1}], [], [4])
 
 
+def test_draft_dedupes_delete_ids():
+    assert ed.EditHandler._draft(None, {"deletes": [5, 5, 7, 5]}) == ([], [], [5, 7])
+
+
 def test_remembered_cache_that_is_not_a_dict_falls_through_to_the_miss_path(tmp_path):
     # A saved map.json that parses to a list or a number is a miss, not a TypeError.
     for raw in (b"[1]", b"5"):

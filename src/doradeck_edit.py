@@ -966,7 +966,7 @@ class EditHandler(BaseHTTPRequestHandler):
             return v if isinstance(v, list) else []
         adds = [a for a in as_list("adds") if isinstance(a, dict)]
         edits = [a for a in as_list("edits") if isinstance(a, dict)]
-        deletes = [x for x in as_list("deletes") if isinstance(x, int) and not isinstance(x, bool)]
+        deletes = list(dict.fromkeys(x for x in as_list("deletes") if isinstance(x, int) and not isinstance(x, bool)))
         return adds, edits, deletes
 
     def do_POST(self):
