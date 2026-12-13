@@ -88,7 +88,7 @@ History is one table, not cards. One header row at the top; each day is a single
 
 The map's "Select several rooms" is a small switch under the map, left, in the note row, because it changes how map clicks behave. Off by default (one room per click); the choice is remembered. It is hidden on a saved floor, which is view only.
 
-Floor switching: the tab for the floor Dora is on carries a green dot (hover says so) instead of an "Active" word. When viewing the other floor, one quiet line ("Dora is on DownstairsMap") and a small outlined "Make active" button follow the tabs; the "Nothing starts cleaning" reassurance lives in the button's tooltip and the confirm dialog.
+Floor switching: the tab for the floor Dora is on carries a green dot (hover says so) instead of an "Active" word. When viewing the other floor, one quiet line ("Dora is on <floor name>") and a small outlined "Make active" button follow the tabs; the "Nothing starts cleaning" reassurance lives in the button's tooltip and the confirm dialog.
 
 Lessons: a status field can be a task type, not an outcome (check real values before colouring); a numeric field can be a timestamp (check magnitude before labelling it a count); a constant field is not worth showing.
 
