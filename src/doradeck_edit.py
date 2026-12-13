@@ -185,6 +185,7 @@ def live_payload(vacuum, cam_attrs, generated_at):
     cam_attrs = cam_attrs or {}
     return {"ok": True, "state": (vacuum or {}).get("state"), "cleaning_time": _num(attrs.get("cleaning_time")),
             "cleaned_area": _num(attrs.get("cleaned_area")), "robot_position": _xy(cam_attrs.get("vacuum_position")),
+            "robot_angle": _num((cam_attrs.get("vacuum_position") or {}).get("a")) if isinstance(cam_attrs.get("vacuum_position"), dict) else None,
             "charger_position": _xy(cam_attrs.get("charger_position")), "generated_at": generated_at}
 
 
@@ -582,6 +583,7 @@ class EditHandler(BaseHTTPRequestHandler):
     snapshot_dir = None
     loader = None
     cache_dir = None
+    history_fixture = None  # a saved history sensor file for fixture mode (none = the sensor reads as absent)
     csrf = ""
     log_dir = None
     build = None
@@ -857,6 +859,8 @@ class EditHandler(BaseHTTPRequestHandler):
             self._maps()
         elif path == "/api/live":
             self._live()
+        elif path == "/api/history":
+            self._history()
         elif path in ("/api/state", "/api/plan"):
             saved = saved_state(self.cache_dir)
             try:
@@ -894,6 +898,22 @@ class EditHandler(BaseHTTPRequestHandler):
             self._json(503, {"ok": False, "error": f"cannot read the robot ({type(e).__name__})"})
             return
         self._json(200, payload)
+
+    def _history(self):
+        """Read-only cleaning history for the History tab: one GET of the history sensor (30 s cache in probe). Never writes to the robot."""
+        import probe
+        try:
+            if self.cache_dir or self.fixture:
+                state, status, reason = probe.read_history(self.settings, self.fixture, self.history_fixture, self.cache_dir,
+                                                           datetime.now(), False, False)
+            else:  # no cache folder (bare test server): one plain read, nothing saved
+                state, status, reason = probe.fetch_history(self.settings, self.settings["entity"])
+        except Exception as e:
+            sys.stderr.write(f"{datetime.now():%H:%M:%S} history read failed: {type(e).__name__}: {e}\n")
+            self._json(503, {"ok": False, "error": f"cannot read the history ({type(e).__name__})"})
+            return
+        view = probe.history_view(state) if status == "ok" else {"runs": [], "totals": {"area_m2": 0, "minutes": 0, "cycles": 0}}
+        self._json(200, dict(view, ok=status == "ok", status=status, reason=reason))
 
     def _too_big(self):
         """An oversize body is 413; a malformed one stays 400 (see _body)."""

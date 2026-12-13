@@ -298,6 +298,43 @@ def history_runs(hist_state):
     return runs[:HISTORY_RUNS]
 
 
+def _leading_number(text):
+    """12 from "12 min" or "13 m²"; a plain number passes; anything else is None."""
+    if isinstance(text, bool):
+        return None
+    if isinstance(text, (int, float)):
+        return float(text)
+    m = re.match(r"\s*(\d+(?:\.\d+)?)", text) if isinstance(text, str) else None
+    return float(m.group(1)) if m else None
+
+
+def history_view(hist_state):
+    """The Cleaning History page's data: every run the sensor holds, newest first, plus totals (the Dreame app's header).
+
+    A run is ok=False only when the sensor says so (completed false or a status that is not "completed"); a run that
+    says nothing counts as done. area_m2 and minutes are numbers or None. The sensor keeps no Global vs Selected Area
+    flag, so none is shown."""
+    attrs = (hist_state or {}).get("attributes") or {}
+    runs = []
+    for value in attrs.values():
+        ts = value.get("timestamp") if isinstance(value, dict) else None
+        if not isinstance(ts, (int, float)) or isinstance(ts, bool):
+            continue
+        try:
+            start = datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M")
+        except (ValueError, OverflowError, OSError):
+            continue
+        status = value.get("status")
+        ok = value.get("completed") is not False and status in (None, "completed")
+        runs.append({"timestamp": ts, "start": start, "area_m2": _leading_number(value.get("cleaned_area")),
+                     "minutes": _leading_number(value.get("cleaning_time")), "ok": ok, "status": status,
+                     "suction": value.get("suction_level"), "water": value.get("water_volume")})
+    runs.sort(key=lambda r: r["timestamp"], reverse=True)
+    totals = {"area_m2": round(sum(r["area_m2"] or 0 for r in runs)), "minutes": round(sum(r["minutes"] or 0 for r in runs)),
+              "cycles": len(runs)}
+    return {"runs": runs, "totals": totals}
+
+
 def run_summary(attrs):
     """The SUMMARY_KEYS the vacuum state has; a missing or null one is left out."""
     return {k: attrs[k] for k in SUMMARY_KEYS if attrs.get(k) is not None}

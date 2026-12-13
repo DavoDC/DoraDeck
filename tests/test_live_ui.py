@@ -42,7 +42,7 @@ def test_marker_is_a_true_scale_white_robot_svg_with_a_visible_floor():
     m = re.search(r"min-width:(\d+)px", rule)
     assert m and 8 <= int(m.group(1)) <= 20, "the marker needs a min-width of about 10 px so it stays visible"
     assert "max-width" in rule
-    assert "robotSvg()" in HTML and "'lidar'" in HTML and "#fff" in HTML.lower()
+    assert "robotSvg(" in HTML and "'lidar'" in HTML and "#fff" in HTML.lower()
     assert "350 * LIVE.unit" in HTML, "the robot is drawn at true scale from the map's px per unit"
 
 

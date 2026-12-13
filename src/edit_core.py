@@ -248,6 +248,9 @@ def map_layout(cam):
         vp = cam["vacuum_position"]
         rx, ry = to_px(vp["x"], vp["y"])
         layout["robot"] = {"x": round(rx), "y": round(ry)}
+        ang = vp.get("a")
+        if isinstance(ang, (int, float)) and not isinstance(ang, bool):
+            layout["robot"]["a"] = ang  # heading in robot units (degrees); the page maps it through calib
     except (KeyError, TypeError, ValueError):
         pass
     try:  # the dock icon the integration paints into the image; the page draws its own there
@@ -493,7 +496,7 @@ def crop_map(png, layout, pad=10, tol=12):
         return png, layout
     moved = dict(layout, rooms=[dict(r, x=r["x"] - x0, y=r["y"] - y0) for r in layout.get("rooms", [])])
     if layout.get("robot"):
-        moved["robot"] = {"x": layout["robot"]["x"] - x0, "y": layout["robot"]["y"] - y0}
+        moved["robot"] = dict(layout["robot"], x=layout["robot"]["x"] - x0, y=layout["robot"]["y"] - y0)
     if layout.get("charger"):
         moved["charger"] = {"x": layout["charger"]["x"] - x0, "y": layout["charger"]["y"] - y0}
     if layout.get("calib"):  # the origin is in image px, so it moves with the crop

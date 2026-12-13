@@ -411,7 +411,21 @@ def offline_floor_switch(page, out):
     return fails
 
 
-SETTINGS_VIEWPORTS = ((1670, 645), (1280, 720))
+def history_flow(page, out):
+    """Open the History tab: the totals and one row per saved run must draw (history fixture below), failed runs flagged. Returns failures."""
+    page.evaluate("() => { location.hash = 'history'; }")  # by hash: earlier flows can leave a panel over the tab bar
+    try:
+        page.wait_for_selector("#history-body .hrun", timeout=8000)
+    except Exception:
+        return ["history: no run rows drew in the History tab"]
+    m = page.evaluate("""() => ({rows: document.querySelectorAll('#history-body .hrun').length,
+        bad: document.querySelectorAll('#history-body .hrun.bad').length, sum: document.querySelector('#history-body .hsum').innerText})""")
+    print(f"history: rows={m['rows']} failed={m['bad']} totals={m['sum']!r}")
+    page.screenshot(path=str(out / "history.png"))
+    return [] if m["rows"] == 6 and m["bad"] == 1 else [f"history: expected 6 runs and 1 failed, got {m['rows']} and {m['bad']}"]
+
+
+SETTINGS_VIEWPORTS =((1670, 645), (1280, 720))
 
 
 def settings_flow(page, out):
@@ -476,6 +490,7 @@ def main(argv):
                                         map_source=synthetic_map)  # the fake transport: the review's preview never reads the robot
     else:
         srv = doradeck_edit.make_server("127.0.0.1", 0, settings, args.fixture, log_dir=str(out / "logs"))
+    srv.RequestHandlerClass.history_fixture = str(ROOT / "tests" / "fixtures" / "ha_history_sample.json")  # synthetic runs for the History tab
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://localhost:{srv.server_address[1]}/"
     problems = []
@@ -504,6 +519,8 @@ def main(argv):
             problems[n:] = [p for i, p in enumerate(problems[n:], n) if not is_expected_console_noise(p, console_urls.get(i, ""))]
         if args.page == "settings":
             problems.extend(settings_flow(page, out))
+        if args.page == "edit":
+            problems.extend(history_flow(page, out))
         for name, width in WIDTHS.items():
             page.set_viewport_size({"width": width, "height": 900})
             page.wait_for_timeout(300)

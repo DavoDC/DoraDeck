@@ -19,7 +19,7 @@ SETTINGS = {"url": "http://127.0.0.1:1", "token": "test-token-XYZ-123", "entity"
 VACUUM_PATH = "/api/states/vacuum.dora_l40"
 CAMERA_PATH = "/api/states/camera.dora_l40_map"
 CAM_ATTRS = {"vacuum_position": {"x": -2902, "y": -862, "a": 216}, "charger_position": {"x": 340, "y": 86, "a": 188}}
-KEYS = {"ok", "state", "cleaning_time", "cleaned_area", "robot_position", "charger_position", "generated_at"}
+KEYS = {"ok", "state", "cleaning_time", "cleaned_area", "robot_position", "robot_angle", "charger_position", "generated_at"}
 
 
 def fake_ha(calls, flags):

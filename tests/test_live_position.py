@@ -66,7 +66,7 @@ def test_docked_robot_and_dock_share_one_spot_and_both_discs_go():
     pos = {"x": -2000, "y": 8000}
     c = cam(vacuum_position=dict(pos, a=187), charger_position=dict(pos, a=187))
     layout = ec.map_layout(c)
-    assert (layout["robot"], layout["charger"]) == ({"x": 1006, "y": 410}, {"x": 1006, "y": 410})
+    assert ({"x": layout["robot"]["x"], "y": layout["robot"]["y"]}, layout["charger"]) == ({"x": 1006, "y": 410}, {"x": 1006, "y": 410})
     png = png_with([(1006, 410, 27, GREY), (1006, 410, 26, GREEN)], size=(1100, 1280))
     out, shown, _ = served(c, png)
     for key, v in (("robot", c["vacuum_position"]), ("charger", c["charger_position"])):
