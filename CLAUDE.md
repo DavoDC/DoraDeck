@@ -33,6 +33,11 @@ A Python CLI plus ONE local web page (port 8478) for a Dreame L40 Plus robot vac
 - Editor: `python src/doradeck_edit.py --launch|--stop|--check`; browser check: `python scripts/ui_check.py`
 - CLI: `python src/dreame_sched.py parse|read|check|probe` (`probe [--json] [--all] [--raw] [--brief] [--audit] [--live] [--width N] [--fixture FILE] [--history-fixture FILE]` is read-only, src/probe.py; `--audit` exits 1 with only the gaps, else "audit ok")
 
+## Working rules (owner, 2026-12-13)
+
+- A missing action or setting is built INTO the app (pure function in `edit_core.py`, gated endpoint in `doradeck_edit.py`, UI control in `editor_ui.html`, tests), never a TEMP script. Example: "Order by Per week" in the Map table's Set all rooms menu.
+- Before calling a number on the page a defect, grep the source for what it counts. "Robot holds N of 10 tasks" is N tasks held against the robot's capacity of 10, not a sync gap (the Weekly plan dialog says "The robot already holds this plan").
+
 ## Safety rules
 
 - Never write to the robot until the owner says the write rule is relaxed.
