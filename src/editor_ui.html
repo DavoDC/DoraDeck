@@ -421,7 +421,7 @@ var PALETTE = ['#3F6F8F', '#7A5C99', '#5C8A4E', '#A8683A', '#2F8A86', '#8C5A6B',
 var S = {data: null, err: null, stale: false, boot: null, seq: 0, note: '', noteTimer: 0,
          draft: {adds: [], edits: {}, deletes: []}, editing: null, modal: null,
          maps: null, floor: null, floorSig: '', floorBtns: {}, mapReq: 0, readonlyMap: false, planDays: null, imgData: {}, histSig: '', actHours: 12};
-try { S.mapMem = JSON.parse(localStorage.getItem('doradeck.mapmem') || '{}') || {}; S.maps = JSON.parse(localStorage.getItem('doradeck.maps') || 'null'); S.actHours = +localStorage.getItem('doradeck.rng') || 12; S.actPicked = !!localStorage.getItem('doradeck.rng'); } catch (e) { S.mapMem = S.mapMem || {}; }
+try { S.mapMem = JSON.parse(localStorage.getItem('doradeck.mapmem') || '{}') || {}; S.maps = JSON.parse(localStorage.getItem('doradeck.maps') || 'null'); S.actHours = +localStorage.getItem('doradeck.rng') || 12; S.actPicked = !!localStorage.getItem('doradeck.rng'); S.imgData = JSON.parse(localStorage.getItem('doradeck.imgs') || '{}') || {}; } catch (e) { S.mapMem = S.mapMem || {}; }
 if (!S.mapMem) S.mapMem = {};
 function saveMem() { try { localStorage.setItem('doradeck.mapmem', JSON.stringify(S.mapMem)); } catch (e) { /* storage full or blocked: the session memory still works */ } }
 
@@ -1404,13 +1404,20 @@ function renderSettings() {
   });
   if (!shown) box.appendChild(h('p', {class: 'mapnote', text: d && d.offline && !d.stale ? 'Settings unknown while the robot is offline.' : 'No settings read yet.'}));
 }
-function imgSrc(url) {  // the picture is kept as a data URL for the session, so a tab switch redraws it with no new download
-  if (S.imgData[url]) return S.imgData[url];
+function imgSrc(url, el) {  // last picture per floor is kept as a data URL in browser storage: a reload paints it at once, the real one is fetched behind it
+  var key = url.replace(/t=\d+&?/, ''), have = S.imgData[key];
   fetch(url).then(function (r) { return r.ok ? r.blob() : null; }).then(function (b) {
     if (!b) return;
-    var fr = new FileReader(); fr.onload = function () { S.imgData[url] = fr.result; }; fr.readAsDataURL(b);
-  }).catch(function () { /* the plain URL keeps working */ });
-  return url;
+    var fr = new FileReader();
+    fr.onload = function () {
+      if (fr.result === have) return;  // unchanged: nothing to redraw
+      S.imgData[key] = fr.result;
+      try { localStorage.setItem('doradeck.imgs', JSON.stringify(S.imgData)); } catch (e) { /* storage full or blocked: the session copy still works */ }
+      if (have && el) el.src = fr.result;  // the picture changed since the stored one
+    };
+    fr.readAsDataURL(b);
+  }).catch(function () { /* the stored or plain URL keeps working */ });
+  return have || url;
 }
 function renderMap(m, floor) {  // floor: null for the live floor, else the saved floor's {key, name, active}; saved floors are read only
   var ro = !!floor;
@@ -1428,7 +1435,9 @@ function renderMap(m, floor) {  // floor: null for the live floor, else the save
   paintModeWarn();
   if (ro) S.mapSel = [];
   var offline = !!(S.data && S.data.offline);  // a saved map is for looking at, so nothing on it can be picked
-  var wrap = h('div', {class: 'mapwrap'}, h('img', {src: imgSrc('/api/map.png?t=' + (m._t || Date.now()) + (ro ? '&map=' + encodeURIComponent(floor.key) : '')), alt: 'Robot map', draggable: 'false', width: String(m.w), height: String(m.h)}));
+  var pic = h('img', {alt: 'Robot map', draggable: 'false', width: String(m.w), height: String(m.h)});
+  pic.src = imgSrc('/api/map.png?t=' + (m._t || Date.now()) + (ro ? '&map=' + encodeURIComponent(floor.key) : ''), pic);
+  var wrap = h('div', {class: 'mapwrap'}, pic);
   var note = h('p', {class: 'mapnote', role: 'status'});
   var swbox = $('floorswitch');
   swbox.hidden = !ro; clear(swbox);
@@ -2197,8 +2206,13 @@ window.addEventListener('hashchange', function () {
   if (curTab() === 'history') loadHistory();
   if (S.refocus) { S.refocus = false; var sel = document.querySelector('.tab[aria-selected=true]'); if (sel) sel.focus(); }  // keep the keyboard on the tab bar
 });
+if (mapTab()) loadMap();  // not after the state read: the stored map and floors draw while the state is still loading
 refresh().then(function () {
-  if (mapTab()) { loadMap(); liveKick(); }
+  if (mapTab()) {
+    var k = floorKey(), mm = S.mapMem[k];
+    if (mm && mm.m && mm.m.available) renderMap(mm.m, k === 'current' ? null : floorInfo(k));  // redraw once with the state (docked, offline) known
+    liveKick();
+  }
   if (curTab() === 'history') loadHistory();
   var secs = (S.data && S.data.poll_interval) || 30;
   // one state read per tick: quick (8s) while the robot is away so its return shows fast, the normal pace once it is online
