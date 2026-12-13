@@ -28,8 +28,8 @@ def panes():
 
 
 def test_tabs_and_panes_are_found():
-    assert len(tab_labels()) == 5
-    assert len(panes()) == 4
+    assert len(tab_labels()) == 6
+    assert len(panes()) == 5
 
 
 def test_no_pane_h2_repeats_a_nav_tab_label():
@@ -40,7 +40,7 @@ def test_no_pane_h2_repeats_a_nav_tab_label():
 
 def test_each_pane_keeps_its_accessible_name():
     names = {pid: label for pid, label, _h2 in panes()}
-    assert names == {"map": "Map", "table": "Map Table", "history": "Cleaning history", "settings": "Settings"}
+    assert names == {"map": "Map", "table": "Map Table", "history": "Cleaning history", "overview": "Overview", "settings": "Settings"}
 
 
 def test_map_tab_has_a_select_several_rooms_box_defaulting_to_one_room():

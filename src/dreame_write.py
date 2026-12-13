@@ -406,6 +406,44 @@ def clean_segments(settings, ids, post=None):
     return {"sent": True, "status": status, "body": body}
 
 
+DOCKED_STATES = ("docked", "charging", "sleeping", "charging_completed")
+# action -> (Home Assistant service path, robot states it fits, plain label, failure text). Standard vacuum services: the integration
+# does the robot talking, DoraDeck makes ONE call per click and never polls (observed shape, unverified live).
+ROBOT_ACTIONS = {
+    "dock": ("/api/services/vacuum/return_to_base", ("cleaning", "paused", "idle", "error", "returning"), "Send Dora back to the dock",
+             "Dora did not head to the dock. Try again, or use the Dreame app."),
+    "locate": ("/api/services/vacuum/locate", None, "Make Dora beep so you can find her",
+               "Dora did not respond. Check Home Assistant can reach her."),
+    "pause": ("/api/services/vacuum/pause", ("cleaning",), "Pause the clean (resume later in the Dreame app or Home Assistant)",
+              "Dora did not pause. Try again, or use the Dreame app."),
+    "stop": ("/api/services/vacuum/stop", ("cleaning", "paused", "returning", "idle", "error"), "Stop the clean for good",
+             "Dora did not stop. Try again, or use the Dreame app."),
+}
+
+
+def robot_action(settings, action, post=None):
+    """Dock, locate, pause or stop: ONE Home Assistant service call with only the entity id."""
+    import json
+    import urllib.request
+    if action not in ROBOT_ACTIONS:
+        raise WriteRefused("That action is not available. Nothing was sent.")
+    path, _fits, _label, failure = ROBOT_ACTIONS[action]
+    body = {"entity_id": settings["entity"]}
+
+    def real_post(p, payload):
+        req = urllib.request.Request(settings["url"] + p, data=json.dumps(payload).encode(), method="POST",
+                                     headers={"Authorization": "Bearer " + settings["token"], "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status
+    try:
+        status = (post or real_post)(path, body)
+    except Exception as e:
+        err = WriteRefused(failure)
+        err.detail = f"{action} failed: {type(e).__name__}: {e} | http: {getattr(e, 'code', None)} | reply: {_http_reply(e)[:300] or 'none'} | sent: {body}"
+        raise err from e
+    return {"sent": True, "status": status, "body": body}
+
+
 def clear_cleaning_order(settings, previous, snapshot_dir=SNAPSHOT_DIR, post=None):
     """Turn the custom room cleaning order off (an empty list)."""
     return set_cleaning_sequence(settings, [], previous, snapshot_dir=snapshot_dir, post=post)

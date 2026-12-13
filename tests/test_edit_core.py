@@ -184,7 +184,7 @@ def test_preview_allows_exactly_the_cap_when_deletes_make_room():
 def test_editor_has_map_schedule_history_and_settings_tabs():
     from pathlib import Path
     html = (Path(__file__).parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
-    assert "TABS = [['map', 'Map'], ['table', 'Map Table'], ['schedule', 'Schedule'], ['history', 'History'], ['settings', 'Settings']]" in html
+    assert "TABS = [['overview', 'Overview'], ['map', 'Map'], ['table', 'Map Table'], ['schedule', 'Schedule'], ['history', 'History'], ['settings', 'Settings']]" in html
     assert 'id="pane-map"' in html and 'id="pane-settings"' in html
     assert "click: function () { location.hash = x[0]; }" in html  # h() binds events by bare name, not onclick
 

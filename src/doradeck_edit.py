@@ -959,7 +959,7 @@ class EditHandler(BaseHTTPRequestHandler):
             self._send(403, "text/plain; charset=utf-8", "missing or wrong CSRF token\n")
             return
         path = self.path.split("?")[0]
-        if path not in ("/api/preview", "/api/apply", "/api/clear-order", "/api/order-by-frequency", "/api/room-edit", "/api/map-switch", "/api/start-clean", "/__log"):
+        if path not in ("/api/preview", "/api/apply", "/api/clear-order", "/api/order-by-frequency", "/api/room-edit", "/api/map-switch", "/api/start-clean", "/api/robot-action", "/__log"):
             self._send(404, "text/plain; charset=utf-8", "not found\n")
             return
         if self._too_big():
@@ -991,6 +991,9 @@ class EditHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/start-clean":
             self._start_clean(d, state)
+            return
+        if path == "/api/robot-action":
+            self._robot_action(d, state)
             return
         attrs = state.get("attributes", {}) or {}
         adds, edits, deletes = self._draft(d)
@@ -1540,6 +1543,44 @@ class EditHandler(BaseHTTPRequestHandler):
                 return
             self._room_log(what, ids, "start", ids, "ok", f"{res.get('body')} status {res.get('status')} in {time.time() - t0:.1f}s")
             self._json(200, {"ok": True, "rooms": names})
+        finally:
+            self.write_lock.release()
+
+    def _robot_action(self, d, state):
+        """Dock, locate, pause or stop. Same gates as every robot write: preview plan_id, sending on, robot online, a state the action
+        fits, one write at a time. One service call, nothing polled."""
+        action = d.get("action")
+        if action not in dw.ROBOT_ACTIONS:
+            self._json(400, {"ok": False, "error": "Unknown action. Nothing was sent."})
+            return
+        _path, fits, label, _fail = dw.ROBOT_ACTIONS[action]
+        p = self._payload(state)
+        now = str((p.get("robot") or {}).get("state"))
+        if p["offline"]:
+            self._json(409, {"ok": False, "error": "Dora is offline. Nothing was sent."})
+            return
+        if fits is not None and now not in fits:
+            self._json(409, {"ok": False, "error": f"That does not fit now: Dora is {now.replace('_', ' ')}. Nothing was sent."})
+            return
+        if not self._confirm_gate(d, ["robot-action", action], label + "."):
+            return
+        block = write_block(self)
+        if block:
+            self._json(403, {"ok": False, "error": block})
+            return
+        if not self.write_lock.acquire(blocking=False):
+            self._json(409, {"ok": False, "error": "Another write is running. Wait for it to finish."})
+            return
+        try:
+            t0 = time.time()
+            try:
+                res = dw.robot_action(self.settings, action, post=getattr(self, "order_post", None))
+            except dw.WriteRefused as e:
+                self._room_log("robot", 0, action, action, "FAILED", getattr(e, "detail", "") or str(e))
+                self._json(409, {"ok": False, "error": str(e)})
+                return
+            self._room_log("robot", 0, action, action, "ok", f"{res.get('body')} status {res.get('status')} in {time.time() - t0:.1f}s")
+            self._json(200, {"ok": True, "action": action})
         finally:
             self.write_lock.release()
 

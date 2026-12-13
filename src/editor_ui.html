@@ -115,7 +115,9 @@ select option{background:#1B2126;color:#E7EBED}
 #settings-body .sgrp dl{grid-template-columns:minmax(0,auto) 1fr;column-gap:12px;font-size:14px}
 #settings-body .sgrp dt,#settings-body .sgrp dd{padding:5px 0}
 #settings-body .sgrp dd{overflow-wrap:anywhere}
-#settings-body .halink,#settings-body .mapnote{display:block;column-span:all}
+#settings-body .mapnote{display:block;column-span:all}
+#settings-body .halink{display:block;width:max-content;max-width:100%;column-span:all;margin:2px 0 16px;padding:5px 12px;font-size:13px;font-weight:600;color:var(--mute-text,#9aa4b2)}
+#settings-body .halink:hover{background:transparent;border-color:var(--signal);color:var(--signal)}
 .sgrp{margin:14px 0 0;min-width:0}
 .sgrp h3{margin:0 0 6px;font-size:15px}
 .sgrp dl{margin:0;display:grid;grid-template-columns:minmax(180px,auto) 1fr;border-top:1px solid var(--rule)}
@@ -187,7 +189,7 @@ select[data-f=suction][data-v='0'],select[data-f=suction][data-v='1'],select[dat
 .pane h2{margin:0 0 8px}
 .pane ul{color:var(--mute);padding-left:20px}
 body:not([data-tab=schedule]) #week,body:not([data-tab=schedule]) #banners,body:not([data-tab=schedule]) #bar{display:none}
-body[data-tab=schedule] .pane,body:not([data-tab=map]) #pane-map,body:not([data-tab=table]) #pane-table,body:not([data-tab=settings]) #pane-settings,body:not([data-tab=history]) #pane-history{display:none}
+body[data-tab=schedule] .pane,body:not([data-tab=map]) #pane-map,body:not([data-tab=table]) #pane-table,body:not([data-tab=settings]) #pane-settings,body:not([data-tab=history]) #pane-history,body:not([data-tab=overview]) #pane-overview{display:none}
 #pane-history{max-width:760px}
 .hsum{display:flex;gap:40px;flex-wrap:wrap;padding:18px 22px;margin:8px 0 14px;background:var(--card);border:1px solid var(--rule);border-radius:10px}
 .hsum div{display:flex;flex-direction:column}
@@ -207,6 +209,14 @@ body[data-tab=schedule] .pane,body:not([data-tab=map]) #pane-map,body:not([data-
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-left:14px;padding-left:20px;border-left:1px solid var(--rule)}
 .pill{border:1px solid var(--rule);border-radius:999px;padding:3px 12px;background:var(--paper);font-size:14px}
 .pill b{font-weight:700}
+#pane-overview{max-width:640px}.rstate{margin:6px 0 18px}.rbig{font-size:34px;font-weight:700;line-height:1.1}.rsince{color:var(--mute-text,#9aa4b2);margin-top:4px}
+#pane-overview .actbtn{padding:9px 20px;font-size:16px}#pane-overview .actmsg{flex-basis:100%;margin-top:6px;font-size:14px}#pane-overview .rwhy{margin-top:14px}
+.acts{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.actbtn{border:1px solid var(--rule);border-radius:999px;padding:3px 12px;background:transparent;color:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.actbtn:hover:not(:disabled){border-color:var(--signal);color:var(--signal)}
+.actbtn.stop:hover:not(:disabled){border-color:var(--del);color:var(--del)}
+.actbtn:disabled{opacity:.45;cursor:not-allowed}
+.actmsg{font-size:13px;color:var(--mute-text,#9aa4b2)}
 .live{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
 .live.on{background:#16a34a}
 .live.off{background:#ef4444}
@@ -382,6 +392,7 @@ details code{display:block;word-break:break-all;margin:4px 0}
 <section id="pane-map" class="pane mappane" aria-label="Map"><div class="floorrow"><div id="floors" class="floorbar"></div><div id="floorswitch" class="floorswitch" hidden></div></div><p id="modewarn" class="modewarn" role="status" hidden></p><div id="mapbox"><div class="loading" role="status">Loading the robot map...</div></div><label class="multi" id="multi-wrap"><input type="checkbox" id="multi"><span class="track" aria-hidden="true"></span>Select several rooms</label></section>
 <section id="pane-table" class="pane" aria-label="Map Table"><div id="tablebox"><div class="loading" role="status">Loading the rooms...</div></div></section>
 <section id="pane-history" class="pane" aria-label="Cleaning history"><div id="history-body"><div class="loading" role="status">Loading the cleaning history...</div></div></section>
+<section id="pane-overview" class="pane" aria-label="Overview"><div id="robotbox"></div></section>
 <section id="pane-settings" class="pane" aria-label="Settings"><p class="mapnote">How the robot is set up, as Home Assistant reports it. View only here; change them in the Dreame app or Home Assistant.</p><div id="settings-body"></div></section>
 <div id="bar" class="bar"></div>
 <div id="overlay"></div>
@@ -518,7 +529,7 @@ function views() {
   return out;
 }
 
-var TABS = [['map', 'Map'], ['table', 'Map Table'], ['schedule', 'Schedule'], ['history', 'History'], ['settings', 'Settings']];
+var TABS = [['overview', 'Overview'], ['map', 'Map'], ['table', 'Map Table'], ['schedule', 'Schedule'], ['history', 'History'], ['settings', 'Settings']];
 function mapTab() { var t = curTab(); return t === 'map' || t === 'table'; }  // both draw from the one map read
 function curTab() { var t = (location.hash || '').slice(1); return TABS.some(function (x) { return x[0] === t; }) ? t : 'schedule'; }
 function taskCount() {
@@ -533,6 +544,47 @@ function sinceWord(iso) {  // " 6h", " 25m": how long the robot has been in this
   if (!iso || isNaN(t)) return '';
   var m = Math.max(0, Math.round((Date.now() - t) / 60000));
   return ' ' + (m < 60 ? m + 'm' : m < 2880 ? Math.floor(m / 60) + 'h' : Math.floor(m / 1440) + 'd');
+}
+var ROBOT_ACTS = [  // [action, label, robot states it fits (null = any), confirm first]. The server checks the same again.
+  ['pause', 'Pause', ['cleaning'], true], ['dock', 'Dock', ['cleaning', 'paused', 'idle', 'error', 'returning'], true],
+  ['stop', 'Stop', ['cleaning', 'paused', 'returning', 'idle', 'error'], true], ['locate', 'Locate', null, false]
+];
+function robotAct(act, label, confirmFirst) {  // preview, ask (except Locate, which is harmless), send ONE call, then ONE state read
+  S.acting = act; paintRobotCtl();
+  var say = function (m) { S.acting = null; S.actMsg = m; paintRobotCtl(); clearTimeout(S.actTimer); S.actTimer = setTimeout(function () { S.actMsg = ''; paintRobotCtl(); }, 8000); };
+  api('/api/robot-action', {action: act, preview: true}).then(function (pv) {
+    if (!pv.ok) { say((pv.json && pv.json.error) || 'Could not check that.'); return; }
+    var go = confirmFirst ? askConfirm(label + ' Dora?', (pv.json && pv.json.summary) || '', label) : Promise.resolve(true);
+    go.then(function (yes) {
+      if (!yes) { say('Cancelled. Nothing was sent.'); return; }
+      api('/api/robot-action', {action: act, plan_id: pv.json.plan_id}).then(function (res) {
+        say(res.ok ? label + ' sent.' : (res.json && res.json.error) || 'Dora did not respond.');
+        if (res.ok) setTimeout(refresh, 4000);  // Home Assistant lags the robot; one read, never a poll
+      });
+    });
+  });
+}
+function robotActions(d) {
+  var st = d.robot && d.robot.state, box = h('span', {class: 'acts'});
+  ROBOT_ACTS.forEach(function (a) {
+    if (a[2] && a[2].indexOf(st) < 0) return;
+    box.appendChild(h('button', {type: 'button', class: 'actbtn' + (a[0] === 'stop' ? ' stop' : ''), text: a[1], disabled: !!S.acting || !d.writes_enabled,
+      title: d.writes_enabled ? '' : (d.write_block || 'Sending is not available.'), click: function () { robotAct(a[0], a[1], a[3]); }}));
+  });
+  if (S.actMsg) box.appendChild(h('span', {class: 'actmsg', role: 'status', text: S.actMsg}));
+  return box;
+}
+function paintRobotCtl() {  // the Robot tab: the state, how long, battery, and only the actions that fit the state right now
+  var box = $('robotbox'), d = S.data;
+  if (!box) return;
+  clear(box);
+  if (!d || !d.ok) { box.appendChild(h('p', {class: 'mapnote', text: 'Waiting for Home Assistant.'})); return; }
+  if (d.offline || !d.robot || !d.robot.state) { box.appendChild(h('p', {class: 'mapnote', text: 'Dora is offline, so nothing can be sent.'})); return; }
+  var bat = d.robot.battery != null ? ' \u00b7 Battery ' + d.robot.battery + '%' : '';
+  box.appendChild(h('div', {class: 'rstate'}, h('div', {class: 'rbig', text: stateWord(d.robot.state)}),
+    h('div', {class: 'rsince', text: (d.robot.since ? 'for ' + sinceWord(d.robot.since).trim() : '') + bat})));
+  box.appendChild(robotActions(d));
+  if (!d.writes_enabled) box.appendChild(h('p', {class: 'mapnote rwhy', text: d.write_block || 'Sending is not available.'}));
 }
 function renderTop() {
   var top = clear($('top'));
@@ -565,6 +617,7 @@ function renderTop() {
     if (d.source === 'fixture') chips.appendChild(h('span', {class: 'pill', text: 'Saved data'}));
   }
   top.appendChild(chips);
+  paintRobotCtl();
   top.appendChild(h('span', {id: 'stamp', class: 'stamp'}));
   renderFoot();
 }
@@ -1209,7 +1262,7 @@ function renderSettings() {
   if (!box) return;
   clear(box);
   var d = S.data, rs = Object.assign({}, (d && d.robot_info) || {}, (d && d.robot_settings) || {});
-  if (d && d.ha_device_url) box.appendChild(h('a', {class: 'halink', href: d.ha_device_url, target: '_blank', rel: 'noopener', text: 'Open robot in Home Assistant'}));
+  if (d && d.ha_device_url) box.appendChild(h('a', {class: 'halink', href: d.ha_device_url, target: '_blank', rel: 'noopener', text: 'Open in Home Assistant ↗'}));
   var shown = 0;
   SETTING_GROUPS.forEach(function (g) {
     var dl = h('dl');
