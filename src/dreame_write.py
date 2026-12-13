@@ -377,6 +377,35 @@ def select_map(settings, map_id, post=None):
     return {"sent": True, "status": status, "body": body}
 
 
+CLEAN_SEGMENT_SERVICE = "/api/services/dreame_vacuum/vacuum_clean_segment"  # field: segments (required list of room ids); repeats, suction_level, water_volume optional (services.yaml, read live 2026-12-13)
+MAX_START_ROOMS = 30
+
+
+def clean_segments(settings, ids, post=None):
+    """Start the robot cleaning the given rooms (ONE Home Assistant service call). Only room ids: repeats and suction are left out
+    on purpose so each room uses the settings stored on the robot, the ones the Map tab edits (unverified: not yet run live)."""
+    import json
+    import urllib.request
+    if (not isinstance(ids, list) or not 1 <= len(ids) <= MAX_START_ROOMS or len(set(ids)) != len(ids)
+            or any(isinstance(i, bool) or not isinstance(i, int) or i < 1 for i in ids)):
+        raise WriteRefused("Pick one or more rooms first. Nothing was started.")
+    body = {"entity_id": settings["entity"], "segments": list(ids)}
+
+    def real_post(path, payload):
+        req = urllib.request.Request(settings["url"] + path, data=json.dumps(payload).encode(), method="POST",
+                                     headers={"Authorization": "Bearer " + settings["token"], "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status
+    try:
+        status = (post or real_post)(CLEAN_SEGMENT_SERVICE, body)
+    except Exception as e:
+        resp = _http_reply(e)[:300]
+        err = WriteRefused("Dora did not start. Check she is docked and not in an error, then try again.")
+        err.detail = f"start clean failed: {type(e).__name__}: {e} | http: {getattr(e, 'code', None)} | reply: {resp or 'none'} | sent: {body}"
+        raise err from e
+    return {"sent": True, "status": status, "body": body}
+
+
 def clear_cleaning_order(settings, previous, snapshot_dir=SNAPSHOT_DIR, post=None):
     """Turn the custom room cleaning order off (an empty list)."""
     return set_cleaning_sequence(settings, [], previous, snapshot_dir=snapshot_dir, post=post)

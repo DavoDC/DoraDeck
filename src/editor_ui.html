@@ -167,7 +167,7 @@ select[data-f=suction][data-v='0'],select[data-f=suction][data-v='1'],select[dat
 .setup{flex:0 0 300px;border:1px solid var(--rule);padding:14px}
 .setup h3{margin:0 0 10px;font-size:15px}
 .setup .roomname{font-size:20px;font-weight:800;line-height:1.2}
-.setup{position:relative}.setup .roomname{padding-right:96px}.setup .clearsel{position:absolute;top:12px;right:12px;background:transparent;border:1px solid var(--rule);color:var(--mute);border-radius:999px;padding:3px 10px 3px 8px;font-size:13px;font-weight:600;line-height:1.3}.setup .clearsel::before{content:'\00d7';margin-right:5px;font-size:15px;line-height:1}.setup .clearsel:hover{color:#fff;border-color:var(--mute)}
+.setup{position:relative}.setup .startgo{display:block;width:100%;margin-top:16px;padding:10px 14px;font-size:15px}.setup .startwhy{margin-top:8px}.setup .roomname{padding-right:96px}.setup .clearsel{position:absolute;top:12px;right:12px;background:transparent;border:1px solid var(--rule);color:var(--mute);border-radius:999px;padding:3px 10px 3px 8px;font-size:13px;font-weight:600;line-height:1.3}.setup .clearsel::before{content:'\00d7';margin-right:5px;font-size:15px;line-height:1}.setup .clearsel:hover{color:#fff;border-color:var(--mute)}
 [data-c=yellow]{color:#f2c94c}[data-c=green]{color:#8fd16a}[data-c=lightblue]{color:#7fd0f0}[data-c=blue]{color:#7aa2ff}  /* the room's own map colour, bright enough for the dark theme */
 .mapwrap.own .room .tag[data-c=yellow]{color:#f2c94c}.mapwrap.own .room .tag[data-c=green]{color:#8fd16a}.mapwrap.own .room .tag[data-c=lightblue]{color:#7fd0f0}.mapwrap.own .room .tag[data-c=blue]{color:#7aa2ff}  /* map label names take the room's own map colour; the selected label stays dark on gold */
 .mapwrap.own .room[aria-pressed=true] .tag[data-c]{color:var(--on-signal)}
@@ -1237,7 +1237,7 @@ function renderMap(m, floor) {  // floor: null for the live floor, else the save
       paintSwitch(note);
     } else {
       var old = m.stale_at ? 'Last saved map from ' + String(m.stale_at).replace('T', ' ') + ' (robot offline). ' : '';
-      note.textContent = old + (S.mapSel.length ? 'Selected: ' + S.mapSel.map(mapRoomName).join(', ') + '. Starting a clean from here comes later.' : '' + (offline ? 'Robot offline: the map is view only.' : 'Click rooms on the map to select them.'));
+      note.textContent = old + (S.mapSel.length ? 'Selected: ' + S.mapSel.map(mapRoomName).join(', ') + '.' : '' + (offline ? 'Robot offline: the map is view only.' : 'Click rooms on the map to select them.'));
     }
     renderSetup(); markRooms(); layoutTags();
   }
@@ -1681,7 +1681,7 @@ function renderSetup() {
     }}));
     return;
   }
-  box.appendChild(h('div', {class: 'field'}, h('span', {class: 'lbl', text: picked.length > 1 ? 'Rooms' : 'Room'}), h('div', {class: 'roomname', 'data-c': picked.length === 1 ? (S.colorOf && S.colorOf[picked[0].name]) || '' : '', text: picked.map(function (r) { return r.name; }).join(', ')})));
+  box.appendChild(h('div', {class: 'field'}, h('span', {class: 'lbl', text: picked.length > 1 ? 'Rooms' : 'Room'}), h('div', {class: 'roomname'}, picked.map(function (r, k) { return h('span', {'data-c': (S.colorOf && S.colorOf[r.name]) || '', text: r.name + (k < picked.length - 1 ? ', ' : '')}); }))));
   var note2 = h('p', {class: 'mapnote', role: 'status'});
   function sendVac() {  // Vac is the only mode Dora can take; each picked room gets its own room-edit, one after another
     var todo = picked.filter(function (r) { return modeNum(r.mode) !== 0; });
@@ -1753,6 +1753,22 @@ function renderSetup() {
   field('Cycles', 'setup-cycles', 'cycles', [1, 2, 3].map(function (n) { return [n, n + (n === 1 ? ' time' : ' times')]; }));
   box.appendChild(h('p', {class: 'mapnote', text: 'Order everywhere: room, mode, suction, cycles. Darker means more. Each change asks you to confirm before it goes to the robot.'}));
   box.appendChild(note2);
+  var docked = !offline && !S.readonlyMap && S.data && S.data.robot && S.data.robot.state === 'docked';
+  var label = 'Start cleaning ' + (picked.length === 1 ? picked[0].name : picked.length + ' rooms');
+  var go = h('button', {type: 'button', class: 'btn primary startgo', disabled: !docked, text: label, click: function () {
+    var names = picked.map(function (r) { return r.name; });
+    go.disabled = true; note2.textContent = 'Checking...';
+    confirmEdits('/api/start-clean', [{rooms: names}], 'Start cleaning?', 'Start cleaning').then(function (cf) {
+      if (!cf.ok) { renderSetupKeep(cf.cancelled ? '' : (cf.json && cf.json.error) || 'Could not check that.'); return; }
+      note2.textContent = 'Starting...';
+      api('/api/start-clean', cf.bodies[0]).then(function (res) {
+        renderSetupKeep(res.ok ? 'Dora is leaving the dock to clean ' + names.join(', ') + '.' : (res.json && res.json.error) || 'Dora did not start.');
+        if (res.ok) refresh();
+      });
+    });
+  }});
+  box.appendChild(go);
+  if (!docked) box.appendChild(h('p', {class: 'mapnote startwhy', text: S.readonlyMap ? 'Switch to the active floor to start.' : offline ? 'Robot offline: nothing can start.' : 'Dora must be docked to start.'}));
   paintSettings();
 }
 function renderSetupKeep(msg) { renderSetup(); var n = document.querySelector('#setup [role=status]'); if (n) n.textContent = msg; }

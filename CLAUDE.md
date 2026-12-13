@@ -41,7 +41,7 @@ A Python CLI plus ONE local web page (port 8478) for a Dreame L40 Plus robot vac
 
 ## Safety rules
 
-- Never write to the robot until the owner says the write rule is relaxed.
+- Never write to the robot until the owner says the write rule is relaxed. Relaxed so far (owner, 2026-12-13): room edits, floor switch, and Start cleaning on the Map tab, each behind the preview plan_id; Claude never triggers one itself.
 - Every robot-bound change needs a single-use `plan_id` from a preview call in the same page; the server refuses the real call without it.
 - The schedule send refuses before any delete if the robot's list changed since review.
 - Fixture mode uses an offline transport and never reads or sends to the robot.

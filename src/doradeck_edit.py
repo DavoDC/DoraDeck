@@ -959,7 +959,7 @@ class EditHandler(BaseHTTPRequestHandler):
             self._send(403, "text/plain; charset=utf-8", "missing or wrong CSRF token\n")
             return
         path = self.path.split("?")[0]
-        if path not in ("/api/preview", "/api/apply", "/api/clear-order", "/api/order-by-frequency", "/api/room-edit", "/api/map-switch", "/__log"):
+        if path not in ("/api/preview", "/api/apply", "/api/clear-order", "/api/order-by-frequency", "/api/room-edit", "/api/map-switch", "/api/start-clean", "/__log"):
             self._send(404, "text/plain; charset=utf-8", "not found\n")
             return
         if self._too_big():
@@ -988,6 +988,9 @@ class EditHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/map-switch":
             self._map_switch(d, state)
+            return
+        if path == "/api/start-clean":
+            self._start_clean(d, state)
             return
         attrs = state.get("attributes", {}) or {}
         adds, edits, deletes = self._draft(d)
@@ -1499,6 +1502,44 @@ class EditHandler(BaseHTTPRequestHandler):
             if reset:
                 reset()
             self._json(200, {"ok": True, "floor": fl["name"]})
+        finally:
+            self.write_lock.release()
+
+    def _start_clean(self, d, state):
+        """Start Dora cleaning the chosen rooms of the ACTIVE floor. Same gates as every robot write: a preview plan_id first,
+        sending on, robot online and docked, one write at a time. Room names must be on the active floor, no repeats, no empty list."""
+        names = d.get("rooms")
+        p = self._payload(state)
+        known = {r["name"]: r["id"] for r in p["rooms"]}
+        if (not isinstance(names, list) or not 1 <= len(names) <= dw.MAX_START_ROOMS or len(set(map(str, names))) != len(names)
+                or any(not isinstance(n, str) or n not in known for n in names)):
+            self._json(400, {"ok": False, "error": "Pick one or more rooms on the active floor. Nothing was started."})
+            return
+        if p["offline"] or (p.get("robot") or {}).get("state") != "docked":
+            self._json(409, {"ok": False, "error": "Dora must be docked to start. Nothing was started."})
+            return
+        what = ", ".join(names)
+        if not self._confirm_gate(d, ["start-clean", sorted(names)], f"Dora will leave the dock and clean {what} now, using each room's saved "
+                                  "mode, suction and cycles. Clear cables and loose items from the floor first; you can stop her in the Dreame app."):
+            return
+        block = write_block(self)
+        if block:
+            self._json(403, {"ok": False, "error": block})
+            return
+        if not self.write_lock.acquire(blocking=False):
+            self._json(409, {"ok": False, "error": "Another write is running. Wait for it to finish."})
+            return
+        try:
+            t0 = time.time()
+            ids = [known[n] for n in names]
+            try:
+                res = dw.clean_segments(self.settings, ids, post=getattr(self, "order_post", None))
+            except dw.WriteRefused as e:
+                self._room_log(what, ids, "start", ids, "FAILED", getattr(e, "detail", "") or str(e))
+                self._json(409, {"ok": False, "error": str(e)})
+                return
+            self._room_log(what, ids, "start", ids, "ok", f"{res.get('body')} status {res.get('status')} in {time.time() - t0:.1f}s")
+            self._json(200, {"ok": True, "rooms": names})
         finally:
             self.write_lock.release()
 
