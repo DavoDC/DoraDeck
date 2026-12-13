@@ -328,7 +328,9 @@ def history_view(hist_state):
         ok = value.get("completed") is not False  # "status" is the task type (Room cleaning), not the outcome
         runs.append({"timestamp": ts, "start": start, "area_m2": _leading_number(value.get("cleaned_area")),
                      "minutes": _leading_number(value.get("cleaning_time")), "ok": ok, "status": status,
-                     "suction": value.get("suction_level"), "water": value.get("water_volume")})
+                     "suction": value.get("suction_level"), "water": value.get("water_volume"),
+                     "method": value.get("cleanup_method"), "reason": value.get("interrupt_reason"),
+                     "repeats": value.get("multiple_cleaning_time"), "blocked": value.get("blocked_rooms"), "pet": value.get("pet")})
     runs.sort(key=lambda r: r["timestamp"], reverse=True)
     totals = {"area_m2": round(sum(r["area_m2"] or 0 for r in runs)), "minutes": round(sum(r["minutes"] or 0 for r in runs)),
               "cycles": len(runs)}
