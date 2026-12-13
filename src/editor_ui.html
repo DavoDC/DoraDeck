@@ -214,12 +214,15 @@ body[data-tab=schedule] .pane,body:not([data-tab=map]) #pane-map,body:not([data-
 .rcard{border:1px solid var(--rule);border-radius:14px;padding:22px 20px 16px;text-align:center}
 .rbig{font-size:34px;font-weight:700;line-height:1.1}.rsince{color:var(--mute-text,#9aa4b2);margin:4px 0 14px}
 .rbat{display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:18px;font-size:14px;color:var(--mute-text,#9aa4b2)}.rbat meter{width:120px;height:8px}
-.rside h2{margin:0 0 10px;font-size:18px}.rside h3{margin:20px 0 6px;font-size:16px}
-.daywrap{max-width:560px}.daybar{display:block;width:100%;height:22px}.sg-track{fill:#232b33}.sg{stroke:none}.sg-on{fill:#2bb3a3}.sg-warn{fill:#e0a93a}.sg-bad{fill:#e5584f}.sg-rest{fill:#6b7480}
+.rhead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}.rside h2{margin:0;font-size:18px}.rsum{margin:8px 0 0;font-size:14px;color:var(--mute-text,#9aa4b2)}
+.rng{display:flex;gap:2px;border:1px solid var(--rule);border-radius:999px;padding:2px}.rngb{background:transparent;border:0;color:inherit;font-size:13px;font-weight:600;padding:3px 11px;border-radius:999px;cursor:pointer}.rngb[aria-pressed=true]{background:var(--signal);color:#11161a}
+.tip{position:fixed;z-index:50;background:#1d242c;border:1px solid var(--rule);border-radius:8px;padding:8px 10px;font-size:13px;pointer-events:none;box-shadow:0 6px 20px rgba(0,0,0,.45)}.tipmain{font-weight:700}.tipsub{color:var(--mute-text,#9aa4b2)}
+@keyframes shimmer{to{background-position:-100% 0}}.rside h3{margin:20px 0 6px;font-size:16px}
+.daybar{display:block;width:100%;height:auto;margin-top:4px}.sg-lbl{fill:#9aa4b2;font-size:20px}.sg-tick{stroke:#4a5560;stroke-width:2}.sg-track{fill:#232b33}.sg:hover{filter:brightness(1.25)}.sg{stroke:none}.sg-on{fill:#2bb3a3}.sg-warn{fill:#e0a93a}.sg-bad{fill:#e5584f}.sg-rest{fill:#6b7480}
 .dayaxis{display:grid;grid-template-columns:repeat(4,1fr);font-size:12px;color:var(--mute-text,#9aa4b2);margin-top:4px}
-.actlist{list-style:none;margin:0;padding:0;max-width:560px}.actlist li{display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--rule)}
+.actlist{list-style:none;margin:0;padding:0}.actlist li{display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--rule)}
 .adot{width:10px;height:10px;border-radius:50%;background:#6b7480;flex:none}.adot.on{background:#2bb3a3}.adot.warn{background:#e0a93a}.adot.bad{background:#e5584f}
-.aname{flex:1}.atime{color:var(--mute-text,#9aa4b2);font-size:14px}
+.aname{flex:1}.adur{color:var(--mute-text,#9aa4b2);font-size:13px;min-width:56px;text-align:right}.atime{min-width:72px;text-align:right;color:var(--mute-text,#9aa4b2);font-size:14px}
 .linkbtn{background:none;border:0;padding:8px 0;color:var(--signal);cursor:pointer;font-size:14px}
 .rcard .acts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.rcard .actbtn{display:flex;flex-direction:column;align-items:center;gap:4px;border-radius:12px;padding:10px 4px;font-size:13px}
 .acti{font-size:18px;line-height:1}.rcard .actmsg{min-height:1.3em;margin:10px 0 0}
@@ -388,7 +391,8 @@ input[type=time],input[type=text]{border:2px solid var(--mute);background:var(--
 .row.new{border-color:var(--add)}.row.edited{border-color:var(--edit)}.row.deleted{border-color:var(--del)}
 .row b{margin-right:8px}
 .actions{display:flex;gap:10px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap;position:sticky;bottom:-20px;background:var(--card);padding:12px 0 0;border-top:1px solid var(--rule)}
-.loading{grid-column:1/-1;padding:48px 20px;color:var(--mute);text-align:center}
+.loading{grid-column:1/-1;min-height:260px;border-radius:12px;color:transparent;overflow:hidden;background:linear-gradient(100deg,#1a2128 30%,#222a32 50%,#1a2128 70%);background-size:300% 100%;animation:shimmer 1.4s linear infinite}
+@media (prefers-reduced-motion:reduce){.loading{animation:none}}
 details{margin-top:10px;color:var(--mute);font-size:13px}
 details code{display:block;word-break:break-all;margin:4px 0}
 .stamp{margin-left:auto;color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:default}
@@ -416,7 +420,10 @@ var CSRF = document.querySelector('meta[name="csrf"]').content;
 var PALETTE = ['#3F6F8F', '#7A5C99', '#5C8A4E', '#A8683A', '#2F8A86', '#8C5A6B', '#6B7A3A', '#566C99'];
 var S = {data: null, err: null, stale: false, boot: null, seq: 0, note: '', noteTimer: 0,
          draft: {adds: [], edits: {}, deletes: []}, editing: null, modal: null,
-         maps: null, floor: null, floorSig: '', floorBtns: {}, mapReq: 0, readonlyMap: false, planDays: null};
+         maps: null, floor: null, floorSig: '', floorBtns: {}, mapReq: 0, readonlyMap: false, planDays: null, imgData: {}, histSig: '', actHours: 12};
+try { S.mapMem = JSON.parse(localStorage.getItem('doradeck.mapmem') || '{}') || {}; S.maps = JSON.parse(localStorage.getItem('doradeck.maps') || 'null'); S.actHours = +localStorage.getItem('doradeck.rng') || 12; S.actPicked = !!localStorage.getItem('doradeck.rng'); } catch (e) { S.mapMem = S.mapMem || {}; }
+if (!S.mapMem) S.mapMem = {};
+function saveMem() { try { localStorage.setItem('doradeck.mapmem', JSON.stringify(S.mapMem)); } catch (e) { /* storage full or blocked: the session memory still works */ } }
 
 function h(tag, props) {
   var e = document.createElement(tag);
@@ -595,38 +602,76 @@ function loadActivity() {  // ONE read-only GET (the server caches it 60 s); onl
     if (curTab() === 'overview') paintRobotCtl();
   });
 }
-function dayBar(a) {  // the state segments of today on a 24 h track, like the Home Assistant History bar
-  var NS = 'http://www.w3.org/2000/svg', day0 = new Date(a.day_start).getTime(), W = 1000;
-  var svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 ' + W + ' 22'); svg.setAttribute('class', 'daybar'); svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', 'What Dora did today');
-  var track = document.createElementNS(NS, 'rect');
-  track.setAttribute('width', W); track.setAttribute('height', 22); track.setAttribute('rx', 4); track.setAttribute('class', 'sg-track');
-  svg.appendChild(track);
-  (a.segments || []).forEach(function (g) {
-    var x0 = Math.max(0, (new Date(g.from).getTime() - day0) / 864e5 * W), x1 = Math.min(W, (new Date(g.to).getTime() - day0) / 864e5 * W);
-    if (!(x1 > x0)) return;
-    var r = document.createElementNS(NS, 'rect'), t = document.createElementNS(NS, 'title');
-    r.setAttribute('x', x0.toFixed(1)); r.setAttribute('width', Math.max(2, x1 - x0).toFixed(1)); r.setAttribute('height', 22);
-    r.setAttribute('class', 'sg sg-' + (ACT_DOT[g.state] || 'rest'));
-    t.textContent = stateWord(g.state) + ' from ' + stampTime(g.from);
-    r.appendChild(t); svg.appendChild(r);
-  });
-  var axis = h('div', {class: 'dayaxis'});
-  ['12am', '6am', '12pm', '6pm'].forEach(function (x) { axis.appendChild(h('span', {text: x})); });
-  return h('div', {class: 'daywrap'}, svg, axis);
+function span(ms) {  // 5400000 -> "1h 30m"; under a minute -> "<1m"
+  var m = Math.round(ms / 60000);
+  if (m < 1) return '<1m';
+  return m < 60 ? m + 'm' : Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : '');
 }
-function activityList(a) {
-  var ev = a.events || [], shown = S.actAll ? ev : ev.slice(0, 6), ul = h('ul', {class: 'actlist'});
-  if (!ev.length) return h('p', {class: 'mapnote', text: 'No changes yet today.'});
+function tip(show, e, lines) {  // one floating box for the day bar; set through the DOM, so the page style rules stay untouched
+  var t = $('tip');
+  if (!t) { t = h('div', {id: 'tip', class: 'tip', role: 'tooltip'}); document.body.appendChild(t); }
+  if (!show) { t.hidden = true; return; }
+  clear(t); lines.forEach(function (l, i) { t.appendChild(h('div', {class: i ? 'tipsub' : 'tipmain', text: l})); });
+  t.hidden = false;
+  t.style.left = Math.min(window.innerWidth - t.offsetWidth - 8, e.clientX + 12) + 'px'; t.style.top = (e.clientY + 16) + 'px';
+}
+function actWindow(a) {  // the segments clipped to the chosen last N hours
+  var t1 = Date.now(), t0 = t1 - S.actHours * 36e5, out = [];
+  (a.segments || []).forEach(function (g) {
+    var f = Math.max(t0, new Date(g.from).getTime()), t = Math.min(t1, new Date(g.to).getTime());
+    if (t > f) out.push({state: g.state, f: f, t: t});
+  });
+  return {t0: t0, t1: t1, segs: out};
+}
+function dayBar(w) {
+  var NS = 'http://www.w3.org/2000/svg', W = 1000, H = 22, svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 ' + W + ' 40'); svg.setAttribute('class', 'daybar'); svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'What Dora did in the last ' + S.actHours + ' hours');
+  function el(n, at, cls) { var e = document.createElementNS(NS, n); for (var k in at) e.setAttribute(k, at[k]); if (cls) e.setAttribute('class', cls); svg.appendChild(e); return e; }
+  el('rect', {width: W, height: H, rx: 4}, 'sg-track');
+  var span0 = w.t1 - w.t0;
+  w.segs.forEach(function (g) {
+    var x0 = (g.f - w.t0) / span0 * W, x1 = (g.t - w.t0) / span0 * W;
+    var r = el('rect', {x: x0.toFixed(1), width: Math.max(2, x1 - x0).toFixed(1), height: H}, 'sg sg-' + (ACT_DOT[g.state] || 'rest'));
+    var lines = [stateWord(g.state), stampTime(new Date(g.f).toISOString()) + ' to ' + stampTime(new Date(g.t).toISOString()), 'Duration ' + span(g.t - g.f)];
+    r.addEventListener('mousemove', function (e) { tip(true, e, lines); });
+    r.addEventListener('mouseleave', function () { tip(false); });
+  });
+  var step = S.actHours <= 3 ? 36e5 / 2 : S.actHours <= 6 ? 36e5 : S.actHours <= 12 ? 2 * 36e5 : 4 * 36e5, first = Math.ceil(w.t0 / step) * step;
+  for (var t = first; t < w.t1; t += step) {
+    var d = new Date(t), x = (t - w.t0) / span0 * W;
+    el('line', {x1: x.toFixed(1), x2: x.toFixed(1), y1: H, y2: H + 5}, 'sg-tick');
+    var tx = el('text', {x: Math.min(W - 24, Math.max(24, x)).toFixed(1), y: 37, 'text-anchor': 'middle'}, 'sg-lbl');
+    tx.textContent = t12(pad2(d.getHours()) + ':' + pad2(d.getMinutes()));
+  }
+  return svg;
+}
+function activityList(a, w) {
+  var evs = (a.events || []), rows = [];  // newest first; a row lasts until the next newer one
+  evs.forEach(function (e, i) {
+    var at = new Date(e.at).getTime(), end = i === 0 ? Date.now() : new Date(evs[i - 1].at).getTime();
+    if (end > w.t0) rows.push({state: e.state, at: e.at, dur: end - at});
+  });
+  if (!rows.length) return h('p', {class: 'mapnote', text: 'No changes in the last ' + S.actHours + ' hours.'});
+  var shown = S.actAll ? rows : rows.slice(0, 6), ul = h('ul', {class: 'actlist'});
   shown.forEach(function (e) {
     ul.appendChild(h('li', {}, h('span', {class: 'adot ' + (ACT_DOT[e.state] || 'rest')}), h('span', {class: 'aname', text: stateWord(e.state)}),
-      h('span', {class: 'atime', text: stampTime(e.at)})));
+      h('span', {class: 'adur', text: span(e.dur)}), h('span', {class: 'atime', text: stampTime(e.at)})));
   });
   var wrap = h('div', {}, ul);
-  if (ev.length > 6) wrap.appendChild(h('button', {type: 'button', class: 'linkbtn', text: S.actAll ? 'Show fewer' : 'Show all ' + ev.length,
+  if (rows.length > 6) wrap.appendChild(h('button', {type: 'button', class: 'linkbtn', text: S.actAll ? 'Show fewer' : 'Show all ' + rows.length,
     click: function () { S.actAll = !S.actAll; paintRobotCtl(); }}));
   return wrap;
+}
+function rangeChips() {
+  var box = h('div', {class: 'rng', role: 'group', 'aria-label': 'Time range'});
+  [3, 6, 12, 24].forEach(function (n) {
+    box.appendChild(h('button', {type: 'button', class: 'rngb', 'aria-pressed': String(S.actHours === n), text: n + 'h', click: function () {
+      S.actHours = n; S.actPicked = true; S.actAll = false; try { localStorage.setItem('doradeck.rng', String(n)); } catch (e) { /* storage blocked */ }
+      paintRobotCtl();
+    }}));
+  });
+  return box;
 }
 function paintRobotCtl() {  // the Overview tab: robot card (state, time in it, battery, actions) beside today's day bar and activity
   var box = $('robotbox'), d = S.data;
@@ -636,13 +681,24 @@ function paintRobotCtl() {  // the Overview tab: robot card (state, time in it, 
   if (d.offline || !d.robot || !d.robot.state) { box.appendChild(h('p', {class: 'mapnote', text: 'Dora is offline, so nothing can be sent.'})); return; }
   var r = d.robot, card = h('div', {class: 'rcard'});
   card.appendChild(h('div', {class: 'rbig', text: stateWord(r.state)}));
-  card.appendChild(h('div', {class: 'rsince', text: r.since ? sinceWord(r.since).trim() + ' ago' : ''}));
+  card.appendChild(h('div', {class: 'rsince', text: r.since ? 'Since ' + stampTime(r.since) : ''}));
   if (r.battery != null) card.appendChild(h('div', {class: 'rbat'}, h('meter', {min: 0, max: 100, low: 20, optimum: 100, value: r.battery}), h('span', {text: r.battery + '%'})));
   card.appendChild(robotActions(d));
   card.appendChild(h('p', {class: 'actmsg', role: 'status', text: S.actMsg || (d.writes_enabled ? '' : (d.write_block || 'Sending is not available.'))}));
-  var side = h('div', {class: 'rside'}, h('h2', {text: 'Today'}));
-  if (S.act && S.act.ok && S.act.day_start) {
-    side.appendChild(dayBar(S.act)); side.appendChild(h('h3', {text: 'Activity'})); side.appendChild(activityList(S.act));
+  var side = h('div', {class: 'rside'}, h('div', {class: 'rhead'}, h('h2', {text: 'Last ' + S.actHours + ' hours'}), rangeChips()));
+  if (S.act && S.act.ok && S.act.since) {
+    if (!S.actPicked) {  // until a range is picked: the shortest one that shows some activity (a state other than resting on the dock)
+      S.actHours = 24;
+      for (var q = 0, opts = [3, 6, 12, 24]; q < opts.length; q++) {
+        S.actHours = opts[q];
+        if (actWindow(S.act).segs.some(function (g) { return ['docked', 'charging', 'sleeping', 'charging_completed'].indexOf(g.state) < 0; })) break;
+      }
+    }
+    var w = actWindow(S.act), cl = 0, runs = 0;
+    w.segs.forEach(function (g) { if (g.state === 'cleaning') { cl += g.t - g.f; runs++; } });
+    side.appendChild(dayBar(w));
+    side.appendChild(h('p', {class: 'rsum', text: runs ? 'Cleaned ' + span(cl) + ' in ' + runs + (runs === 1 ? ' run' : ' runs') : 'No cleaning in this time.'}));
+    side.appendChild(h('h3', {text: 'Activity'})); side.appendChild(activityList(S.act, w));
   } else if (S.act && !S.act.ok) side.appendChild(h('p', {class: 'mapnote', text: 'Could not read today’s activity. It tries again on the next refresh.'}));
   else if (S.act) side.appendChild(h('p', {class: 'mapnote', text: 'No activity is read in saved-data mode.'}));
   else side.appendChild(h('p', {class: 'mapnote', text: 'Loading…'}));
@@ -1272,7 +1328,11 @@ function histWhen(start) {  // "2026-12-13 14:01" -> "12/13 2:01pm"
 }
 function loadHistory() {  // read-only: one GET, drawn into #history-body; a failure says what to do, never a blank pane
   var box = $('history-body'); if (!box) return;
+  if (S.histJson) renderHistory(box, S.histJson);  // last read shows at once; a changed one replaces it
   fetch('/api/history', {cache: 'no-store'}).then(function (r) { return r.json(); }).then(function (j) {
+    var sig = JSON.stringify(j);
+    if (S.histJson && sig === S.histSig) return;
+    S.histJson = j; S.histSig = sig;
     renderHistory(box, j);
   }).catch(function () {
     clear(box); box.appendChild(h('p', {class: 'mapnote', role: 'alert', text: 'The cleaning history could not be read. Check that the editor can reach Home Assistant, then reopen this tab.'}));
@@ -1337,6 +1397,14 @@ function renderSettings() {
   });
   if (!shown) box.appendChild(h('p', {class: 'mapnote', text: d && d.offline && !d.stale ? 'Settings unknown while the robot is offline.' : 'No settings read yet.'}));
 }
+function imgSrc(url) {  // the picture is kept as a data URL for the session, so a tab switch redraws it with no new download
+  if (S.imgData[url]) return S.imgData[url];
+  fetch(url).then(function (r) { return r.ok ? r.blob() : null; }).then(function (b) {
+    if (!b) return;
+    var fr = new FileReader(); fr.onload = function () { S.imgData[url] = fr.result; }; fr.readAsDataURL(b);
+  }).catch(function () { /* the plain URL keeps working */ });
+  return url;
+}
 function renderMap(m, floor) {  // floor: null for the live floor, else the saved floor's {key, name, active}; saved floors are read only
   var ro = !!floor;
   S.readonlyMap = ro;
@@ -1353,7 +1421,7 @@ function renderMap(m, floor) {  // floor: null for the live floor, else the save
   paintModeWarn();
   if (ro) S.mapSel = [];
   var offline = !!(S.data && S.data.offline);  // a saved map is for looking at, so nothing on it can be picked
-  var wrap = h('div', {class: 'mapwrap'}, h('img', {src: '/api/map.png?t=' + Date.now() + (ro ? '&map=' + encodeURIComponent(floor.key) : ''), alt: 'Robot map', draggable: 'false', width: String(m.w), height: String(m.h)}));
+  var wrap = h('div', {class: 'mapwrap'}, h('img', {src: imgSrc('/api/map.png?t=' + (m._t || Date.now()) + (ro ? '&map=' + encodeURIComponent(floor.key) : '')), alt: 'Robot map', draggable: 'false', width: String(m.w), height: String(m.h)}));
   var note = h('p', {class: 'mapnote', role: 'status'});
   var swbox = $('floorswitch');
   swbox.hidden = !ro; clear(swbox);
@@ -1984,12 +2052,19 @@ function pickFloor(key) {
   try { localStorage.setItem('doradeck.floor', key); } catch (e) { /* storage blocked */ }
   paintFloors(); drawFloor();
 }
-function drawFloor() {
-  var key = floorKey(), mine = ++S.mapReq, live = key === 'current', fl = live ? null : floorInfo(key);
+function drawFloor() {  // stale-while-revalidate: the last map of this floor shows at once, a changed one replaces it
+  var key = floorKey(), mine = ++S.mapReq, live = key === 'current', fl = live ? null : floorInfo(key), mem = S.mapMem[key];
+  if (mem && mem.m && mem.m.available) renderMap(mem.m, fl);
   fetch(live ? '/api/map' : '/api/map?map=' + encodeURIComponent(key)).then(function (r) { return r.json(); }).then(function (m) {
-    if (mine === S.mapReq) renderMap(m, fl);  // a slower earlier pick never overwrites a later one
+    if (mine !== S.mapReq) return;  // a slower earlier pick never overwrites a later one
+    if (m && m.available) {
+      var sig = JSON.stringify(m);
+      if (mem && mem.sig === sig) return;  // unchanged: leave the drawn map alone, no flicker
+      m._t = Date.now(); S.mapMem[key] = {m: m, sig: sig}; saveMem();
+    }
+    renderMap(m, fl);
   }).catch(function () {
-    if (mine === S.mapReq) renderMap({available: false, message: live ? 'Cannot reach the editor to load the map.' : "That floor's map is not available right now."}, fl);
+    if (mine === S.mapReq && !(mem && mem.m)) renderMap({available: false, message: live ? 'Cannot reach the editor to load the map.' : "That floor's map is not available right now."}, fl);
   });
 }
 // Live robot marker: /api/live gives robot units; m.calib (from /api/map) turns them into image pixels, so the marker stays on the map at any size.
@@ -2093,9 +2168,15 @@ function livePoll() {
 document.addEventListener('visibilitychange', function () { if (document.hidden) liveStop(); else liveKick(); });
 function loadMap() {
   if (tableBusy()) { setTimeout(loadMap, 1000); return; }  // never redraw the table under a dropdown being used
+  var early = !!(S.maps && S.maps.length);
+  if (early) { renderFloors(); drawFloor(); }  // the floors seen last time draw now; the list is checked behind them
   fetch('/api/maps').then(function (r) { return r.json(); }).catch(function () { return {maps: []}; }).then(function (j) {
-    S.maps = (j && j.maps) || [];
-    renderFloors(); drawFloor();
+    var fresh = (j && j.maps) || [];
+    if (early && !fresh.length) return;  // a failed read keeps what is on screen
+    var changed = JSON.stringify(fresh) !== JSON.stringify(S.maps);
+    S.maps = fresh;
+    try { localStorage.setItem('doradeck.maps', JSON.stringify(fresh)); } catch (e) { /* storage blocked */ }
+    if (changed || !early) { renderFloors(); drawFloor(); }
   });
 }
 try {  // remember the last tab; storage can be blocked, then the page simply opens on Schedule
