@@ -234,10 +234,26 @@ def _saved_name(camera):
     return ""
 
 
+def _live_floor_from_saved(states, entity):
+    """Name of the saved floor that is the live one: the camera flagged selected, else the single one whose rooms equal the live camera's."""
+    dev = entity.split(".", 1)[-1]
+    numbered = re.compile(r"^camera\." + re.escape(dev) + r"_map_\d+$")
+    saved = [s for s in states if numbered.match(str(s.get("entity_id", "")))]
+    flagged = [s for s in saved if (s.get("attributes") or {}).get("selected") is True]
+    if len(flagged) == 1:
+        return _saved_name(flagged[0])
+    live = next((s for s in states if s.get("entity_id") == "camera." + dev + "_map"), {})
+    rooms = (live.get("attributes") or {}).get("rooms")
+    same = [s for s in saved if rooms and (s.get("attributes") or {}).get("rooms") == rooms]
+    return _saved_name(same[0]) if len(same) == 1 else ""
+
+
 def map_entries(states, entity):
     """The floor list from a /api/states reply: the live floor first, then each saved floor camera by name."""
     vac = next((s for s in states if s.get("entity_id") == entity), {})
     active = active_floor_name(vac.get("attributes"))
+    if active == CURRENT_NAME:  # no selected_map (integration reload, offline): the selected saved floor is the live one
+        active = _live_floor_from_saved(states, entity) or active
     found = []
     dev = re.escape(entity.split(".", 1)[-1])
     numbered = re.compile(r"^camera\." + dev + r"_map_\d+$")  # the integration's real ids: camera.<device>_map_<n>

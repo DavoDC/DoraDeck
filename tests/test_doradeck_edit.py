@@ -859,6 +859,20 @@ def test_offline_the_last_applied_floor_is_the_active_tab_with_no_current_copy(t
         s.server_close()
 
 
+def test_no_selected_map_the_selected_saved_floor_names_the_live_tab_with_no_duplicate():
+    """Integration reload: the vacuum briefly has no selected_map. The saved camera flagged selected IS the live floor."""
+    states = [
+        {"entity_id": "vacuum.dora_l40", "state": "docked", "attributes": {}},
+        {"entity_id": "camera.dora_l40_map", "state": "x", "attributes": {"friendly_name": "Dora L40+ Current Map", "rooms": {"1": "Kitchen"}}},
+        {"entity_id": "camera.dora_l40_map_1", "state": "x", "attributes": {"friendly_name": "Dora L40+ Saved Map Downstairsmap", "map_name": "DownstairsMap", "selected": True, "rooms": {"1": "Kitchen"}}},
+        {"entity_id": "camera.dora_l40_map_2", "state": "x", "attributes": {"friendly_name": "Dora L40+ Saved Map Upstairsmap", "map_name": "UpstairsMap", "selected": False, "rooms": {"1": "Room 1"}}},
+    ]
+    want = [("current", "DownstairsMap"), ("camera.dora_l40_map_2", "UpstairsMap")]
+    assert [(m["key"], m["name"]) for m in ed.map_entries(states, "vacuum.dora_l40")] == want
+    states[2]["attributes"]["selected"] = None  # no flag: the one saved floor with the live rooms is the live floor
+    assert [(m["key"], m["name"]) for m in ed.map_entries(states, "vacuum.dora_l40")] == want
+
+
 def test_last_applied_floor_changes_nothing_while_the_robot_reports_its_floor():
     maps = [{"key": "current", "name": "MapA", "active": True}, {"key": "camera.x_map_2", "name": "Loft", "active": False}]
     assert ed.last_applied_floor(maps, None) == maps
