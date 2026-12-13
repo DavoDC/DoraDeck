@@ -863,11 +863,11 @@ def test_no_selected_map_the_selected_saved_floor_names_the_live_tab_with_no_dup
     """Integration reload: the vacuum briefly has no selected_map. The saved camera flagged selected IS the live floor."""
     states = [
         {"entity_id": "vacuum.dora_l40", "state": "docked", "attributes": {}},
-        {"entity_id": "camera.dora_l40_map", "state": "x", "attributes": {"friendly_name": "Dora L40+ Current Map", "rooms": {"1": "Kitchen"}}},
-        {"entity_id": "camera.dora_l40_map_1", "state": "x", "attributes": {"friendly_name": "Dora L40+ Saved Map Downstairsmap", "map_name": "DownstairsMap", "selected": True, "rooms": {"1": "Kitchen"}}},
-        {"entity_id": "camera.dora_l40_map_2", "state": "x", "attributes": {"friendly_name": "Dora L40+ Saved Map Upstairsmap", "map_name": "UpstairsMap", "selected": False, "rooms": {"1": "Room 1"}}},
+        {"entity_id": "camera.dora_l40_map", "state": "x", "attributes": {"friendly_name": "Dora L40+ Current Map", "rooms": {"1": "Room A"}}},
+        {"entity_id": "camera.dora_l40_map_1", "state": "x", "attributes": {"friendly_name": "Dora L40+ Saved Map Floorone", "map_name": "FloorOne", "selected": True, "rooms": {"1": "Room A"}}},
+        {"entity_id": "camera.dora_l40_map_2", "state": "x", "attributes": {"friendly_name": "Dora L40+ Saved Map Floortwo", "map_name": "FloorTwo", "selected": False, "rooms": {"1": "Room 1"}}},
     ]
-    want = [("current", "DownstairsMap"), ("camera.dora_l40_map_2", "UpstairsMap")]
+    want = [("current", "FloorOne"), ("camera.dora_l40_map_2", "FloorTwo")]
     assert [(m["key"], m["name"]) for m in ed.map_entries(states, "vacuum.dora_l40")] == want
     states[2]["attributes"]["selected"] = None  # no flag: the one saved floor with the live rooms is the live floor
     assert [(m["key"], m["name"]) for m in ed.map_entries(states, "vacuum.dora_l40")] == want
