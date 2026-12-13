@@ -168,6 +168,8 @@ select[data-f=suction][data-v='0'],select[data-f=suction][data-v='1'],select[dat
 .setup h3{margin:0 0 10px;font-size:15px}
 .setup .roomname{font-size:20px;font-weight:800;line-height:1.2}
 .setup{position:relative}.setup .startgo{display:block;width:100%;margin-top:16px;padding:10px 14px;font-size:15px}.setup .startwhy{margin-top:8px}.setup .roomname{padding-right:96px}.setup .clearsel{position:absolute;top:12px;right:12px;background:transparent;border:1px solid var(--rule);color:var(--mute);border-radius:999px;padding:3px 10px 3px 8px;font-size:13px;font-weight:600;line-height:1.3}.setup .clearsel::before{content:'\00d7';margin-right:5px;font-size:15px;line-height:1}.setup .clearsel:hover{color:#fff;border-color:var(--mute)}
+.chip[data-c=yellow]{--c:#f2c94c}.chip[data-c=green]{--c:#8fd16a}.chip[data-c=lightblue]{--c:#7fd0f0}.chip[data-c=blue]{--c:#7aa2ff}
+
 [data-c=yellow]{color:#f2c94c}[data-c=green]{color:#8fd16a}[data-c=lightblue]{color:#7fd0f0}[data-c=blue]{color:#7aa2ff}  /* the room's own map colour, bright enough for the dark theme */
 .mapwrap.own .room .tag[data-c=yellow]{color:#f2c94c}.mapwrap.own .room .tag[data-c=green]{color:#8fd16a}.mapwrap.own .room .tag[data-c=lightblue]{color:#7fd0f0}.mapwrap.own .room .tag[data-c=blue]{color:#7aa2ff}  /* map label names take the room's own map colour; the selected label stays dark on gold */
 .mapwrap.own .room[aria-pressed=true] .tag[data-c]{color:var(--on-signal)}
@@ -285,6 +287,18 @@ body[data-tab=schedule] .pane,body:not([data-tab=map]) #pane-map,body:not([data-
 #dialog .scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:20}
 #dialog .confirm{position:fixed;z-index:21;top:30vh;left:50%;transform:translateX(-50%);width:min(440px,92vw);padding:20px;background:var(--card);border:2px solid var(--mute)}
 #dialog .confirm h3{margin:0 0 8px;font-size:19px}
+#dialog .confirm.wide{width:min(640px,94vw);top:12vh;max-height:78vh;overflow:auto}
+.review .rfacts{margin:0 0 12px;color:var(--mute);font-size:14px;white-space:normal}
+.rtab{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px;margin-bottom:12px}
+.rtab th{font-weight:400;color:var(--mute);font-size:12px;text-align:left;padding:6px 10px;border-bottom:1px solid var(--rule)}
+.rtab td,.rtab tfoot th{padding:7px 10px;border-bottom:1px solid var(--rule);white-space:nowrap}
+.rtab .n,.rtab th.n{text-align:right}
+.rtab td.rn{font-weight:700}
+.rtab tfoot th{color:#fff;font-size:14px;font-weight:700;border-top:2px solid var(--mute);border-bottom:0}
+.rtab tfoot td{font-weight:700;color:#fff;border-top:2px solid var(--mute);border-bottom:0}
+#dialog .confirm .review p.rnote{margin:0 0 10px;font-size:13px;color:var(--mute);white-space:normal}
+#dialog .confirm .review p.rwarn{margin:0 0 10px;padding:8px 10px;border-left:4px solid var(--del);background:rgba(255,120,120,.12);color:#ffb3b3;white-space:normal}
+#dialog .confirm.wide .actions .btn.primary{padding:9px 20px}
 #dialog .confirm p{margin:0 0 18px;color:var(--mute);white-space:pre-line}
 #dialog .confirm .actions{display:flex;justify-content:flex-end;gap:10px}
 .modal{position:fixed;background:var(--card);z-index:9;border:2px solid var(--mute);overflow:auto}
@@ -453,6 +467,16 @@ function pickerRooms() {
   return Object.keys(S.mapNames || {}).map(function (k) { return {id: Number(k), name: S.mapNames[k]}; });  // offline: the map still knows the rooms
 }
 function color(id) { return PALETTE[id % PALETTE.length]; }
+function roomHue(name) {  // a room's own map colour, remembered across floors and visits so Schedule matches the map even before the map is opened
+  if (!S.roomColor) { try { S.roomColor = JSON.parse(localStorage.getItem('dd-rc') || '{}') || {}; } catch (e) { S.roomColor = {}; } }
+  return S.roomColor[name] || '';
+}
+function rememberHues(rooms) {
+  roomHue('');
+  var changed = false;
+  rooms.forEach(function (r) { if (r.color && S.roomColor[r.name] !== r.color) { S.roomColor[r.name] = r.color; changed = true; } });
+  if (changed) try { localStorage.setItem('dd-rc', JSON.stringify(S.roomColor)); } catch (e) {}
+}
 function note(text) {
   S.note = text;
   clearTimeout(S.noteTimer);
@@ -571,7 +595,7 @@ function taskCard(v, run) {
   var tag = {new: 'New', edited: 'Changed', deleted: 'Will be deleted'}[v.status] || (v.enabled === false ? 'Off' : '');
   var rooms = h('div', {class: 'rooms'});
   if (v.global) rooms.appendChild(h('span', {class: 'chip global', text: 'All rooms (Global cleaning)'}));
-  else v.rooms.forEach(function (id) { rooms.appendChild(h('span', {class: 'chip', style: '--c:' + color(id), text: roomName(id, v.floor)})); });
+  else v.rooms.forEach(function (id) { rooms.appendChild(h('span', {class: 'chip', 'data-c': roomHue(roomName(id, v.floor)), text: roomName(id, v.floor)})); });
   var meta = v.kind === 'existing' ? h('div', {class: 'meta', text: 'task ' + v.id}) : null;
   var style = run ? 'grid-column:' + (run[0] + 1) + ' / span ' + run[1] + ';grid-row:auto' : '';
   return h('button', {class: cls, type: 'button', style: style, click: function () { openDrawer(v); }},
@@ -708,7 +732,7 @@ function confirmEdits(path, bodies, title, okText) {  // UI-2: ask the server wh
     });
   });
 }
-function askConfirm(title, body, okText) {  // the in-page replacement for window.confirm: resolves true on OK, false on Cancel, Escape or a click outside
+function askConfirm(title, body, okText, cls) {  // the in-page replacement for window.confirm: resolves true on OK, false on Cancel, Escape or a click outside
   return new Promise(function (resolve) {
     var host = $('dialog'), prev = document.activeElement;
     function done(v) { document.removeEventListener('keydown', onKey, true); clear(host); if (prev && prev.focus) prev.focus(); resolve(v); }
@@ -718,8 +742,8 @@ function askConfirm(title, body, okText) {  // the in-page replacement for windo
     }
     var ok = h('button', {type: 'button', class: 'btn primary', text: okText || 'OK', click: function () { done(true); }});
     var cancel = h('button', {type: 'button', class: 'btn quiet', text: 'Cancel', click: function () { done(false); }});
-    var box = h('div', {class: 'confirm', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': title},
-      h('h3', {text: title}), h('p', {text: body}), h('div', {class: 'actions'}, cancel, ok));
+    var box = h('div', {class: 'confirm' + (cls ? ' ' + cls : ''), role: 'alertdialog', 'aria-modal': 'true', 'aria-label': title},
+      h('h3', {text: title}), typeof body === 'string' ? h('p', {text: body}) : body, h('div', {class: 'actions'}, cancel, ok));
     clear(host);
     host.appendChild(h('div', {class: 'scrim', click: function () { done(false); }}));
     host.appendChild(box);
@@ -944,7 +968,7 @@ function planDialog(box, m) {
   box.setAttribute('aria-label', 'Weekly plan');
   var ids = {};
   pickerRooms().forEach(function (r) { ids[r.name] = r.id; });
-  function chip(n) { return h('span', {class: 'chip', style: '--c:' + color(ids[n] === undefined ? 0 : ids[n]), text: n}); }
+  function chip(n) { return h('span', {class: 'chip', 'data-c': roomHue(n), text: n}); }
   var daily = an.days.length ? an.days[0].rooms.filter(function (n) {
     return an.days.every(function (d) { return d.rooms.indexOf(n) >= 0; }); }) : [];
   var top = an.longest || 1;
@@ -1247,6 +1271,7 @@ function renderMap(m, floor) {  // floor: null for the live floor, else the save
   }
   S.mapNames = {}; S.colorOf = {}; S.nameToId = {};
   m.rooms.forEach(function (r) { S.nameToId[r.name] = r.id; S.mapNames[r.id] = r.name; S.colorOf[r.name] = r.color || ''; });
+  rememberHues(m.rooms);
   m.rooms.forEach(function (r) {
     var b = h('button', {class: 'room', type: 'button', title: r.name, 'aria-pressed': String(S.mapSel.indexOf(r.id) >= 0), disabled: offline || ro,
       style: 'left:' + (r.x / m.w * 100) + '%;top:' + (r.y / m.h * 100) + '%;width:' + (r.w / m.w * 100) + '%;height:' + (r.h / m.h * 100) + '%',
@@ -1665,6 +1690,29 @@ try {  // remember the last table sorting across reloads and restarts
 function selRows() {
   return (S.rows || []).filter(function (r) { return S.mapSel.indexOf(r.id) >= 0; });
 }
+function startReview(picked, preview) {  // everything the owner should see before Dora leaves the dock: rooms with their settings, totals, robot state
+  var d = S.data || {}, rb = d.robot || {}, fl = (S.maps || []).filter(function (f) { return f.active; })[0];
+  var mins = 0, area = 0, partial = false, rough = false;
+  var body = h('tbody');
+  picked.forEach(function (r) {
+    var cy = r.cycles || 1, t = r.minutes == null ? null : r.minutes * cy;
+    if (t == null || r.m2 == null) partial = true; else { mins += t; area += r.m2; }
+    if (r.rough) rough = true;
+    body.appendChild(h('tr', {}, h('td', {class: 'rn', 'data-c': (S.colorOf && S.colorOf[r.name]) || '', text: r.name}),
+      h('td', {text: r.mode_name || 'Unknown'}), h('td', {text: r.suction || 'Default'}),
+      h('td', {class: 'n', text: String(cy)}), h('td', {class: 'n', text: r.m2 == null ? '\u2013' : (r.rough ? '~' : '') + Math.round(r.m2) + ' m\u00b2'}),
+      h('td', {class: 'n', text: t == null ? '\u2013' : (rough && r.rough ? '~' : '') + Math.round(t) + ' min'})));
+  });
+  var facts = [fl ? floorLabel(fl.name) : null, 'Dora is ' + (rb.state || 'unknown'), rb.battery != null ? 'Battery ' + rb.battery + '%' : null].filter(Boolean).join('  \u00b7  ');
+  var node = h('div', {class: 'review'}, h('p', {class: 'rfacts', text: facts}),
+    h('table', {class: 'rtab'}, h('thead', {}, h('tr', {}, ['Room', 'Mode', 'Suction', 'Cycles', 'Area', 'Time'].map(function (t, i) { return h('th', {scope: 'col', class: i > 2 ? 'n' : '', text: t}); }))), body,
+      h('tfoot', {}, h('tr', {}, h('th', {scope: 'row', colspan: '4', text: picked.length === 1 ? 'Total' : 'Total, ' + picked.length + ' rooms'}),
+        h('td', {class: 'n', text: Math.round(area) + ' m\u00b2'}), h('td', {class: 'n', text: (partial ? 'at least ' : 'about ') + Math.round(mins) + ' min'})))));
+  node.appendChild(h('p', {class: 'rnote', text: 'Time is an estimate from room size and cycles; Dora may take longer, and can stop to charge on a long run. ' + (partial ? 'Rooms with a dash have no estimate yet. ' : '') + (rough ? 'A ~ marks an area that is partly hidden on the map. ' : '')}));
+  if (rb.battery != null && rb.battery < 30) node.appendChild(h('p', {class: 'rwarn', role: 'alert', text: 'Battery is low (' + rb.battery + '%). Dora may return to charge before she finishes.'}));
+  node.appendChild(h('p', {class: 'rnote', text: (preview && preview.summary) || 'Dora leaves the dock now. Clear cables and loose items from the floor first. You can stop her in the Dreame app.'}));
+  return node;
+}
 function renderSetup() {
   var box = $('setup');
   if (!box) return;
@@ -1758,12 +1806,15 @@ function renderSetup() {
   var go = h('button', {type: 'button', class: 'btn primary startgo', disabled: !docked, text: label, click: function () {
     var names = picked.map(function (r) { return r.name; });
     go.disabled = true; note2.textContent = 'Checking...';
-    confirmEdits('/api/start-clean', [{rooms: names}], 'Start cleaning?', 'Start cleaning').then(function (cf) {
-      if (!cf.ok) { renderSetupKeep(cf.cancelled ? '' : (cf.json && cf.json.error) || 'Could not check that.'); return; }
-      note2.textContent = 'Starting...';
-      api('/api/start-clean', cf.bodies[0]).then(function (res) {
-        renderSetupKeep(res.ok ? 'Dora is leaving the dock to clean ' + names.join(', ') + '.' : (res.json && res.json.error) || 'Dora did not start.');
-        if (res.ok) refresh();
+    api('/api/start-clean', {rooms: names, preview: true}).then(function (pv) {
+      if (!pv.ok) { renderSetupKeep((pv.json && pv.json.error) || 'Could not check that.'); return; }
+      askConfirm('Review before Dora starts', startReview(picked, pv.json), 'Start cleaning', 'wide').then(function (yes) {
+        if (!yes) { renderSetupKeep('Cancelled. Nothing was started.'); return; }
+        note2.textContent = 'Starting...';
+        api('/api/start-clean', {rooms: names, plan_id: pv.json.plan_id}).then(function (res) {
+          renderSetupKeep(res.ok ? 'Dora is leaving the dock to clean ' + names.join(', ') + '.' : (res.json && res.json.error) || 'Dora did not start.');
+          if (res.ok) refresh();
+        });
       });
     });
   }});
