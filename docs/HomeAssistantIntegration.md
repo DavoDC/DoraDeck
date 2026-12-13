@@ -65,6 +65,8 @@ Local mode is the only route that talks to the robot on the LAN without the vend
 - DoraDeck lists the floors with one read of `/api/states`. The Map tab shows a floor switcher only when more than one floor exists, and `/api/map?map=<key>` and `/api/map.png?map=<key>` draw a saved floor. Any key that the listing did not return gets a 404, so DoraDeck never asks Home Assistant for an entity it did not list.
 - A saved floor is read only. DoraDeck makes GET requests for its attributes and picture, makes no robot or service call for it, and shows its rooms as labels with no room selection, setup panel or room table. Switch floors in the Dreame app.
 - Unverified assumptions, to check on a real install: the entity id contains `saved_map`; the floor name is the friendly name with the `Saved Map ` prefix removed (or a `map_name` attribute); the active floor is the vacuum's `selected_map` attribute; the saved camera's attributes carry rooms like the live map camera.
+- Verified 2026-12-13: saved cameras are `camera.<device>_map_<n>` and each carries a `selected` attribute, true for the floor the robot has live. When the vacuum has no `selected_map` (integration reload, robot offline), the floor list names the live tab from the saved camera flagged `selected`, else from the single saved camera whose rooms equal the live camera's. The saved copy is then dropped, so a reload never shows a third "Current map" tab.
+- Map picture icons: the integration draws the robot and charger icons into the camera PNG. Hide them in Settings, Devices & Services, Dreame Vacuum, Configure, Hidden map objects (add `robot` and `charger`). DoraDeck draws its own robot dot and its own sleeping "z" animation on top, which are intentional and stay.
 
 ## Room cleaning mode
 
