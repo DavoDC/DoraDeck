@@ -61,3 +61,13 @@ These facts come from the manufacturer's user manual for the L40 Plus (robot mod
 
 - Two observed tests (2026-12-07, 2026-12-08): a one-off task and a daily recurring task, both saved while online, ran on time after Wi-Fi was turned off (app showed Offline), and each run appeared in Cleaning History once the robot reconnected. Both were offline only about 10 minutes before the run. The robot appears to keep schedules locally and run them from its own clock.
 - Not established: long term clock drift while offline, whether an online sync is needed after a time zone or daylight saving change, and why one earlier daily task did not run while the robot had been offline since midnight. Treat as open until a repeated test settles it.
+
+## Cleaning history sensor (observed 2026-12-13, 29 real runs)
+
+`sensor.<robot>_cleaning_history` holds one attribute per run: `timestamp`, `cleaning_time`, `cleaned_area`, `status`, `completed`, `cleanup_method`, `water_tank`, `pet`, `interrupt_reason`, `blocked_rooms`, `multiple_cleaning_time`. What the values mean:
+- `completed` (true or false) is the outcome. `status` is the task type: "Cleaning" (whole home) and "Room cleaning" (chosen rooms), never "completed".
+- `interrupt_reason` is set only on unfinished runs ("Abnormal docking", "Robot fallen").
+- `multiple_cleaning_time` is a Unix timestamp, about the run's end time, not a repeat count.
+- `blocked_rooms` is `{room id: reason}`; ids, not names.
+- `cleanup_method` was "Customized cleaning" for all 29 runs, so it tells nothing; `water_tank` was always "Not installed" and `pet` always false.
+- There is no per-run route, room list, suction or water setting, so the app's path view cannot be built from this sensor.

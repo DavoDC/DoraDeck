@@ -81,3 +81,15 @@ Freshness rule (observed 2026-12-13): Home Assistant lags the robot by several s
 Every change that reaches the robot (room settings, floor switch) shows a confirm dialog that states the exact change, from the server's own preview, before anything is sent. The dialog is the in-page modal, Cancel is focused, and the change is not sent until the person chooses the confirm button.
 A read-back that does not match is listed by what differs: not on the robot, on the robot but not in the draft, or different on the robot. The draft is kept so nothing has to be re-entered, and the message says to reload to see what the robot has now.
 A match that only Home Assistant could give is shown as unconfirmed, with the plain words "not proof" and a pointer to the app. The draft is cleared only after a verified match.
+
+## History tab and map controls (decided 2026-12-13)
+
+History is one table, not cards. One header row at the top; each day is a single merged cell down the left (weekday and date, then that day's area and minutes) with a strong line between days. A header row inside each day, or a colour per day, was rejected: repeated headings add eye travel, and seven arbitrary colours clash with the green and red that already mean result. All times are 12-hour (2pm, 2:05pm); the page uses one `t12` helper. Rows never wrap; blocked rooms are shortened to "Room 4 (door)". No expandable rows: a row with one extra fact is not worth a click, so Start, End and Type sit in the row.
+
+The map's "Select several rooms" is a small switch under the map, left, in the note row, because it changes how map clicks behave. Off by default (one room per click); the choice is remembered. It is hidden on a saved floor, which is view only.
+
+Floor switching: the tab for the floor Dora is on carries a green dot (hover says so) instead of an "Active" word. When viewing the other floor, one quiet line ("Dora is on DownstairsMap") and a small outlined "Make active" button follow the tabs; the "Nothing starts cleaning" reassurance lives in the button's tooltip and the confirm dialog.
+
+Lessons: a status field can be a task type, not an outcome (check real values before colouring); a numeric field can be a timestamp (check magnitude before labelling it a count); a constant field is not worth showing.
+
+Result colour: "Done" is a pale green pill, a failed run a pale red pill carrying the stop reason, and a failed row's other cells are tinted faintly red so a bad run reads across the whole row. Pale fills with light text keep contrast on the dark card; the colours are used for result only, never for days.
