@@ -222,7 +222,7 @@ body[data-tab=schedule] .pane,body:not([data-tab=map]) #pane-map,body:not([data-
 .dayaxis{display:grid;grid-template-columns:repeat(4,1fr);font-size:12px;color:var(--mute-text,#9aa4b2);margin-top:4px}
 .actlist{list-style:none;margin:0;padding:0}.actlist li{display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--rule)}
 .adot{width:10px;height:10px;border-radius:50%;background:#6b7480;flex:none}.adot.on{background:#2bb3a3}.adot.warn{background:#e0a93a}.adot.bad{background:#e5584f}
-.aname{flex:1}.adur{color:var(--mute-text,#9aa4b2);font-size:13px;min-width:56px;text-align:right}.atime{min-width:72px;text-align:right;color:var(--mute-text,#9aa4b2);font-size:14px}
+.dayhead{font-weight:700;font-size:14px;padding:14px 0 4px;border-bottom:0!important}.aname{flex:1}.adur{color:var(--mute-text,#9aa4b2);font-size:13px;min-width:56px;text-align:right}.atime{min-width:72px;text-align:right;color:var(--mute-text,#9aa4b2);font-size:14px}
 .linkbtn{background:none;border:0;padding:8px 0;color:var(--signal);cursor:pointer;font-size:14px}
 .rcard .acts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.rcard .actbtn{display:flex;flex-direction:column;align-items:center;gap:4px;border-radius:12px;padding:10px 4px;font-size:13px}
 .acti{font-size:18px;line-height:1}.rcard .actmsg{min-height:1.3em;margin:10px 0 0}
@@ -641,7 +641,7 @@ function dayBar(w) {
   for (var t = first; t < w.t1; t += step) {
     var d = new Date(t), x = (t - w.t0) / span0 * W;
     el('line', {x1: x.toFixed(1), x2: x.toFixed(1), y1: H, y2: H + 5}, 'sg-tick');
-    var tx = el('text', {x: Math.min(W - 24, Math.max(24, x)).toFixed(1), y: 37, 'text-anchor': 'middle'}, 'sg-lbl');
+    var edge = x < 40 ? 'start' : x > W - 40 ? 'end' : 'middle', tx = el('text', {x: (edge === 'start' ? 2 : edge === 'end' ? W - 2 : x).toFixed(1), y: 37, 'text-anchor': edge}, 'sg-lbl');
     tx.textContent = t12(pad2(d.getHours()) + ':' + pad2(d.getMinutes()));
   }
   return svg;
@@ -654,9 +654,16 @@ function activityList(a, w) {
   });
   if (!rows.length) return h('p', {class: 'mapnote', text: 'No changes in the last ' + S.actHours + ' hours.'});
   var shown = S.actAll ? rows : rows.slice(0, 6), ul = h('ul', {class: 'actlist'});
+  var lastDay = '';
   shown.forEach(function (e) {
+    var d = new Date(e.at), key = d.toDateString();
+    if (key !== lastDay) {  // a heading whenever the day changes: Today, Yesterday, or the date
+      lastDay = key;
+      var ago = Math.round((new Date(new Date().toDateString()) - new Date(key)) / 864e5);
+      ul.appendChild(h('li', {class: 'dayhead', text: ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : d.toLocaleDateString('en', {weekday: 'short', day: 'numeric', month: 'short'})}));
+    }
     ul.appendChild(h('li', {}, h('span', {class: 'adot ' + (ACT_DOT[e.state] || 'rest')}), h('span', {class: 'aname', text: stateWord(e.state)}),
-      h('span', {class: 'adur', text: span(e.dur)}), h('span', {class: 'atime', text: stampTime(e.at)})));
+      h('span', {class: 'adur', text: span(e.dur)}), h('span', {class: 'atime', text: t12(pad2(d.getHours()) + ':' + pad2(d.getMinutes()))})));
   });
   var wrap = h('div', {}, ul);
   if (rows.length > 6) wrap.appendChild(h('button', {type: 'button', class: 'linkbtn', text: S.actAll ? 'Show fewer' : 'Show all ' + rows.length,
