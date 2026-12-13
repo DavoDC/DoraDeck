@@ -41,3 +41,9 @@ def test_no_pane_h2_repeats_a_nav_tab_label():
 def test_each_pane_keeps_its_accessible_name():
     names = {pid: label for pid, label, _h2 in panes()}
     assert names == {"map": "Map", "table": "Map table", "history": "Cleaning history", "settings": "Settings"}
+
+
+def test_map_tab_has_a_select_several_rooms_box_defaulting_to_one_room():
+    html = (Path(__file__).resolve().parent.parent / "src" / "editor_ui.html").read_text(encoding="utf-8")
+    assert "Select several rooms" in html
+    assert "S.multi = false" in html and "S.mapSel = i >= 0 ? [] : [r.id]" in html

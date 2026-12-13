@@ -190,7 +190,7 @@ body[data-tab=schedule] .pane,body:not([data-tab=map]) #pane-map,body:not([data-
 .hsum b{font-size:34px;line-height:1.05;font-weight:600;font-variant-numeric:tabular-nums}
 .hsum b small{font-size:15px;font-weight:400;color:var(--mute);margin-left:4px}
 .hsum span{color:var(--mute);font-size:13px}
-.hrun{display:grid;grid-template-columns:14px 1fr auto auto;align-items:center;gap:14px;padding:12px 18px;margin:0;background:var(--card);border:1px solid var(--rule);border-radius:10px;font-variant-numeric:tabular-nums}
+.hrun{display:grid;grid-template-columns:14px 1fr auto auto;align-items:center;gap:14px;padding:12px 18px;margin:0;background:var(--card);border:1px solid var(--rule);border-radius:10px;font-variant-numeric:tabular-nums}.multi{display:flex;gap:8px;align-items:center;margin:0 0 10px;font-size:13px;cursor:pointer}.multi input{accent-color:var(--signal,#f5b800);width:16px;height:16px}.multi input:focus-visible{outline:2px solid var(--signal,#f5b800);outline-offset:2px}
 .hitem{margin:0 0 8px}.hitem>summary{list-style:none;cursor:pointer;margin:0}.hitem>summary::-webkit-details-marker{display:none}.hitem>summary:focus-visible{outline:2px solid var(--signal,#f5b800);outline-offset:2px}.hitem[open]>summary{border-radius:10px 10px 0 0;border-bottom-color:transparent}.hitem:not([open])>summary:hover{border-color:var(--mute)}.hfacts{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:0;padding:12px 18px 14px 46px;background:var(--card);border:1px solid var(--rule);border-top:0;border-radius:0 0 10px 10px;font-size:13px}.hfacts dt{color:var(--mute)}.hfacts dd{margin:0}.hfacts .mute{color:var(--mute)}
 .hrun .dot{width:10px;height:10px;border-radius:50%;background:var(--add)}
 .hrun.bad .dot{background:var(--del)}
@@ -1073,6 +1073,7 @@ function refresh() {
 }
 
 S.mapSel = [];
+S.multi = false; try { S.multi = localStorage.getItem('dd-multi') === '1'; } catch (e) {}
 var SETTING_GROUPS = [
   ['Cleaning', [['suction_level', 'Suction'], ['cleaning_route', 'Cleaning route'], ['carpet_boost', 'Carpet boost', 'bool'], ['intensive_carpet_cleaning', 'Intensive carpet cleaning', 'bool'],['obstacle_avoidance', 'Obstacle avoidance', 'bool'],
     ['resume_cleaning', 'Resume after charging', 'bool'], ['self_clean', 'Self clean', 'bool']]],
@@ -1216,16 +1217,18 @@ function renderMap(m, floor) {  // floor: null for the live floor, else the save
     wrap.appendChild(h('div', {class: 'zzz', 'aria-hidden': 'true', style: 'left:' + (m.robot.x / m.w * 100) + '%;top:' + (m.robot.y / m.h * 100) + '%'},
       h('i', {text: 'z'}), h('i', {text: 'z'}), h('i', {text: 'Z'})));
   }
-  S.mapNames = {}; S.colorOf = {};
-  m.rooms.forEach(function (r) { S.mapNames[r.id] = r.name; S.colorOf[r.name] = r.color || ''; });
+  S.mapNames = {}; S.colorOf = {}; S.nameToId = {};
+  m.rooms.forEach(function (r) { S.nameToId[r.name] = r.id; S.mapNames[r.id] = r.name; S.colorOf[r.name] = r.color || ''; });
   m.rooms.forEach(function (r) {
     var b = h('button', {class: 'room', type: 'button', title: r.name, 'aria-pressed': String(S.mapSel.indexOf(r.id) >= 0), disabled: offline || ro,
       style: 'left:' + (r.x / m.w * 100) + '%;top:' + (r.y / m.h * 100) + '%;width:' + (r.w / m.w * 100) + '%;height:' + (r.h / m.h * 100) + '%',
       click: function () {
         if (ro) return;  // a saved floor shows labels only
         var i = S.mapSel.indexOf(r.id);
-        if (i >= 0) S.mapSel.splice(i, 1); else S.mapSel.push(r.id);
-        b.setAttribute('aria-pressed', String(i < 0)); say();
+        if (S.multi) { if (i >= 0) S.mapSel.splice(i, 1); else S.mapSel.push(r.id); }
+        else S.mapSel = i >= 0 ? [] : [r.id];  // one room at a time unless "Select several rooms" is ticked
+        Array.prototype.forEach.call(wrap.querySelectorAll('.room'), function (x, k) { x.setAttribute('aria-pressed', String(S.mapSel.indexOf(m.rooms[k].id) >= 0)); });
+        say();
       }});
     b.appendChild(h('span', {class: 'tag', 'data-c': r.color || '', text: r.name}));  // our own label, shown only when the image carries none
     wrap.appendChild(b);
@@ -1639,12 +1642,18 @@ function renderSetup() {
   if (!box) return;
   clear(box);
   var picked = selRows(), offline = !!(S.data && S.data.offline);
+  if (!S.readonlyMap) box.appendChild(h('label', {class: 'multi'}, h('input', {type: 'checkbox', checked: S.multi, change: function () {
+    S.multi = this.checked; try { localStorage.setItem('dd-multi', S.multi ? '1' : '0'); } catch (e) {}
+    if (!S.multi && S.mapSel.length > 1) S.mapSel = [S.mapSel[S.mapSel.length - 1]];  // back to one room: keep the last picked
+    Array.prototype.forEach.call(document.querySelectorAll('.mapwrap .room'), function (x) { x.setAttribute('aria-pressed', String(S.mapSel.indexOf(S.nameToId && S.nameToId[x.title]) >= 0)); });
+    renderSetup(); markRooms();
+  }}), h('span', {text: 'Select several rooms'})));
   var pv = picked.map(function (r) { return modeNum(r.mode); });
   var known = pv.every(function (v) { return v != null; }), same = pv.every(function (v) { return v === pv[0]; });
   if (!picked.length) {  // nothing picked: a quiet hint only, the controls appear with a room
     box.appendChild(h('p', {class: 'mapnote', text: 'Click a room on the map to set its mode, suction and cycles.'}));
     if (!offline && !S.readonlyMap && (S.rows || []).length) box.appendChild(h('button', {type: 'button', text: 'Select all rooms', click: function () {
-      S.mapSel = S.rows.map(function (r) { return r.id; });
+      S.multi = true; S.mapSel = S.rows.map(function (r) { return r.id; });
       Array.prototype.forEach.call(document.querySelectorAll('.mapwrap .room'), function (b) { b.setAttribute('aria-pressed', 'true'); });
       renderSetup(); markRooms();
     }}));
