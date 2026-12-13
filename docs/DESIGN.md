@@ -95,3 +95,5 @@ Lessons: a status field can be a task type, not an outcome (check real values be
 Result colour: "Done" is a pale green pill, a failed run a pale red pill carrying the stop reason, and a failed row's other cells are tinted faintly red so a bad run reads across the whole row. Pale fills with light text keep contrast on the dark card; the colours are used for result only, never for days.
 
 Map labels: the room name on each map label takes that room's own map colour (yellow, green, light blue, blue), the same colour used for the room name in the side panel and the Map Table. The selected label is the exception: dark text on gold.
+
+Side panel: "Clear selection" is a small outlined pill with a cross in the panel's top-right corner, level with the "Room" heading, instead of a grey block under the room name. It is secondary, so it is quiet until hovered; the visible word is "Clear" and the accessible name stays "Clear selection".

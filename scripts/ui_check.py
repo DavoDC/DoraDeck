@@ -311,7 +311,7 @@ def map_flow(page, out, robot):
         except Exception:
             page.wait_for_timeout(500)
     page.get_by_role("tab", name="Map", exact=True).click()
-    page.get_by_role("button", name="Make FirstMap active").click()
+    page.get_by_role("button", name="Make active", exact=True).click()
     page.wait_for_selector("[role=alertdialog]", timeout=5000)
     page.screenshot(path=str(out / "map-confirm.png"))
     body = page.inner_text("body")

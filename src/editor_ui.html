@@ -167,6 +167,7 @@ select[data-f=suction][data-v='0'],select[data-f=suction][data-v='1'],select[dat
 .setup{flex:0 0 300px;border:1px solid var(--rule);padding:14px}
 .setup h3{margin:0 0 10px;font-size:15px}
 .setup .roomname{font-size:20px;font-weight:800;line-height:1.2}
+.setup{position:relative}.setup .roomname{padding-right:96px}.setup .clearsel{position:absolute;top:12px;right:12px;background:transparent;border:1px solid var(--rule);color:var(--mute);border-radius:999px;padding:3px 10px 3px 8px;font-size:13px;font-weight:600;line-height:1.3}.setup .clearsel::before{content:'\00d7';margin-right:5px;font-size:15px;line-height:1}.setup .clearsel:hover{color:#fff;border-color:var(--mute)}
 [data-c=yellow]{color:#f2c94c}[data-c=green]{color:#8fd16a}[data-c=lightblue]{color:#7fd0f0}[data-c=blue]{color:#7aa2ff}  /* the room's own map colour, bright enough for the dark theme */
 .mapwrap.own .room .tag[data-c=yellow]{color:#f2c94c}.mapwrap.own .room .tag[data-c=green]{color:#8fd16a}.mapwrap.own .room .tag[data-c=lightblue]{color:#7fd0f0}.mapwrap.own .room .tag[data-c=blue]{color:#7aa2ff}  /* map label names take the room's own map colour; the selected label stays dark on gold */
 .mapwrap.own .room[aria-pressed=true] .tag[data-c]{color:var(--on-signal)}
@@ -1735,7 +1736,7 @@ function renderSetup() {
     });
     box.appendChild(h('label', {for: id, text: label})); box.appendChild(sel);
   }
-  box.insertBefore(h('button', {type: 'button', class: 'clearsel', text: 'Clear selection', click: function () {
+  box.insertBefore(h('button', {type: 'button', class: 'clearsel', text: 'Clear', title: 'Clear selection', 'aria-label': 'Clear selection', click: function () {
     S.mapSel = [];
     Array.prototype.forEach.call(document.querySelectorAll('.mapwrap .room'), function (b) { b.setAttribute('aria-pressed', 'false'); });
     renderSetup(); markRooms();
