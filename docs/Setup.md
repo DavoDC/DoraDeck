@@ -4,6 +4,8 @@ A full first-time setup, from nothing to a working DoraDeck. Allow about 30 minu
 
 DoraDeck does not talk to the robot or its cloud itself. It talks to your Home Assistant, and Home Assistant talks to the robot through the community [Tasshack Dreame Vacuum integration](https://github.com/Tasshack/dreame-vacuum). So the order is: Home Assistant, then the integration, then DoraDeck.
 
+DoraDeck is tested on one setup: a Dreame L40 Plus on current Home Assistant with the Tasshack integration. Other robots or versions may differ, so treat the first run as supervised and report anything odd.
+
 ## What you need
 
 - A Dreame L40 Plus robot vacuum, set up in the Dreame app and on your Wi-Fi (the robot supports 2.4 GHz only, see [NetworkIsolation.md](NetworkIsolation.md) if that is a problem).
