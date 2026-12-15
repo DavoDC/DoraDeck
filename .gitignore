@@ -10,6 +10,7 @@ config/snapshots/
 config/plan.json
 config/planner.json
 config/area_reference.json
+config/tailnet.json
 TEMP/
 *.key
 *.pem

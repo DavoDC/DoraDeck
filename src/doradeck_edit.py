@@ -41,6 +41,7 @@ import dreame_write as dw  # noqa: E402
 import edit_core as ec  # noqa: E402
 import launcher  # noqa: E402
 import planner  # noqa: E402
+import tailnet_guard as tg  # noqa: E402
 import tray  # noqa: E402
 
 DEFAULT_PORT = 8478
@@ -586,6 +587,7 @@ class EditHandler(BaseHTTPRequestHandler):
     cache_dir = None
     history_fixture = None  # a saved history sensor file for fixture mode (none = the sensor reads as absent)
     csrf = ""
+    tailnet_path = None  # None = config/tailnet.json
     log_dir = None
     build = None
     plans = None
@@ -624,14 +626,17 @@ class EditHandler(BaseHTTPRequestHandler):
         sys.stderr.write(f"{datetime.now():%H:%M:%S} snapshot not written: {type(e).__name__}: {e}\n")
         self._json(500, {"ok": False, "error": "The backup could not be written, so the change was not sent to Dora."})
 
-    def _host_ok(self):
+    def _viewer(self):
+        """'local', 'tailnet' or None (refused). The allowlist is read per request, so an edit to config/tailnet.json applies at once."""
         port = self.server.server_address[1]
-        return self.headers.get("Host", "") in (f"localhost:{port}", f"127.0.0.1:{port}")
+        return tg.classify(self.headers, self.client_address[0], tg.load_allowlist(self.tailnet_path), port)
 
-    def _origin_ok(self):
+    def _origin_ok(self, viewer):
         origin = self.headers.get("Origin")
         if origin is None:
             return True
+        if viewer == "tailnet":  # the browser's own origin: http, and the Host it asked for
+            return origin == f"http://{self.headers.get('Host', '')}"
         port = self.server.server_address[1]
         return origin in (f"http://localhost:{port}", f"http://127.0.0.1:{port}")
 
@@ -840,13 +845,16 @@ class EditHandler(BaseHTTPRequestHandler):
             self._token_missing()
 
     def _get(self):
-        if not self._host_ok():
+        viewer = self._viewer()
+        if viewer is None:
             self._send(403, "text/plain; charset=utf-8", "forbidden host\n")
             return
         path = self.path.split("?")[0]
         if path == "/":
             nonce = secrets.token_urlsafe(16)
-            page = UI_FILE.read_text(encoding="utf-8").replace("{{NONCE}}", nonce).replace("{{CSRF}}", self.csrf)
+            chip = '<span class="pill viewer" title="Viewed through Tailscale serve">tailnet</span>' if viewer == "tailnet" else ""
+            page = (UI_FILE.read_text(encoding="utf-8").replace("{{NONCE}}", nonce).replace("{{CSRF}}", self.csrf)
+                    .replace("{{VIEWER}}", chip))
             self._send(200, "text/html; charset=utf-8", page, nonce)
         elif path == "/favicon.ico":
             self._send(200, "image/x-icon", app_icon.ico_bytes())
@@ -976,7 +984,8 @@ class EditHandler(BaseHTTPRequestHandler):
             self._token_missing()
 
     def _post(self):
-        if not self._host_ok() or not self._origin_ok():
+        viewer = self._viewer()
+        if viewer is None or not self._origin_ok(viewer):
             self._send(403, "text/plain; charset=utf-8", "forbidden\n")
             return
         # compared as bytes: compare_digest raises TypeError on a non-ASCII str, which would be a 500 instead of a 403
@@ -994,7 +1003,10 @@ class EditHandler(BaseHTTPRequestHandler):
         if d is None:
             self._json(400, {"ok": False, "error": "send a JSON object under 64 KB"})
             return
-        if path == "/__log":
+        if path == "/__log":  # loopback only: any proxy header (so any serve request) is refused
+            if viewer != "local":
+                self._send(403, "text/plain; charset=utf-8", "forbidden\n")
+                return
             self._ui_log(d)
             return
         try:
@@ -1687,7 +1699,7 @@ class OfflineTransport:
 
 
 def make_server(host, port, settings, fixture, transport=None, snapshot_dir=None, loader=None, log_dir=None,
-                map_source=None, cache_dir=None, maps_source=None, saved_source=None):
+                map_source=None, cache_dir=None, maps_source=None, saved_source=None, tailnet_path=None):
     """Loopback server. Port 0 asks the OS for a free port (tests). Fixture mode defaults to an offline transport."""
     if host != "127.0.0.1":
         raise ValueError("doradeck_edit binds 127.0.0.1 only")
@@ -1705,6 +1717,7 @@ def make_server(host, port, settings, fixture, transport=None, snapshot_dir=None
         "loader": staticmethod(loader) if loader else None,  # a bare function would bind as a method
         "transport": transport if transport is not None else (OfflineTransport() if fixture else dw.ContainerTransport()),
         "read_cache": {"raw": None, "at": 0.0}, "csrf": secrets.token_urlsafe(24), "log_dir": log_dir, "build": build, "plans": [],
+        "tailnet_path": tailnet_path,
         "write_lock": threading.Lock()})
     return QuietServer((host, port), handler)
 
