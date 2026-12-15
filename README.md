@@ -86,6 +86,10 @@ Start with [docs/README.md](docs/README.md). It covers the schedule string forma
 
 Sending is gated in code, and the editor refuses it for offline fixture data. A send needs a per-launch CSRF token, a reviewed single-use plan that the server rebuilt itself, a check that the robot's list has not changed since review, and a read-back from the robot afterwards. Room, floor and clear-order changes also need a single-use confirm plan that the server issues from a preview. The saved plan and cached files are replaced whole, so a crash never leaves half a file. The token is never printed and is kept in a gitignored file.
 
+Nothing is sent to your robot unless you turn sending on. Schedule writes stay refused until you create `config/WRITE_APPROVED` yourself, and every other robot action (rooms, floor, start, dock) asks for a preview and a confirm first. Read-only use (`parse`, `read`, `check`, `probe`) never writes. Try the first write as a supervised test.
+
+**Status:** Active development.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
