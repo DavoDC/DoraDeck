@@ -4,6 +4,8 @@ Public-safe notes about the Dreame L40 Plus robot vacuum and the tools that talk
 
 ## Index
 
+- [Setup.md](Setup.md): full first-time setup, from Home Assistant and the Tasshack integration to a working DoraDeck.
+- [Usage.md](Usage.md): the command line, the editor launcher, the tabs, reminders and the safety details.
 - [ScheduleFormat.md](ScheduleFormat.md): the on-robot schedule string, its fields, and the observed room option encoding.
 - [HomeAssistantIntegration.md](HomeAssistantIntegration.md): running the robot through Home Assistant with the Tasshack integration, card licences, security notes, and Docker and remote-access guidance.
 - [RobotFacts.md](RobotFacts.md): facts from the manufacturer manual (2.4 GHz only, no Ethernet, buttons, warranty terms) restated in our own words.
