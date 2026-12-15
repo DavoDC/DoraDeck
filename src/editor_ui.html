@@ -1411,14 +1411,14 @@ function renderHistory(box, j) {
       h('td', {class: 'n', text: histWhen(r.start).replace(/^\S+ /, '')}),
       h('td', {class: 'n', text: end}),
       h('td', {class: 'res'}, h('span', {class: 'dot', 'aria-hidden': 'true'}), h('span', {text: res})),
-      h('td', {class: 'kind', text: r.kind || ''}),
+      h('td', {class: 'kind', text: (r.kind || '') + (r.floor ? ' \u00b7 ' + r.floor : '')}),
       guessCell(r),
       h('td', {class: 'n', text: r.area_m2 == null ? 'n/a' : Math.round(r.area_m2) + ' m²'}),
       h('td', {class: 'n', text: r.minutes == null ? 'n/a' : durText(r.minutes)}),
       h('td', {class: 'note', text: note})));
   }
   var th = function (t, c) { return h('th', {scope: 'col', class: c || '', text: t}); };
-  box.appendChild(h('table', {class: 'htab'}, h('thead', {}, h('tr', {}, th('Day'), th('Start', 'n'), th('End', 'n'), th('Result'), th('Type'), h('th', {scope: 'col', title: 'Italic rooms are a guess: the schedule task that started at this time. Runs with no matching task show nothing.'}, 'Rooms ', h('small', {class: 'hint', text: 'guessed from schedule'})), th('Area', 'n'), th('Duration', 'n'), th('Blocked rooms'))), tb));
+  box.appendChild(h('table', {class: 'htab'}, h('thead', {}, h('tr', {}, th('Day'), th('Start', 'n'), th('End', 'n'), th('Result'), h('th', {scope: 'col', title: 'The floor comes from the map stamp Home Assistant keeps for each floor, so only runs DoraDeck has seen since then show one.'}, 'Type'), h('th', {scope: 'col', title: 'Italic rooms are a guess: the schedule task that started at this time. Runs with no matching task show nothing.'}, 'Rooms ', h('small', {class: 'hint', text: 'guessed from schedule'})), th('Area', 'n'), th('Duration', 'n'), th('Blocked rooms'))), tb));
 }
 function renderSettings() {
   var box = $('settings-body');

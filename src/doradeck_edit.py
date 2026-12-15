@@ -40,6 +40,7 @@ import doradeck_web as web  # noqa: E402
 import dreame_sched as ds  # noqa: E402
 import dreame_write as dw  # noqa: E402
 import edit_core as ec  # noqa: E402
+import floor_stamps as fst  # noqa: E402
 import launcher  # noqa: E402
 import planner  # noqa: E402
 import schedule_snapshots as ss  # noqa: E402
@@ -991,7 +992,20 @@ class EditHandler(BaseHTTPRequestHandler):
             g = ss.guess_rooms(versions, r["timestamp"]) if r.get("kind") != "Whole home" else None
             if g and not g["global"]:
                 r["guess"] = g
+        fst.tag_runs(view["runs"], self._floor_store())
         self._json(200, dict(view, ok=status == "ok", status=status, reason=reason))
+
+    def _floor_store(self):
+        """Every floor stamp seen so far (data/cache/floor_stamps.json), plus the ones the saved-floor cameras show now. Any failure gives what is stored."""
+        if self.fixture or not self.cache_dir:
+            return {}
+        try:
+            src = getattr(self, "states_source", None)
+            states = src() if src else ds.ha_get("/api/states", self.settings)
+            return fst.record(self.cache_dir, fst.camera_stamps(states, self.settings["entity"]))
+        except Exception as e:
+            _warn_throttled("_floor_store", f"floor stamps unavailable: {type(e).__name__}")
+            return fst.load(self.cache_dir)
 
     def _activity(self):
         """Read-only state changes of the last 24 hours for the Overview tab: ONE history GET, cached 60 s in memory. Fixture mode reads nothing."""
