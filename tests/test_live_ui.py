@@ -114,3 +114,9 @@ def test_map_reload_redraws_the_marker_on_top_of_the_labels():
     assert "liveAttach(" in HTML and "liveDraw();" in HTML.split("function liveAttach(")[1].split("}")[0]  # every map render redraws robot and dock
     z = lambda sel: int(re.search(r"z-index:(\d+)", css_rule(sel)).group(1))
     assert z(".robotdot") > z(".mapwrap.own .room .tag")  # label chips can never cover the robot
+
+
+def test_pill_fades_while_the_robot_is_over_it():
+    assert ".livepill.dim{" in HTML  # the robot marker used to hide the TIME figure when it passed the top-left corner
+    mv = HTML.split("function liveMove(")[1].split("\nfunction liveFrame")[0]
+    assert "livePillClear(" in mv and "livePillClear(wrap);" in HTML.split("function liveDraw(")[1]

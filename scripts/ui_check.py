@@ -267,6 +267,10 @@ def map_flow(page, out, robot):
     expect(page.get_by_role("button", name="FirstMap").count() == 1, "floor tab is not shown as FirstMap")
     icon_checks(page, expect, "online")
     label_select_checks(page, expect, out)
+    try:  # the fixture robot sits under the pill: the pill must step aside (a poll redraw re-checks every 2 s)
+        page.wait_for_selector(".mapwrap .livepill.dim", state="attached", timeout=6000)
+    except Exception:
+        expect(False, "progress pill did not fade while the robot was under it")
     page.screenshot(path=str(out / "map-live.png"))
     # the live marker follows the fake read: two inside points extend the trail, a point far outside hides the marker
     def set_robot(x, y):

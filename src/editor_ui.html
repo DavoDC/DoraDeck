@@ -247,6 +247,8 @@ body[data-tab=schedule] .pane,body:not([data-tab=map]) #pane-map,body:not([data-
 .robottrail polyline.case{stroke:#1b2733;stroke-width:4.5}
 .robottrail polyline{fill:none;stroke:#fff;stroke-width:2;stroke-opacity:1;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
 .livepill{position:absolute;top:8px;left:8px;max-width:calc(100% - 64px);z-index:5;pointer-events:none;display:flex;align-items:center;justify-content:center;gap:10px;min-width:140px;box-sizing:border-box;background:rgba(18,23,27,.86);color:#E7EBED;border-radius:999px;padding:4px 12px;font:600 13px/1.2 system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.livepill{transition:opacity .2s}
+.livepill.dim{opacity:.25}
 .livepill .pf{display:flex;flex-direction:column;align-items:flex-start;min-width:46px}
 .livepill .pf i{font:600 10px/1.1 system-ui,sans-serif;font-style:normal;letter-spacing:.06em;text-transform:uppercase;color:#9AA7AE}
 .livepill .pf b{font-weight:700;font-variant-numeric:tabular-nums}
@@ -2189,12 +2191,17 @@ function liveTrailPts(head) {
   if (LIVE.anim && head && pts.length) pts[pts.length - 1] = head;  // the newest point is the gliding head, so the line never runs ahead of the robot
   return pts.map(liveXY).filter(liveInside).map(function (q) { return q.x.toFixed(1) + ',' + q.y.toFixed(1); }).join(' ');
 }
+function livePillClear(wrap) {  // the progress pill steps aside while the robot is under it, so neither hides the other
+  var pill = wrap.querySelector('.livepill'), dot = wrap.querySelector('.robotdot');
+  if (pill && dot) { var pr = pill.getBoundingClientRect(), dr = dot.getBoundingClientRect(); pill.classList.toggle('dim', dr.right > pr.left && dr.left < pr.right && dr.bottom > pr.top && dr.top < pr.bottom); }
+}
 function liveMove(wrap) {  // per frame: move the existing marker, arrow and path head; no DOM rebuild
   var c = liveCur(), q = c && liveXY(c); if (!q || !liveInside(q)) return;
   var dot = wrap.querySelector('.robotdot'), dir = wrap.querySelector('.robotdir'), pls = wrap.querySelectorAll('.robottrail polyline');
   var lx = (q.x / LIVE.w * 100) + '%', ly = (q.y / LIVE.h * 100) + '%';
   if (dot) { dot.style.left = lx; dot.style.top = ly; }
   if (dir) { dir.style.left = lx; dir.style.top = ly; }
+  livePillClear(wrap);
   if (pls.length) { var tp = liveTrailPts(c); Array.prototype.forEach.call(pls, function (e) { e.setAttribute('points', tp); }); }
 }
 function liveFrame() {
@@ -2249,6 +2256,7 @@ function liveDraw() {
     wrap.appendChild(h('div', {class: 'livepill', role: 'status', 'aria-label': say},
       h('span', {class: 'pf', 'aria-hidden': 'true'}, h('i', {text: 'Time'}), h('b', {text: t})),
       h('span', {class: 'pf', 'aria-hidden': 'true'}, h('i', {text: 'Area'}), h('b', {text: a}))));
+    livePillClear(wrap);
   }
 }
 function liveSmoothArea(prev, raw) {  // the shown area never drops within a run; a fall of more than 2 m² means a new run
