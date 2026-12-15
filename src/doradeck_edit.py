@@ -37,6 +37,7 @@ import activity_merge as am  # noqa: E402
 import app_icon  # noqa: E402
 import atomic_io  # noqa: E402
 import doradeck_web as web  # noqa: E402
+import collector  # noqa: E402
 import dreame_sched as ds  # noqa: E402
 import dreame_write as dw  # noqa: E402
 import edit_core as ec  # noqa: E402
@@ -993,6 +994,8 @@ class EditHandler(BaseHTTPRequestHandler):
             if g and not g["global"]:
                 r["guess"] = g
         fst.tag_runs(view["runs"], self._floor_store())
+        if self.cache_dir and not self.fixture:
+            collector.apply_records(view["runs"], collector.load_runs(self.cache_dir))
         fst.infer_from_rooms(view["runs"], load_names(self.cache_dir)["floors"] if self.cache_dir and not self.fixture else {})
         self._json(200, dict(view, ok=status == "ok", status=status, reason=reason))
 
@@ -1891,6 +1894,8 @@ def main(argv):
         subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--launch", "--no-browser", "--port", str(args.port)],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if not args.fixture:
+        collector.start(srv.RequestHandlerClass.states_source, CACHE_DIR, settings["entity"])  # keeps floor stamps, events and per-run records while the app runs
     if args.watch:
         threading.Thread(target=watch_source, args=(reload_self,), daemon=True).start()
     if not args.no_tray and tray.requested():
