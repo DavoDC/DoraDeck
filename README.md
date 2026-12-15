@@ -41,7 +41,7 @@ DoraDeck does not talk to the robot or the Dreame cloud itself. It talks to your
 
 You need Python, Home Assistant, and the Tasshack Dreame Vacuum integration installed first. The full walkthrough from nothing to a working page is in [docs/Setup.md](docs/Setup.md). Commands, tabs and reminders are in [docs/Usage.md](docs/Usage.md).
 
-To look around without a robot, run the offline demo: `python src/doradeck_edit.py --fixture tests/fixtures/ha_state_sample.json`.
+To look around without a robot, run the offline demo: `python src/doradeck_edit.py --fixture tests/fixtures/ha_state_sample.json`. The editor opens in your browser on port 8478.
 
 ## Safety
 
