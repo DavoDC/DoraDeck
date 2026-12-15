@@ -287,3 +287,17 @@ def test_gitignore_lists_the_real_allowlist():
 def test_bind_stays_loopback(tmp_path):
     with pytest.raises(ValueError):
         ed.make_server("0.0.0.0", 0, SETTINGS, str(FIXTURE), transport=FakeTransport(False), snapshot_dir=tmp_path)
+
+
+# ---- hardening from the deep-dive audit -------------------------------------------------------
+
+def test_login_match_ignores_case():
+    from tailnet_guard import classify
+    h = {"Host": f"{SERVE_HOST}:8478", "X-Forwarded-For": TAIL_IP, "Tailscale-User-Login": OWNER.upper()}
+    assert classify(h, "127.0.0.1", [OWNER], port=8478) == "tailnet"
+
+
+def test_tailnet_post_without_origin_still_needs_csrf(srv):
+    port = srv.server_address[1]
+    code, body = raw(srv, "POST", "/api/clear-order", serve_headers(port), body={})
+    assert code == 403 and "CSRF" in body

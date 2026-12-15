@@ -110,7 +110,7 @@ def classify(headers, peer_ip, allowlist, port=None):
     if any(_values(headers, h) for h in REFUSED_ON_TAILNET):
         return None
     logins = _values(headers, "Tailscale-User-Login")
-    if len(logins) != 1 or not allowlist or logins[0] not in allowlist:
+    if len(logins) != 1 or not allowlist or logins[0].strip().lower() not in {a.strip().lower() for a in allowlist}:
         return None
     return "tailnet"
 
