@@ -39,7 +39,7 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .mapwrap.ready img{opacity:1}
 .mapwrap img{filter:saturate(.7) brightness(.98)}
 .mapwrap .room .tag{display:none}
-.mapwrap.own .room .tag{display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(14,18,24,.94);color:#fff;border-radius:999px;padding:2px 9px;font-size:15px;line-height:1.25;box-shadow:0 0 0 2px #fff;font-weight:700;white-space:nowrap}
+.mapwrap.own .room .tag{display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(var(--lk,1));background:rgba(14,18,24,.94);color:#fff;border-radius:999px;padding:2px 9px;font-size:15px;line-height:1.25;box-shadow:0 0 0 2px #fff;font-weight:700;white-space:nowrap}
 .mapwrap.own .room .tag{border-radius:16px;text-align:center}
 /* only the label chip selects a room: the room box is a click-through layout frame (keyboard still reaches the button) */
 .mapwrap .room{pointer-events:none}
@@ -240,11 +240,12 @@ body[data-tab=schedule] .pane,body:not([data-tab=map]) #pane-map,body:not([data-
 .robotdot{position:absolute;width:12px;min-width:10px;max-width:60px;aspect-ratio:1;transform:translate(-50%,-50%);pointer-events:none;z-index:8}
 .robotdir{position:absolute;width:30px;aspect-ratio:1;transform:translate(-50%,-50%);pointer-events:none;z-index:8}
 .robotdir svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 1px rgba(27,39,51,.7))}
-.mapwrap.own .room .tag{transition:opacity .25s}.mapwrap.own .room .tag.under{opacity:.3}
+.mapwrap.own .room .tag{transition:opacity .25s}.mapwrap.own .room .tag.under{opacity:.22}
 .robotdot svg,.dockicon svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 1px rgba(27,39,51,.6))}
 .dockicon{position:absolute;width:18px;height:18px;transform:translate(-50%,-50%);pointer-events:none;z-index:4}
 .robottrail{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:7}
-.robottrail polyline{fill:none;stroke:#fff;stroke-width:1.5;stroke-opacity:.55;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
+.robottrail polyline.case{stroke:#1b2733;stroke-width:4.5}
+.robottrail polyline{fill:none;stroke:#fff;stroke-width:2;stroke-opacity:1;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
 .livepill{position:absolute;top:8px;left:8px;max-width:calc(100% - 64px);z-index:5;pointer-events:none;display:flex;align-items:center;justify-content:center;gap:10px;min-width:140px;box-sizing:border-box;background:rgba(18,23,27,.86);color:#E7EBED;border-radius:999px;padding:4px 12px;font:600 13px/1.2 system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
 .livepill .pf{display:flex;flex-direction:column;align-items:flex-start;min-width:46px}
 .livepill .pf i{font:600 10px/1.1 system-ui,sans-serif;font-style:normal;letter-spacing:.06em;text-transform:uppercase;color:#9AA7AE}
@@ -1537,7 +1538,7 @@ function renderMap(m, floor) {  // floor: null for the live floor, else the save
       }
       it.forEach(clamp); if (!moved) break;
     }
-    it.forEach(function (a, k) { a.t.style.transform = 'translate(calc(-50% + ' + (a.x - o[k].x) + 'px), calc(-50% + ' + (a.y - o[k].y) + 'px))'; });
+    it.forEach(function (a, k) { a.t.style.transform = 'translate(calc(-50% + ' + (a.x - o[k].x) + 'px), calc(-50% + ' + (a.y - o[k].y) + 'px)) scale(var(--lk,1))'; });
   }
   if (window.ResizeObserver) new ResizeObserver(layoutTags).observe(wrap);
   setTimeout(layoutTags, 0);
@@ -1550,6 +1551,7 @@ function renderMap(m, floor) {  // floor: null for the live floor, else the save
     T.x = Math.min(0, Math.max(vw * (1 - T.k), T.x)); T.y = Math.min(0, Math.max(vh * (1 - T.k), T.y));
     wrap.style.transform = T.k === 1 ? '' : 'translate(' + T.x + 'px,' + T.y + 'px) scale(' + T.k + ')';
     view.classList.toggle('zoomed', T.k > 1);
+    wrap.style.setProperty('--lk', Math.pow(T.k, -0.75).toFixed(3));  // zoomed in, labels grow slower than the map so they cover less of it
     bIn.disabled = T.k >= MAXK; bOut.disabled = bFit.disabled = T.k <= 1;
   }
   function zoomAt(f, cx, cy) { var k2 = Math.min(MAXK, Math.max(1, T.k * f)), r = k2 / T.k; T.x = cx - (cx - T.x) * r; T.y = cy - (cy - T.y) * r; T.k = k2; apply(); }
@@ -2173,7 +2175,7 @@ function liveGlide(prev, j) {
 }
 function dirSvg() {  // a chevron pointing right (rotated to the direction of travel), sitting just outside the puck
   return svgEl('svg', {viewBox: '0 0 100 100', 'aria-hidden': 'true'}, [
-    svgEl('path', {d: 'M62 28 L88 50 L62 72', fill: 'none', stroke: '#fff', 'stroke-width': 11, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'}),
+    svgEl('path', {d: 'M62 28 L88 50 L62 72', fill: 'none', stroke: '#fff', 'stroke-width': 9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'}),
     svgEl('path', {d: 'M62 28 L88 50 L62 72', fill: 'none', stroke: '#1b2733', 'stroke-width': 4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'})]);
 }
 function liveDirDeg() {  // screen angle of the direction of travel while a glide is fresh, else null
@@ -2189,18 +2191,20 @@ function liveTrailPts(head) {
 }
 function liveMove(wrap) {  // per frame: move the existing marker, arrow and path head; no DOM rebuild
   var c = liveCur(), q = c && liveXY(c); if (!q || !liveInside(q)) return;
-  var dot = wrap.querySelector('.robotdot'), dir = wrap.querySelector('.robotdir'), pl = wrap.querySelector('.robottrail polyline');
+  var dot = wrap.querySelector('.robotdot'), dir = wrap.querySelector('.robotdir'), pls = wrap.querySelectorAll('.robottrail polyline');
   var lx = (q.x / LIVE.w * 100) + '%', ly = (q.y / LIVE.h * 100) + '%';
   if (dot) { dot.style.left = lx; dot.style.top = ly; }
   if (dir) { dir.style.left = lx; dir.style.top = ly; }
-  if (pl) pl.setAttribute('points', liveTrailPts(c));
+  if (pls.length) { var tp = liveTrailPts(c); Array.prototype.forEach.call(pls, function (e) { e.setAttribute('points', tp); }); }
   var now = performance.now();
   if (dot && now - (LIVE.fadeAt || 0) > 200) {  // a label under the robot fades so the robot is never hidden and the label never lost
     LIVE.fadeAt = now;
-    var r = dot.getBoundingClientRect();
+    var r = dot.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
+    var pts = LIVE.trail.map(liveXY).filter(liveInside).map(function (u) { return {x: wr.left + u.x / LIVE.w * wr.width, y: wr.top + u.y / LIVE.h * wr.height}; });
     Array.prototype.forEach.call(wrap.querySelectorAll('.room .tag'), function (t) {
       var b = t.getBoundingClientRect();
-      t.classList.toggle('under', r.right > b.left && r.left < b.right && r.bottom > b.top && r.top < b.bottom);
+      var hit = r.right > b.left && r.left < b.right && r.bottom > b.top && r.top < b.bottom || pts.some(function (u) { return u.x > b.left && u.x < b.right && u.y > b.top && u.y < b.bottom; });
+      t.classList.toggle('under', hit);  // the path and robot stay solid and on top; the label gives way
     });
   }
 }
@@ -2233,16 +2237,18 @@ function liveDraw() {
     var pts = liveTrailPts(liveCur());
     var svg = document.createElementNS(NS, 'svg'), pl = document.createElementNS(NS, 'polyline');
     svg.setAttribute('class', 'robottrail'); svg.setAttribute('viewBox', '0 0 ' + LIVE.w + ' ' + LIVE.h); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('aria-hidden', 'true');
-    pl.setAttribute('points', pts); svg.appendChild(pl); wrap.appendChild(svg);
+    var cs = document.createElementNS(NS, 'polyline'); cs.setAttribute('class', 'case'); cs.setAttribute('points', pts);
+    pl.setAttribute('points', pts); svg.appendChild(cs); svg.appendChild(pl); wrap.appendChild(svg);
   }
   if (liveInside(LIVE.dock)) wrap.appendChild(h('div', {class: 'dockicon', 'aria-hidden': 'true', style: 'left:' + (LIVE.dock.x / LIVE.w * 100) + '%;top:' + (LIVE.dock.y / LIVE.h * 100) + '%'}, dockSvg()));
   var live = !LIVE.offline && LIVE.pos;  // no live read (offline, or none yet): the robot sits at its last saved position
   var p = live ? liveXY(liveCur()) : LIVE.saved;
-  var rot = liveHeading(live && LIVE.angle != null ? LIVE.angle : (LIVE.saved || {}).a);
+  var md = live ? liveDirDeg() : null;  // while travelling the puck faces its motion (the reported angle jitters)
+  var rot = md != null ? md + 90 : liveHeading(live && LIVE.angle != null ? LIVE.angle : (LIVE.saved || {}).a);
   var dia = Math.max(350 * LIVE.unit, 1);  // the L40 is about 35 cm across, drawn at the map's own scale (never under 10 px: CSS min-width)
   if (liveInside(p)) wrap.appendChild(h('div', {class: 'robotdot', 'aria-hidden': 'true', style: 'left:' + (p.x / LIVE.w * 100) + '%;top:' + (p.y / LIVE.h * 100) + '%;width:' + (dia / LIVE.w * 100) + '%'}, robotSvg(rot)));
   var dd = live ? liveDirDeg() : null;  // the arrow ahead of the robot: which way it is travelling
-  if (dd != null && liveInside(p)) { var ar = h('div', {class: 'robotdir', 'aria-hidden': 'true', style: 'left:' + (p.x / LIVE.w * 100) + '%;top:' + (p.y / LIVE.h * 100) + '%;width:' + (dia * 2.6 / LIVE.w * 100) + '%'}, dirSvg()); ar.firstChild.style.transform = 'rotate(' + dd.toFixed(1) + 'deg)'; wrap.appendChild(ar); }
+  if (dd != null && liveInside(p)) { var ar = h('div', {class: 'robotdir', 'aria-hidden': 'true', style: 'left:' + (p.x / LIVE.w * 100) + '%;top:' + (p.y / LIVE.h * 100) + '%;width:' + (dia * 2.1 / LIVE.w * 100) + '%'}, dirSvg()); ar.firstChild.style.transform = 'rotate(' + dd.toFixed(1) + 'deg)'; wrap.appendChild(ar); }
   if (LIVE.offline) return;  // robot unreachable: no pill, and no error banner
   if (LIVE_MOVING.indexOf(LIVE.state) >= 0) {
     var t = LIVE.cleaning_time == null ? 'n/a' : Math.round(LIVE.cleaning_time) + ' min';
