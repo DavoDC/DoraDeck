@@ -178,7 +178,7 @@ def make_map_server(fixture, out):
     srv = doradeck_edit.make_server("127.0.0.1", 0, settings, None, transport=FakeTransport(), loader=lambda: state,
                                     log_dir=str(out / "logs"), snapshot_dir=str(out / "snapshots"), map_source=synthetic_map,
                                     maps_source=lambda: floors, saved_source=lambda k: offline_saved(state) if state['state'] == 'unavailable' else synthetic_map(),
-                                    cache_dir=str(out / 'cache'))
+                                    cache_dir=out / 'cache')
     return srv, state
 
 
