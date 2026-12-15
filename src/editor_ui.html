@@ -34,12 +34,12 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .pane{margin:24px 20px;max-width:720px}
 .pane.mappane{max-width:none}
 #pane-settings,#pane-table{max-width:none}
-.mapwrap{position:relative;display:inline-block;max-width:100%;transform-origin:0 0;will-change:transform;border:1px solid var(--rule);background:#D5DCE0}
+.mapwrap{position:relative;display:inline-block;max-width:100%;transform-origin:0 0;border:1px solid var(--rule);background:#D5DCE0}
 .mapwrap img{display:block;width:auto;height:auto;max-width:100%;max-height:max(240px,calc((100vh - 270px) / var(--ui)));opacity:0}
 .mapwrap.ready img{opacity:1}
 .mapwrap img{filter:saturate(.7) brightness(.98)}
 .mapwrap .room .tag{display:none}
-.mapwrap.own .room .tag{display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(var(--lk,1));background:rgba(14,18,24,.94);color:#fff;border-radius:999px;padding:2px 9px;font-size:15px;line-height:1.25;box-shadow:0 0 0 2px #fff;font-weight:700;white-space:nowrap}
+.mapwrap.own .room .tag{display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(var(--lk,1));background:rgba(14,18,24,.62);color:#fff;z-index:5;text-shadow:0 1px 2px #000;border-radius:999px;padding:2px 9px;font-size:15px;line-height:1.25;box-shadow:0 0 0 2px #fff;font-weight:700;white-space:nowrap}
 .mapwrap.own .room .tag{border-radius:16px;text-align:center}
 /* only the label chip selects a room: the room box is a click-through layout frame (keyboard still reaches the button) */
 .mapwrap .room{pointer-events:none}
@@ -240,10 +240,9 @@ body[data-tab=schedule] .pane,body:not([data-tab=map]) #pane-map,body:not([data-
 .robotdot{position:absolute;width:12px;min-width:10px;max-width:60px;aspect-ratio:1;transform:translate(-50%,-50%);pointer-events:none;z-index:8}
 .robotdir{position:absolute;width:30px;aspect-ratio:1;transform:translate(-50%,-50%);pointer-events:none;z-index:8}
 .robotdir svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 1px rgba(27,39,51,.7))}
-.mapwrap.own .room .tag{transition:opacity .25s}.mapwrap.own .room .tag.under{opacity:.22}
 .robotdot svg,.dockicon svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 1px rgba(27,39,51,.6))}
 .dockicon{position:absolute;width:18px;height:18px;transform:translate(-50%,-50%);pointer-events:none;z-index:4}
-.robottrail{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:7}
+.robottrail{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:4}
 .robottrail polyline.case{stroke:#1b2733;stroke-width:4.5}
 .robottrail polyline{fill:none;stroke:#fff;stroke-width:2;stroke-opacity:1;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
 .livepill{position:absolute;top:8px;left:8px;max-width:calc(100% - 64px);z-index:5;pointer-events:none;display:flex;align-items:center;justify-content:center;gap:10px;min-width:140px;box-sizing:border-box;background:rgba(18,23,27,.86);color:#E7EBED;border-radius:999px;padding:4px 12px;font:600 13px/1.2 system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -2196,17 +2195,6 @@ function liveMove(wrap) {  // per frame: move the existing marker, arrow and pat
   if (dot) { dot.style.left = lx; dot.style.top = ly; }
   if (dir) { dir.style.left = lx; dir.style.top = ly; }
   if (pls.length) { var tp = liveTrailPts(c); Array.prototype.forEach.call(pls, function (e) { e.setAttribute('points', tp); }); }
-  var now = performance.now();
-  if (dot && now - (LIVE.fadeAt || 0) > 200) {  // a label under the robot fades so the robot is never hidden and the label never lost
-    LIVE.fadeAt = now;
-    var r = dot.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
-    var pts = LIVE.trail.map(liveXY).filter(liveInside).map(function (u) { return {x: wr.left + u.x / LIVE.w * wr.width, y: wr.top + u.y / LIVE.h * wr.height}; });
-    Array.prototype.forEach.call(wrap.querySelectorAll('.room .tag'), function (t) {
-      var b = t.getBoundingClientRect();
-      var hit = r.right > b.left && r.left < b.right && r.bottom > b.top && r.top < b.bottom || pts.some(function (u) { return u.x > b.left && u.x < b.right && u.y > b.top && u.y < b.bottom; });
-      t.classList.toggle('under', hit);  // the path and robot stay solid and on top; the label gives way
-    });
-  }
 }
 function liveFrame() {
   LIVE.raf = 0;
@@ -2221,6 +2209,7 @@ function liveApply(j) {
   liveGlide(prevPos, j);
   LIVE.pillArea = LIVE_MOVING.indexOf(j.state) < 0 ? null : liveSmoothArea(LIVE.pillArea, j.cleaned_area);  // a run ended: forget the shown figure
   if (LIVE_MOVING.indexOf(j.state) < 0 || j.state === 'paused') LIVE.trail = [];  // the path clears once the robot leaves cleaning or returning
+  else if (Array.isArray(j.trail) && j.trail.length) LIVE.trail = j.trail.slice(-TRAIL_MAX);  // the server holds the run's path, so a reload keeps it
   else if (LIVE.pos && (!LIVE.cal || liveInside(liveXY(LIVE.pos)))) {  // before the map loads (no calib yet) keep the point; liveDraw filters it
     var last = LIVE.trail[LIVE.trail.length - 1];
     if (!last || last.x !== LIVE.pos.x || last.y !== LIVE.pos.y) LIVE.trail.push({x: LIVE.pos.x, y: LIVE.pos.y});

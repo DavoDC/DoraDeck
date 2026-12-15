@@ -313,6 +313,12 @@ def erase_discs(png, discs, pad=2):
         if not ring.any():
             continue
         px = sub[ring].astype(int)
+        core = sub[(d2 <= max(4, r - 8) ** 2) & (sub[..., 3] > 0)].astype(int)  # a baked icon has a flat core of ONE colour that the surroundings lack
+        if len(core) == 0:
+            continue
+        cols, cnt = np.unique(core, axis=0, return_counts=True)
+        if cnt.max() < 0.85 * len(core) or (np.abs(px - cols[cnt.argmax()]).sum(axis=1) == 0).mean() > 0.25:
+            continue  # no icon here (the camera stopped baking the robot): painting would gouge a fake disc out of the map
         med = np.median(px, axis=0)
         fill = px[np.abs(px - med).sum(axis=1).argmin()]  # the ring pixel nearest the median, so no new blended colour appears
         sub[(d2 <= r * r) & (sub[..., 3] > 0)] = fill.astype(np.uint8)

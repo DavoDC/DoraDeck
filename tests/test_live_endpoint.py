@@ -19,7 +19,7 @@ SETTINGS = {"url": "http://127.0.0.1:1", "token": "test-token-XYZ-123", "entity"
 VACUUM_PATH = "/api/states/vacuum.dora_l40"
 CAMERA_PATH = "/api/states/camera.dora_l40_map"
 CAM_ATTRS = {"vacuum_position": {"x": -2902, "y": -862, "a": 216}, "charger_position": {"x": 340, "y": 86, "a": 188}}
-KEYS = {"ok", "state", "cleaning_time", "cleaned_area", "robot_position", "robot_angle", "charger_position", "generated_at"}
+KEYS = {"ok", "state", "cleaning_time", "cleaned_area", "robot_position", "robot_angle", "charger_position", "generated_at", "trail"}
 
 
 def fake_ha(calls, flags):
@@ -186,3 +186,13 @@ def test_fixture_mode_answers_with_no_network(tmp_path, monkeypatch):
         stop(srv)
     assert status == 200 and out["ok"] is True and out["state"] == "docked"
     assert out["robot_position"] is None and out["charger_position"] is None
+
+
+def test_trail_survives_between_reads_and_ends_with_the_run():
+    import doradeck_edit as de
+    del de._trail[:]
+    a = de.track_trail({"state": "cleaning", "robot_position": {"x": 1, "y": 2}})
+    b = de.track_trail({"state": "cleaning", "robot_position": {"x": 1, "y": 2}})  # same point: not added twice
+    c = de.track_trail({"state": "cleaning", "robot_position": {"x": 3, "y": 4}})
+    assert len(a["trail"]) == 1 and len(b["trail"]) == 1 and c["trail"] == [{"x": 1, "y": 2}, {"x": 3, "y": 4}]
+    assert de.track_trail({"state": "docked", "robot_position": None})["trail"] == []

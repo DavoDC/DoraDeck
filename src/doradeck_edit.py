@@ -214,6 +214,22 @@ def live_read(settings):
     return live_payload(vacuum, cam, datetime.now().isoformat(timespec="seconds"))
 
 
+TRAIL_KEEP = 200
+_trail = []  # the run's robot path, kept here so a page reload keeps it (the browser used to be the only holder)
+
+
+def track_trail(payload):
+    """Add the robot's position to the run's path while it cleans or returns; the path ends with the run. Adds payload["trail"]."""
+    pos = payload.get("robot_position")
+    if payload.get("state") not in ("cleaning", "returning"):
+        del _trail[:]
+    elif pos and (not _trail or _trail[-1] != pos):
+        _trail.append({"x": pos["x"], "y": pos["y"]})
+        del _trail[:-TRAIL_KEEP]
+    payload["trail"] = list(_trail)
+    return payload
+
+
 def active_floor_name(attrs):
     return (attrs or {}).get("selected_map") or CURRENT_NAME
 
@@ -1732,7 +1748,7 @@ def make_server(host, port, settings, fixture, transport=None, snapshot_dir=None
         "maps_source": staticmethod(maps_source or keyed_cached(failure_remembered(lambda _k: list_maps(settings, states)))),
         "states_source": staticmethod(states),
         "saved_source": staticmethod(saved_source or keyed_cached(lambda k: camera_map(settings, k))),
-        "live_source": staticmethod(keyed_cached(lambda _k: live_read(settings), LIVE_READ_TTL)),
+        "live_source": staticmethod(keyed_cached(lambda _k: track_trail(live_read(settings)), LIVE_READ_TTL)),
         "cache_dir": cache_dir,
         "loader": staticmethod(loader) if loader else None,  # a bare function would bind as a method
         "transport": transport if transport is not None else (OfflineTransport() if fixture else dw.ContainerTransport()),

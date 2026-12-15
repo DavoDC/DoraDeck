@@ -94,5 +94,6 @@ def test_robot_glides_polls_fast_and_stays_above_labels():
     assert "requestAnimationFrame" in HTML and "function liveGlide" in HTML and "robotdir" in HTML
     assert "LIVE_FAST = 2000" in HTML
     assert int(re.search(r"z-index:(\d+)", css_rule(".robotdot")).group(1)) > 5
-    assert int(re.search(r"z-index:(\d+)", css_rule(".robottrail")).group(1)) > 5
+    assert int(re.search(r"z-index:(\d+)", css_rule(".robottrail")).group(1)) < int(re.search(r"z-index:(\d+)", css_rule(".robotdot")).group(1))  # the path lies under the translucent labels, the robot over them
+    assert "j.trail" in HTML  # the run's path comes from the server, so a reload keeps it
     assert "LIVE_READ_TTL = 1" in (ROOT / "src" / "doradeck_edit.py").read_text(encoding="utf-8")

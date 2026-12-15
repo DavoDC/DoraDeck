@@ -81,3 +81,15 @@ def test_disc_radius_follows_the_map_scale():
     layout = ec.map_layout(dict(cam(vacuum_position={"x": 0, "y": 0}), calibration_points=far))
     (_, _, r), = ec.map_icon_discs(layout)
     assert r == 58  # twice the measured 29 px at 80 px per 1000 units
+
+
+def test_no_baked_disc_means_nothing_is_painted():
+    """The camera no longer bakes the robot icon: a hatched, mixed region at the robot's position must stay as it is (a fake disc was gouged there)."""
+    a = np.zeros((300, 300, 4), np.uint8)
+    a[...] = (200, 200, 200, 255)
+    a[::2, ::2] = (172, 172, 172, 255)  # the hatched floor
+    a[:, 150:] = (184, 227, 255, 255)   # a room edge through the robot's spot
+    buf = io.BytesIO()
+    Image.fromarray(a, "RGBA").save(buf, "PNG")
+    png = buf.getvalue()
+    assert ec.erase_discs(png, [(150, 150, 29)]) == png
