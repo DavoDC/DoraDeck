@@ -9,7 +9,6 @@ Your Dreame robot vacuum on one clear page. DoraDeck is a free, local dashboard 
 ## Why you will want it
 
 - **One page for the whole robot.** Status, battery, map, per-room settings, cleaning history and schedule in one local page and a tray icon, instead of hopping between app screens and Home Assistant cards.
-- **Clearer than the stock cards.** A readable week, a room table and a day-by-day history, built for a desktop screen.
 - **See the real schedule.** The robot keeps its schedule as one cryptic string. DoraDeck decodes it into a week with room names, times and next run.
 - **Edit with a safety net.** Add, change or delete tasks in a draft, review the exact difference, then send. If the robot's list changed after you reviewed, nothing is sent.
 - **Plan the week for you.** It measures each room on the robot's map and balances the week by minutes.
