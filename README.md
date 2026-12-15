@@ -92,4 +92,6 @@ Nothing is sent to your robot unless you turn sending on. Schedule writes stay r
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+PolyForm Noncommercial 1.0.0. Free to use, study and change for personal and other noncommercial purposes; selling it or using it in a business needs separate permission. See [LICENSE](LICENSE).
+
+Use at your own risk. It is tested and the writes are gated, but you are responsible for your robot. Try the first write as a supervised test.
