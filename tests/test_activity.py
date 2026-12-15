@@ -33,11 +33,11 @@ def test_endpoint_reads_once_then_serves_the_cache(tmp_path, monkeypatch):
     srv.RequestHandlerClass.fixture = False
     srv.RequestHandlerClass._activity_cache = None
     gets = []
-    monkeypatch.setattr(ed.ds, "ha_get", lambda path, settings: gets.append(path) or RAW)
+    monkeypatch.setattr(ed.ds, "ha_get", lambda path, settings: gets.append(path) or ({"attributes": {}} if "cleaning_history" in path else RAW))
     for _ in range(2):
         code, _h, body = call(srv, "GET", "/api/activity")
         assert code == 200 and json.loads(body)["events"][0]["state"] == "docked"
-    assert len(gets) == 1
+    assert len(gets) == 2  # the entity history and the cleaning history sensor, once each; the second call is cached
     srv.shutdown()
 
 
@@ -50,3 +50,35 @@ def test_endpoint_failure_is_503_not_a_crash(tmp_path, monkeypatch):
     monkeypatch.setattr(ed.ds, "ha_get", boom)
     assert call(srv, "GET", "/api/activity")[0] == 503
     srv.shutdown()
+
+
+def test_endpoint_merges_history_runs_and_reports_dock_since(tmp_path, monkeypatch):
+    srv, _ = _server(tmp_path, _state())
+    srv.RequestHandlerClass.fixture = False
+    srv.RequestHandlerClass._activity_cache = None
+    now = ed.datetime.now().astimezone()
+    start = (now - ed.timedelta(hours=3)).timestamp()
+    hist = {"attributes": {"a": {"timestamp": start, "cleaning_time": "30 min", "multiple_cleaning_time": start + 1800}}}
+    docked = [[{"state": "docked", "last_changed": (now - ed.timedelta(hours=23)).isoformat()}]]
+
+    def fake(path, settings):
+        return hist if "cleaning_history" in path else docked
+    monkeypatch.setattr(ed.ds, "ha_get", fake)
+    code, _h, body = call(srv, "GET", "/api/activity")
+    j = json.loads(body)
+    assert code == 200 and any(g.get("src") == "history" and g["state"] == "cleaning" for g in j["segments"])
+    assert j["dock_since"] is not None
+
+
+def test_endpoint_survives_a_failing_history_sensor(tmp_path, monkeypatch):
+    srv, _ = _server(tmp_path, _state())
+    srv.RequestHandlerClass.fixture = False
+    srv.RequestHandlerClass._activity_cache = None
+
+    def fake(path, settings):
+        if "cleaning_history" in path:
+            raise OSError("down")
+        return RAW
+    monkeypatch.setattr(ed.ds, "ha_get", fake)
+    code, _h, body = call(srv, "GET", "/api/activity")
+    assert code == 200 and json.loads(body)["ok"] is True

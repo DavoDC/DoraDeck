@@ -33,6 +33,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import activity_merge as am  # noqa: E402
 import app_icon  # noqa: E402
 import atomic_io  # noqa: E402
 import doradeck_web as web  # noqa: E402
@@ -41,6 +42,7 @@ import dreame_write as dw  # noqa: E402
 import edit_core as ec  # noqa: E402
 import launcher  # noqa: E402
 import planner  # noqa: E402
+import schedule_snapshots as ss  # noqa: E402
 import tailnet_guard as tg  # noqa: E402
 import tray  # noqa: E402
 
@@ -656,6 +658,11 @@ class EditHandler(BaseHTTPRequestHandler):
         p = web.build_payload(state, self.settings["entity"], "fixture" if self.fixture else "home_assistant")
         attrs = state.get("attributes", {}) or {}
         p["rooms"] = ec.rooms_list(attrs)
+        if not self.fixture and self.cache_dir and not p.get("schedule_missing") and not p.get("offline"):
+            try:
+                ss.record(self.cache_dir, p["tasks"])  # remember the plan of this day for the History tab
+            except OSError as e:
+                sys.stderr.write(f"{datetime.now():%H:%M:%S} schedule snapshot skipped: {type(e).__name__}\n")
         store = load_names(None if self.fixture else self.cache_dir)
         before = json.dumps(store, sort_keys=True)
         ec.learn_attrs(store, attrs)
@@ -924,6 +931,11 @@ class EditHandler(BaseHTTPRequestHandler):
             self._json(503, {"ok": False, "error": f"cannot read the history ({type(e).__name__})"})
             return
         view = probe.history_view(state) if status == "ok" else {"runs": [], "totals": {"area_m2": 0, "minutes": 0, "cycles": 0}}
+        versions = ss.load(self.cache_dir) if self.cache_dir and not self.fixture else []
+        for r in view["runs"]:  # rooms guessed from the schedule of that day; never for a whole-home run
+            g = ss.guess_rooms(versions, r["timestamp"]) if r.get("kind") != "Whole home" else None
+            if g and not g["global"]:
+                r["guess"] = g
         self._json(200, dict(view, ok=status == "ok", status=status, reason=reason))
 
     def _activity(self):
@@ -940,7 +952,14 @@ class EditHandler(BaseHTTPRequestHandler):
         start = now - timedelta(hours=24)
         try:
             raw = ds.ha_get(probe.activity_path(self.settings["entity"], start.isoformat()), self.settings)
-            view = dict(probe.activity_view(raw, now.isoformat()), ok=True, since=start.isoformat())
+            view = probe.activity_view(raw, now.isoformat())
+            try:  # the cleaning history sensor is the record of what the robot did: its runs fill what the entity missed
+                hstate, hstatus, _r = probe.fetch_history(self.settings, self.settings["entity"])
+                runs = am.run_intervals(hstate) if hstatus == "ok" else []
+            except Exception as e:  # history is an extra: the entity-only view still serves
+                sys.stderr.write(f"{datetime.now():%H:%M:%S} activity history merge skipped: {type(e).__name__}\n")
+                runs = []
+            view = dict(am.merge_activity(view, runs, start.isoformat(), now.isoformat()), ok=True, since=start.isoformat())
         except Exception as e:
             sys.stderr.write(f"{datetime.now():%H:%M:%S} activity read failed: {type(e).__name__}: {e}\n")
             self._json(503, {"ok": False, "error": f"cannot read the activity ({type(e).__name__})"})
