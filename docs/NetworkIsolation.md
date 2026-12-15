@@ -18,7 +18,7 @@ A robot vacuum that only supports 2.4 GHz Wi-Fi and has no Ethernet port still n
 ## What isolation does and does not do
 
 - The robot talks to the vendor cloud over the internet, so blocking its internet access would stop app and cloud control. Isolation here is about limiting which local devices the robot can reach, not cutting its internet access.
-- Remote access to a local Home Assistant should go through a private tailnet, not port forwarding.
+- Remote access to a local Home Assistant should go through a private VPN or an authenticating reverse proxy, not port forwarding.
 - Any change to the robot's hardware, such as adding an Ethernet path, can void the warranty. See RobotFacts.md.
 
 ## Worked example: TP-Link TL-WR902AC (hardware V4.40, EU)

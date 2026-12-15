@@ -48,7 +48,7 @@ Local mode is the only route that talks to the robot on the LAN without the vend
 - Docker Desktop does not support host networking for this setup. Use bridge mode and publish the port, for example `ports: ["8123:8123"]`.
 - Bind the published port to loopback (127.0.0.1) if the host is not meant to serve other machines.
 - Home Assistant versions from 2026.11 include HACS as a built-in feature. Check the version before installing HACS by hand.
-- Remote access: use Tailscale Serve on a tailnet-only port. Never use Tailscale Funnel, because it publishes the service to the public internet. Do not set up router port forwarding.
+- Remote access: put Home Assistant behind an authenticating reverse proxy or a private VPN. Never expose it directly to the public internet, and do not set up router port forwarding.
 - Keep Home Assistant's own login enabled.
 - Discovery features may need host networking, so local LAN discovery can fail in bridge mode. A cloud integration does not need LAN discovery.
 
