@@ -524,6 +524,10 @@ def main(argv):
         for name, width in WIDTHS.items():
             page.set_viewport_size({"width": width, "height": 900})
             page.wait_for_timeout(300)
+            sw = page.evaluate("() => document.documentElement.scrollWidth")
+            print(f"{args.page} {name}: scrollWidth={sw} viewport={width}")
+            if name == "phone" and sw > width + 1:
+                problems.append(f"{args.page}: page scrolls sideways at {width}px (scrollWidth {sw})")
             shot = out / f"{args.page}-{name}.png"
             page.screenshot(path=str(shot), full_page=True)
             print("screenshot:", shot)
