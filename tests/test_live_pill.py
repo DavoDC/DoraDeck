@@ -78,3 +78,14 @@ def test_big_drop_means_a_new_run(tmp_path):
 def test_text_is_whole_numbers_from_ten(tmp_path):
     out = run_js([9.94, 10.4, 25.6], tmp_path)
     assert [o[1] for o in out] == ["9.9", "10", "26"]
+
+
+def test_shown_minutes_tick_on_between_reads(tmp_path):
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node not installed")
+    script = tmp_path / "min.js"
+    script.write_text(js_function("liveShownMin") + "\nconsole.log(JSON.stringify(JSON.parse(process.argv[2]).map(function (c) { return liveShownMin(c[0], c[1]); })));\n", encoding="utf-8")
+    res = subprocess.run([node, str(script), json.dumps([[12, 0], [12, 59000], [12, 60000], [12, 600000], [None, 5000]])], capture_output=True, text=True, timeout=30)
+    assert res.returncode == 0, res.stderr
+    assert json.loads(res.stdout) == [12, 12, 13, 13, None]  # whole minutes from HA, +1 once a minute passed with no new value; never more than +1

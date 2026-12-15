@@ -2206,6 +2206,7 @@ function liveFrame() {
 function liveApply(j) {
   var prevPos = liveCur();
   LIVE.offline = false; LIVE.state = j.state; LIVE.pos = j.robot_position || null; LIVE.angle = typeof j.robot_angle === 'number' ? j.robot_angle : null;
+  if (j.cleaning_time !== LIVE.cleaning_time) LIVE.timeAt = Date.now();  // when HA last moved the whole-minute figure
   LIVE.cleaning_time = j.cleaning_time; LIVE.cleaned_area = j.cleaned_area;
   liveGlide(prevPos, j);
   LIVE.pillArea = LIVE_MOVING.indexOf(j.state) < 0 ? null : liveSmoothArea(LIVE.pillArea, j.cleaned_area);  // a run ended: forget the shown figure
@@ -2241,7 +2242,8 @@ function liveDraw() {
   if (dd != null && liveInside(p)) { var ar = h('div', {class: 'robotdir', 'aria-hidden': 'true', style: 'left:' + (p.x / LIVE.w * 100) + '%;top:' + (p.y / LIVE.h * 100) + '%;width:' + (dia * 2.1 / LIVE.w * 100) + '%'}, dirSvg()); ar.firstChild.style.transform = 'rotate(' + dd.toFixed(1) + 'deg)'; wrap.appendChild(ar); }
   if (LIVE.offline) return;  // robot unreachable: no pill, and no error banner
   if (LIVE_MOVING.indexOf(LIVE.state) >= 0) {
-    var t = LIVE.cleaning_time == null ? 'n/a' : Math.round(LIVE.cleaning_time) + ' min';
+    var tm = liveShownMin(LIVE.cleaning_time, Date.now() - (LIVE.timeAt || Date.now()));
+    var t = tm == null ? 'n/a' : tm + ' min';
     var a = LIVE.pillArea == null ? 'n/a' : liveAreaText(LIVE.pillArea) + ' m²';
     var say = 'Cleaning: ' + (LIVE.cleaning_time == null ? 'time not available' : Math.round(LIVE.cleaning_time) + ' min') + ', ' + (LIVE.pillArea == null ? 'area not available' : liveAreaText(LIVE.pillArea) + ' square metres');
     wrap.appendChild(h('div', {class: 'livepill', role: 'status', 'aria-label': say},
@@ -2253,6 +2255,10 @@ function liveSmoothArea(prev, raw) {  // the shown area never drops within a run
   if (raw == null || isNaN(raw)) return prev == null ? null : prev;
   if (prev == null || raw < prev - 2) return raw;
   return Math.max(prev, raw);
+}
+function liveShownMin(min, sinceMs) {  // HA gives whole minutes and updates slowly: tick one on once a minute passes with no new value
+  if (min == null || isNaN(min)) return null;
+  return Math.floor(min) + (sinceMs >= 60000 ? 1 : 0);
 }
 function liveAreaText(v) { return v < 10 ? (Math.floor(v * 10 + 1e-9) / 10).toFixed(1) : String(Math.round(v)); }
 function livePoll() {
