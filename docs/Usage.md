@@ -40,7 +40,7 @@ Run the tests with `python -m pytest -q`.
 - **Map:** the saved or live map. Scroll to zoom, drag to pan, click a room to select it (tick "Select several rooms" for more). Change a room's mode, suction, passes and cleaning order from drop-downs, each behind a confirm dialog. "Start cleaning" runs the selected rooms, but only while the robot is docked and online. Each saved floor can be viewed, and making one active asks first.
 - **Map Table:** one row per room with area, minutes, mode, suction, cycles, per-week count and order. Sort by any column, or set a whole column from its header menu.
 - **Schedule:** the week, Monday first. Add, edit and delete tasks in a draft, review exactly what would change, then send.
-- **History:** every run on the robot's cleaning history sensor, grouped by day, with totals, stop reasons and blocked rooms.
+- **History:** every run on the robot's cleaning history sensor, grouped by day, with totals, stop reasons and blocked rooms. The Floor column names the floor: plain when seen from the floor map stamps (runs since DoraDeck started keeping them), italic when guessed from the scheduled rooms; older whole-home runs show none.
 - **Settings:** a view-only page of the robot's setup, wear, lifetime totals and status. Wi-Fi shows signal strength only, never the network name or address.
 
 ## Reminders
