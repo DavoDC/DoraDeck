@@ -32,7 +32,7 @@ def test_poll_gated_on_document_visibility():
 
 
 def test_poll_intervals_and_backoff_are_the_spec_values():
-    for ms in ("5000", "15000", "30000"):
+    for ms in ("2000", "15000", "30000"):
         assert re.search(r"\b" + ms + r"\b", HTML), ms + " ms interval missing"
 
 

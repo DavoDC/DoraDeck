@@ -170,7 +170,8 @@ CURRENT_NAME = "Current map"
 SAVED_PREFIX = re.compile(r"^(?:.*?saved map)?\s*", re.IGNORECASE)  # drops "<device> Saved Map " too
 MAP_TTL = 30
 LAST_SEEN_REFRESH = 600  # seconds: an unchanged saved floor or map is rewritten once its saved_at is this old (offline 'last seen')
-LIVE_TTL = 5  # seconds one live robot read is reused, so many browser polls cost at most one Home Assistant read per 5 s
+LIVE_TTL = 5  # seconds the shared states read is reused (floor list, room table)
+LIVE_READ_TTL = 1  # seconds one live robot read is reused: Home Assistant changes the position every ~6 s (measured), reads are local and ~30 ms, so a long cache only adds lag
 
 
 def _num(v):
@@ -1731,7 +1732,7 @@ def make_server(host, port, settings, fixture, transport=None, snapshot_dir=None
         "maps_source": staticmethod(maps_source or keyed_cached(failure_remembered(lambda _k: list_maps(settings, states)))),
         "states_source": staticmethod(states),
         "saved_source": staticmethod(saved_source or keyed_cached(lambda k: camera_map(settings, k))),
-        "live_source": staticmethod(keyed_cached(lambda _k: live_read(settings), LIVE_TTL)),
+        "live_source": staticmethod(keyed_cached(lambda _k: live_read(settings), LIVE_READ_TTL)),
         "cache_dir": cache_dir,
         "loader": staticmethod(loader) if loader else None,  # a bare function would bind as a method
         "transport": transport if transport is not None else (OfflineTransport() if fixture else dw.ContainerTransport()),

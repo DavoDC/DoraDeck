@@ -237,10 +237,13 @@ body[data-tab=schedule] .pane,body:not([data-tab=map]) #pane-map,body:not([data-
 .live.off{background:#ef4444}
 .pill.down{border-color:#ef4444;background:#3b1d1d;color:#fecaca}
 .zzz{position:absolute;width:0;height:0;pointer-events:none;z-index:3}
-.robotdot{position:absolute;width:12px;min-width:10px;max-width:60px;aspect-ratio:1;transform:translate(-50%,-50%);pointer-events:none;z-index:4}
+.robotdot{position:absolute;width:12px;min-width:10px;max-width:60px;aspect-ratio:1;transform:translate(-50%,-50%);pointer-events:none;z-index:8}
+.robotdir{position:absolute;width:30px;aspect-ratio:1;transform:translate(-50%,-50%);pointer-events:none;z-index:8}
+.robotdir svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 1px rgba(27,39,51,.7))}
+.mapwrap.own .room .tag{transition:opacity .25s}.mapwrap.own .room .tag.under{opacity:.3}
 .robotdot svg,.dockicon svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 1px rgba(27,39,51,.6))}
 .dockicon{position:absolute;width:18px;height:18px;transform:translate(-50%,-50%);pointer-events:none;z-index:4}
-.robottrail{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:3}
+.robottrail{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:7}
 .robottrail polyline{fill:none;stroke:#fff;stroke-width:1.5;stroke-opacity:.9;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
 .livepill{position:absolute;top:8px;left:8px;max-width:calc(100% - 64px);z-index:5;pointer-events:none;display:flex;align-items:center;justify-content:center;gap:10px;min-width:140px;box-sizing:border-box;background:rgba(18,23,27,.86);color:#E7EBED;border-radius:999px;padding:4px 12px;font:600 13px/1.2 system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
 .livepill .pf{display:flex;flex-direction:column;align-items:flex-start;min-width:46px}
@@ -2107,10 +2110,10 @@ function drawFloor() {  // stale-while-revalidate: the last map of this floor sh
 }
 // Live robot marker: /api/live gives robot units; m.calib (from /api/map) turns them into image pixels, so the marker stays on the map at any size.
 // Polls only while the Map tab is visible and the page is not hidden: 5 s while cleaning, returning or paused, 15 s otherwise, 30 s after a failure.
-var LIVE_FAST = 5000, LIVE_SLOW = 15000, LIVE_BACKOFF = 30000, TRAIL_MAX = 600;
+var LIVE_FAST = 2000, LIVE_SLOW = 15000, LIVE_BACKOFF = 30000, TRAIL_MAX = 600;
 var LIVE_MOVING = ['cleaning', 'returning', 'paused'];
 var LIVE = {saved: null, dock: null, unit: 0.08, timer: 0, wrap: null, cal: null, w: 0, h: 0, trail: [], state: null, pos: null, cleaning_time: null, cleaned_area: null, offline: false};
-function liveStop() { clearTimeout(LIVE.timer); LIVE.timer = 0; }
+function liveStop() { clearTimeout(LIVE.timer); LIVE.timer = 0; if (LIVE.raf) cancelAnimationFrame(LIVE.raf); LIVE.raf = 0; }
 function liveNext(ms) { liveStop(); if (mapTab() && !document.hidden) LIVE.timer = setTimeout(livePoll, ms); }
 function liveKick() { liveStop(); if (mapTab() && !document.hidden) livePoll(); }  // one immediate read, then the normal pace
 function liveXY(pos) {  // the same linear transform as edit_core.map_layout: px = o + vx/s.x*a + vy/s.y*b
@@ -2148,9 +2151,70 @@ function liveAttach(wrap, m, ro) {  // the live floor draws the robot and dock; 
   LIVE.cal = m.calib; LIVE.w = m.w; LIVE.h = m.h; LIVE.saved = m.robot || null; LIVE.dock = m.charger || null; LIVE.unit = m.unit_px || 0.08;
   liveDraw();
 }
+// Smooth motion: Home Assistant only changes the robot position every ~6 s (measured 2026-12-15), so the marker glides from the last
+// sample to the newest over one update interval (it shows the path one sample late, which reads as continuous motion, never as jumps).
+var GLIDE_MIN = 2500, GLIDE_MAX = 8000, GLIDE_DEFAULT = 6000, JUMP_MAX = 4000, DIR_MIN = 120;  // robot units are mm
+function liveCur() {  // the position drawn now, in robot units
+  var a = LIVE.anim; if (!a) return LIVE.pos;
+  var k = Math.min(1, (performance.now() - a.t0) / a.dur);
+  return {x: a.from.x + (a.to.x - a.from.x) * k, y: a.from.y + (a.to.y - a.from.y) * k};
+}
+function liveGlide(prev, j) {
+  var np = LIVE.pos, now = performance.now(), moving = j.state === 'cleaning' || j.state === 'returning';
+  var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!np || !moving || still) { LIVE.anim = null; LIVE.lastChange = 0; return; }
+  var was = LIVE.lastSample;
+  LIVE.lastSample = {x: np.x, y: np.y};
+  if (was && was.x === np.x && was.y === np.y) return;  // same sample: the glide in progress carries on
+  var gap = LIVE.lastChange ? now - LIVE.lastChange : GLIDE_DEFAULT;
+  LIVE.lastChange = now;
+  if (!prev || Math.hypot(np.x - prev.x, np.y - prev.y) > JUMP_MAX) { LIVE.anim = null; return; }  // first sample or a relocation: snap
+  LIVE.anim = {from: {x: prev.x, y: prev.y}, to: {x: np.x, y: np.y}, t0: now, dur: Math.min(GLIDE_MAX, Math.max(GLIDE_MIN, gap))};
+}
+function dirSvg() {  // a chevron pointing right (rotated to the direction of travel), sitting just outside the puck
+  return svgEl('svg', {viewBox: '0 0 100 100', 'aria-hidden': 'true'}, [
+    svgEl('path', {d: 'M62 28 L88 50 L62 72', fill: 'none', stroke: '#fff', 'stroke-width': 11, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'}),
+    svgEl('path', {d: 'M62 28 L88 50 L62 72', fill: 'none', stroke: '#1b2733', 'stroke-width': 4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'})]);
+}
+function liveDirDeg() {  // screen angle of the direction of travel while a glide is fresh, else null
+  var a = LIVE.anim; if (!a || !LIVE.cal || performance.now() - a.t0 > a.dur * 1.5) return null;
+  if (Math.hypot(a.to.x - a.from.x, a.to.y - a.from.y) < DIR_MIN) return null;
+  var q0 = liveXY(a.from), q1 = liveXY(a.to);
+  return Math.atan2(q1.y - q0.y, q1.x - q0.x) * 180 / Math.PI;
+}
+function liveTrailPts(head) {
+  var pts = LIVE.trail.slice();
+  if (LIVE.anim && head && pts.length) pts[pts.length - 1] = head;  // the newest point is the gliding head, so the line never runs ahead of the robot
+  return pts.map(liveXY).filter(liveInside).map(function (q) { return q.x.toFixed(1) + ',' + q.y.toFixed(1); }).join(' ');
+}
+function liveMove(wrap) {  // per frame: move the existing marker, arrow and path head; no DOM rebuild
+  var c = liveCur(), q = c && liveXY(c); if (!q || !liveInside(q)) return;
+  var dot = wrap.querySelector('.robotdot'), dir = wrap.querySelector('.robotdir'), pl = wrap.querySelector('.robottrail polyline');
+  var lx = (q.x / LIVE.w * 100) + '%', ly = (q.y / LIVE.h * 100) + '%';
+  if (dot) { dot.style.left = lx; dot.style.top = ly; }
+  if (dir) { dir.style.left = lx; dir.style.top = ly; }
+  if (pl) pl.setAttribute('points', liveTrailPts(c));
+  var now = performance.now();
+  if (dot && now - (LIVE.fadeAt || 0) > 200) {  // a label under the robot fades so the robot is never hidden and the label never lost
+    LIVE.fadeAt = now;
+    var r = dot.getBoundingClientRect();
+    Array.prototype.forEach.call(wrap.querySelectorAll('.room .tag'), function (t) {
+      var b = t.getBoundingClientRect();
+      t.classList.toggle('under', r.right > b.left && r.left < b.right && r.bottom > b.top && r.top < b.bottom);
+    });
+  }
+}
+function liveFrame() {
+  LIVE.raf = 0;
+  if (!LIVE.wrap || !LIVE.anim || !mapTab() || document.hidden) return;
+  liveMove(LIVE.wrap);
+  if (performance.now() - LIVE.anim.t0 < LIVE.anim.dur) LIVE.raf = requestAnimationFrame(liveFrame);
+}
 function liveApply(j) {
+  var prevPos = liveCur();
   LIVE.offline = false; LIVE.state = j.state; LIVE.pos = j.robot_position || null; LIVE.angle = typeof j.robot_angle === 'number' ? j.robot_angle : null;
   LIVE.cleaning_time = j.cleaning_time; LIVE.cleaned_area = j.cleaned_area;
+  liveGlide(prevPos, j);
   LIVE.pillArea = LIVE_MOVING.indexOf(j.state) < 0 ? null : liveSmoothArea(LIVE.pillArea, j.cleaned_area);  // a run ended: forget the shown figure
   if (LIVE_MOVING.indexOf(j.state) < 0 || j.state === 'paused') LIVE.trail = [];  // the path clears once the robot leaves cleaning or returning
   else if (LIVE.pos && (!LIVE.cal || liveInside(liveXY(LIVE.pos)))) {  // before the map loads (no calib yet) keep the point; liveDraw filters it
@@ -2159,23 +2223,26 @@ function liveApply(j) {
     if (LIVE.trail.length > TRAIL_MAX) LIVE.trail.splice(0, LIVE.trail.length - TRAIL_MAX);
   }
   liveDraw();
+  if (LIVE.anim && !LIVE.raf) LIVE.raf = requestAnimationFrame(liveFrame);
 }
 function liveDraw() {
   var wrap = LIVE.wrap; if (!wrap) return;
-  Array.prototype.forEach.call(wrap.querySelectorAll('.robotdot, .dockicon, .robottrail, .livepill'), function (el) { el.parentNode.removeChild(el); });
+  Array.prototype.forEach.call(wrap.querySelectorAll('.robotdot, .robotdir, .dockicon, .robottrail, .livepill'), function (el) { el.parentNode.removeChild(el); });
   var NS = 'http://www.w3.org/2000/svg';
   if (LIVE.trail.length > 1) {
-    var pts = LIVE.trail.map(liveXY).filter(liveInside).map(function (q) { return q.x.toFixed(1) + ',' + q.y.toFixed(1); }).join(' ');
+    var pts = liveTrailPts(liveCur());
     var svg = document.createElementNS(NS, 'svg'), pl = document.createElementNS(NS, 'polyline');
     svg.setAttribute('class', 'robottrail'); svg.setAttribute('viewBox', '0 0 ' + LIVE.w + ' ' + LIVE.h); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('aria-hidden', 'true');
     pl.setAttribute('points', pts); svg.appendChild(pl); wrap.appendChild(svg);
   }
   if (liveInside(LIVE.dock)) wrap.appendChild(h('div', {class: 'dockicon', 'aria-hidden': 'true', style: 'left:' + (LIVE.dock.x / LIVE.w * 100) + '%;top:' + (LIVE.dock.y / LIVE.h * 100) + '%'}, dockSvg()));
   var live = !LIVE.offline && LIVE.pos;  // no live read (offline, or none yet): the robot sits at its last saved position
-  var p = live ? liveXY(LIVE.pos) : LIVE.saved;
+  var p = live ? liveXY(liveCur()) : LIVE.saved;
   var rot = liveHeading(live && LIVE.angle != null ? LIVE.angle : (LIVE.saved || {}).a);
   var dia = Math.max(350 * LIVE.unit, 1);  // the L40 is about 35 cm across, drawn at the map's own scale (never under 10 px: CSS min-width)
   if (liveInside(p)) wrap.appendChild(h('div', {class: 'robotdot', 'aria-hidden': 'true', style: 'left:' + (p.x / LIVE.w * 100) + '%;top:' + (p.y / LIVE.h * 100) + '%;width:' + (dia / LIVE.w * 100) + '%'}, robotSvg(rot)));
+  var dd = live ? liveDirDeg() : null;  // the arrow ahead of the robot: which way it is travelling
+  if (dd != null && liveInside(p)) { var ar = h('div', {class: 'robotdir', 'aria-hidden': 'true', style: 'left:' + (p.x / LIVE.w * 100) + '%;top:' + (p.y / LIVE.h * 100) + '%;width:' + (dia * 2.6 / LIVE.w * 100) + '%'}, dirSvg()); ar.firstChild.style.transform = 'rotate(' + dd.toFixed(1) + 'deg)'; wrap.appendChild(ar); }
   if (LIVE.offline) return;  // robot unreachable: no pill, and no error banner
   if (LIVE_MOVING.indexOf(LIVE.state) >= 0) {
     var t = LIVE.cleaning_time == null ? 'n/a' : Math.round(LIVE.cleaning_time) + ' min';
