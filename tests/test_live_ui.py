@@ -88,3 +88,11 @@ def test_crop_moves_the_calibration_origin_with_the_robot():
     assert dx > 0 and dy > 0, "the crop did not move anything, so the test proves nothing"
     assert moved["calib"]["o"] == [20 - dx, 20 - dy]
     assert moved["calib"]["a"] == [0, 80] and moved["calib"]["s"] == [1000, 1000]
+
+
+def test_robot_glides_polls_fast_and_stays_above_labels():
+    assert "requestAnimationFrame" in HTML and "function liveGlide" in HTML and "robotdir" in HTML
+    assert "LIVE_FAST = 2000" in HTML
+    assert int(re.search(r"z-index:(\d+)", css_rule(".robotdot")).group(1)) > 5
+    assert int(re.search(r"z-index:(\d+)", css_rule(".robottrail")).group(1)) > 5
+    assert "LIVE_READ_TTL = 1" in (ROOT / "src" / "doradeck_edit.py").read_text(encoding="utf-8")
