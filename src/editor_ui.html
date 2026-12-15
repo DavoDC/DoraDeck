@@ -203,6 +203,7 @@ body[data-tab=schedule] .pane,body:not([data-tab=map]) #pane-map,body:not([data-
 .hitem{margin:0 0 8px}.hitem>summary{list-style:none;cursor:pointer;margin:0}.hitem>summary::-webkit-details-marker{display:none}.hitem>summary:focus-visible{outline:2px solid var(--signal,#f5b800);outline-offset:2px}.hitem[open]>summary{border-radius:10px 10px 0 0;border-bottom-color:transparent}.hitem:not([open])>summary:hover{border-color:var(--mute)}.hfacts{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:0;padding:12px 18px 14px 46px;background:var(--card);border:1px solid var(--rule);border-top:0;border-radius:0 0 10px 10px;font-size:13px}.hfacts dt{color:var(--mute)}.hfacts dd{margin:0}.hfacts .mute{color:var(--mute)}
 .hrun .dot{width:10px;height:10px;border-radius:50%;background:var(--add)}
 .hrun.bad .dot{background:var(--del)}
+td.floor.fguess{font-style:italic;color:var(--mute)}
 .hrun .when{font-weight:600}
 .hrun .when i{display:block;font-style:normal;font-weight:400;color:var(--mute);font-size:13px}
 .hrun .m{min-width:64px;text-align:right}
@@ -1411,14 +1412,15 @@ function renderHistory(box, j) {
       h('td', {class: 'n', text: histWhen(r.start).replace(/^\S+ /, '')}),
       h('td', {class: 'n', text: end}),
       h('td', {class: 'res'}, h('span', {class: 'dot', 'aria-hidden': 'true'}), h('span', {text: res})),
-      h('td', {class: 'kind', text: (r.kind || '') + (r.floor ? ' \u00b7 ' + r.floor : '')}),
+      h('td', {class: 'kind', text: r.kind || ''}),
+      h('td', {class: 'floor' + (r.floor_guess ? ' fguess' : ''), text: r.floor || '', title: r.floor_guess ? 'A guess: the rooms scheduled for this run exist only on this floor.' : ''}),
       guessCell(r),
       h('td', {class: 'n', text: r.area_m2 == null ? 'n/a' : Math.round(r.area_m2) + ' m²'}),
       h('td', {class: 'n', text: r.minutes == null ? 'n/a' : durText(r.minutes)}),
       h('td', {class: 'note', text: note})));
   }
   var th = function (t, c) { return h('th', {scope: 'col', class: c || '', text: t}); };
-  box.appendChild(h('table', {class: 'htab'}, h('thead', {}, h('tr', {}, th('Day'), th('Start', 'n'), th('End', 'n'), th('Result'), h('th', {scope: 'col', title: 'The floor comes from the map stamp Home Assistant keeps for each floor, so only runs DoraDeck has seen since then show one.'}, 'Type'), h('th', {scope: 'col', title: 'Italic rooms are a guess: the schedule task that started at this time. Runs with no matching task show nothing.'}, 'Rooms ', h('small', {class: 'hint', text: 'guessed from schedule'})), th('Area', 'n'), th('Duration', 'n'), th('Blocked rooms'))), tb));
+  box.appendChild(h('table', {class: 'htab'}, h('thead', {}, h('tr', {}, th('Day'), th('Start', 'n'), th('End', 'n'), th('Result'), th('Type'), h('th', {scope: 'col', title: 'Seen from the floor map stamp Home Assistant keeps, or (italic) guessed from the scheduled rooms. Older whole-home runs show none.'}, 'Floor'), h('th', {scope: 'col', title: 'Italic rooms are a guess: the schedule task that started at this time. Runs with no matching task show nothing.'}, 'Rooms ', h('small', {class: 'hint', text: 'guessed from schedule'})), th('Area', 'n'), th('Duration', 'n'), th('Blocked rooms'))), tb));
 }
 function renderSettings() {
   var box = $('settings-body');

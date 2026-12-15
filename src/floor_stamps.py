@@ -1,8 +1,8 @@
 """Which floor a cleaning run was on, for the History tab.
 
 The history sensor has no floor field and Home Assistant's recorder keeps nothing for the map entities, but each saved
-floor's map camera carries an updated_at stamp that moves when the robot runs on that floor (checked: the upstairs
-camera stamp sat 36 s before a whole-home run started, the downstairs one at the end of a room run). Only the latest
+floor's map camera carries an updated_at stamp that moves when the robot runs on that floor (checked: the upper floor
+camera stamp sat 36 s before a whole-home run started, the lower floor one at the end of a room run). Only the latest
 stamp per floor exists, so DoraDeck keeps every stamp it has seen in data/cache/floor_stamps.json and a run is tied to
 the floor whose stamp is nearest its start or end, within WINDOW seconds. Runs from before DoraDeck saw a stamp get no floor.
 Read-only towards the robot; the only write is that small local file.
@@ -67,7 +67,7 @@ def record(cache_dir, stamps):
 
 
 def short_name(name):
-    """'UpstairsMap' shows as 'Upstairs'."""
+    """'UpperMap' shows as 'Upper'."""
     return re.sub(r"(?i)\s*map$", "", str(name)).strip() or str(name)
 
 
@@ -82,4 +82,21 @@ def tag_runs(runs, store):
                 if gap < best:
                     best, floor = gap, name
         r["floor"] = short_name(floor) if floor and best <= WINDOW else None
+    return runs
+
+
+def infer_from_rooms(runs, floors):
+    """A run with no stamped floor but a guessed room list (r['guess']['rooms'], from the schedule) gets the one floor that has
+    every one of those room names; r['floor_guess'] is then True. floors is the name store's {floor: {room id: name}}.
+    A room list that fits two floors, or none, or a whole-home run, stays without a floor."""
+    sets = {fl: {str(n).strip().casefold() for n in (names or {}).values()} for fl, names in (floors or {}).items()}
+    for r in runs:
+        r.setdefault("floor_guess", False)
+        g = r.get("guess")
+        if r.get("floor") or not isinstance(g, dict) or g.get("global"):
+            continue
+        want = {str(x.get("name") if isinstance(x, dict) else x).strip().casefold() for x in g.get("rooms") or []}
+        fits = [fl for fl, have in sets.items() if want and want <= have]
+        if len(fits) == 1:
+            r["floor"], r["floor_guess"] = short_name(fits[0]), True
     return runs

@@ -90,6 +90,8 @@ The map's "Select several rooms" is a small switch under the map, left, in the n
 
 Floor switching: the tab for the floor Dora is on carries a green dot (hover says so) instead of an "Active" word. When viewing the other floor, one quiet line ("Dora is on <floor name>") and a small outlined "Make active" button follow the tabs; the "Nothing starts cleaning" reassurance lives in the button's tooltip and the confirm dialog.
 
+Floor per run (decided 2026-12-15): its own "Floor" column after Type (a separate column scans and sorts better than text glued onto the type). The history sensor has no floor, so DoraDeck keeps every `updated_at` stamp it sees on the saved-floor cameras in `data/cache/floor_stamps.json` (gitignored) and tags a run with the floor whose stamp is nearest its start or end within 10 minutes (`src/floor_stamps.py`). A run with no stamp but a guessed room list (from the schedule) gets the one floor that has all those room names, shown in italic as a guess; a list that fits two floors or none stays blank, and a whole-home run is never inferred from rooms. Weekday and size guessing was rejected: a normal whole-home run looks the same. The page only reads, and the stamp file is the one write.
+
 Lessons: a status field can be a task type, not an outcome (check real values before colouring); a numeric field can be a timestamp (check magnitude before labelling it a count); a constant field is not worth showing.
 
 Result colour: "Done" is a pale green pill, a failed run a pale red pill carrying the stop reason, and a failed row's other cells are tinted faintly red so a bad run reads across the whole row. Pale fills with light text keep contrast on the dark card; the colours are used for result only, never for days.

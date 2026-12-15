@@ -993,6 +993,7 @@ class EditHandler(BaseHTTPRequestHandler):
             if g and not g["global"]:
                 r["guess"] = g
         fst.tag_runs(view["runs"], self._floor_store())
+        fst.infer_from_rooms(view["runs"], load_names(self.cache_dir)["floors"] if self.cache_dir and not self.fixture else {})
         self._json(200, dict(view, ok=status == "ok", status=status, reason=reason))
 
     def _floor_store(self):
