@@ -111,9 +111,9 @@ def test_shape_table_get(srv, sid, build, status, viewer):
     code, body = raw(srv, "GET", "/", build(port))
     assert code == status, sid
     if viewer == "tailnet":
-        assert re.search(r'<span class="pill viewer"[^>]*>tailnet</span>', body), sid
+        assert re.search(r'<span class="pill viewer"[^>]*>remote</span>', body), sid
     elif viewer == "local":
-        assert "tailnet</span>" not in body, sid
+        assert "remote</span>" not in body, sid
 
 
 # ---- POST gates --------------------------------------------------------------------------------

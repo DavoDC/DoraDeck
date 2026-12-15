@@ -916,7 +916,7 @@ class EditHandler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path == "/":
             nonce = secrets.token_urlsafe(16)
-            chip = '<span class="pill viewer" title="Viewed through Tailscale serve">tailnet</span>' if viewer == "tailnet" else ""
+            chip = '<span class="pill viewer" title="Viewed through a trusted remote proxy">remote</span>' if viewer == "tailnet" else ""
             page = (UI_FILE.read_text(encoding="utf-8").replace("{{NONCE}}", nonce).replace("{{CSRF}}", self.csrf)
                     .replace("{{VIEWER}}", chip))
             self._send(200, "text/html; charset=utf-8", page, nonce)
