@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Runs INSIDE the Home Assistant container (python -I). probe and read verified live 2026-12-05; write and delete not yet run.
+"""Runs INSIDE the Home Assistant container (python -I). probe and read verified live 2026-12-05; delete returned correctly live 2026-12-06 (the task id must be a string). Writes stay a supervised test (see the README Status).
 
 Modes:
   probe   read-only: prints which Dreame config entry keys exist (names only, never values),
           and whether the integration's protocol class and its set_property method import.
   read    read-only: prints the raw stored schedule property (siid 8 piid 2).
   write   reads the full new schedule value from stdin and sets siid 8 piid 2 once.
-  delete  reads one task id from stdin and calls the delete action (siid 8 aiid 1). The schedule id piid (7)
-          is a GUESS to verify against dreame/types.py before enabling.
+  delete  reads one task id from stdin and calls the delete action (siid 8 aiid 1). The schedule id piid is 7;
+          the delete call was observed live.
 Credentials come from HA's own stored config entry and are never printed.
 """
 import json
