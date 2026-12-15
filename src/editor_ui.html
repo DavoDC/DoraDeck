@@ -850,17 +850,14 @@ function minsRow(days, reminders, today) {  // one cell per day under the add bu
   });
   return row;
 }
-function remRows(days, reminders, today) {  // one always-visible row per reminder: its day's column holds last done, next date and days left
+function remRows(days, reminders, today) {  // one always-visible row per reminder: just the badge on its day
   return reminders.map(function (r) {
     var st = reminderStatus(r, today), due = st.daysLeft <= 0;
-    var when = st.daysLeft > 0 ? 'in ' + st.daysLeft + ' d' : st.daysLeft === 0 ? 'due today' : 'overdue by ' + (-st.daysLeft) + ' d';
     var row = h('div', {class: 'wrem', title: r.steps});
     days.forEach(function (day) {
       var cell = h('div', {class: 'wremc'});
       if (day === st.day) {
         cell.appendChild(h('div', {class: 'rembadge' + (due ? ' due' : ''), text: r.name + ' day'}));
-        cell.appendChild(h('div', {class: 'remdate' + (due ? ' due' : ''), text: 'next ' + dayLabel(st.next, today, true) + ', ' + when}));
-        cell.appendChild(h('div', {class: 'remdate', text: r.last_done ? 'last ' + dayLabel(fromIso(r.last_done), today, true) + (r.last_guessed ? ' (from history)' : '') : 'last never'}));
       }
       row.appendChild(cell);
     });
