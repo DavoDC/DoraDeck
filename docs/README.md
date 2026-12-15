@@ -13,6 +13,7 @@ Public-safe notes about the Dreame L40 Plus robot vacuum and the tools that talk
 - [ValetudoStatus.md](ValetudoStatus.md): whether the replacement firmware Valetudo supports this model, and the decision rule.
 - [AreaPlanner.md](AreaPlanner.md): how the weekly plan is balanced from room areas measured on the robot map.
 - [DESIGN.md](DESIGN.md): the editor design rules, layout, type, colour and the safety order for buttons that touch the robot.
+- [ThirdPartyNotices.md](ThirdPartyNotices.md): the upstream licence for the Tasshack schedule format.
 - [RelatedProjects.md](RelatedProjects.md): GitHub projects, cards and add-ons related to Dreame robots.
 
 ## Rules for these docs
