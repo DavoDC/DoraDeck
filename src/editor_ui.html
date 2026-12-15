@@ -1338,6 +1338,14 @@ var SETTING_GROUPS = [
     ['rssi', 'Wi-Fi signal', 'dbm'], ['voice_packet_id', 'Voice pack']], 'info'],
   ['Maps', [['map_count', 'Saved maps'], ['maps', 'Names', 'list'], ['dnd', 'Do not disturb', 'list']], 'info']
 ];
+function durText(min) {  // minutes as '45 min', '2h 1m', '1d 5h': short, and a day-long total stays readable
+  var m = Math.round(min);
+  if (m < 60) return m + ' min';
+  if (m < 1440) { var hh = Math.floor(m / 60), mm = m % 60; return hh + 'h' + (mm ? ' ' + mm + 'm' : ''); }
+  var d = Math.floor(m / 1440), h2 = Math.round((m % 1440) / 60);
+  if (h2 === 24) { d += 1; h2 = 0; }
+  return d + 'd' + (h2 ? ' ' + h2 + 'h' : '');
+}
 function settingText(v, kind) {
   if (kind === 'bool') return v ? 'On' : 'Off';
   if (kind === 'pct') return v + '%';
@@ -1375,7 +1383,7 @@ function renderHistory(box, j) {
   }
   var t = j.totals || {};
   function fig(n, unit, label) { return h('div', {}, h('b', {text: String(n)}, unit ? h('small', {text: unit}) : null), h('span', {text: label})); }
-  box.appendChild(h('div', {class: 'hsum'}, fig(t.area_m2 || 0, 'm²', 'Total area'), fig(t.minutes || 0, 'min', 'Duration'), fig(t.cycles || 0, '', 'Cycles')));
+  box.appendChild(h('div', {class: 'hsum'}, fig(t.area_m2 || 0, 'm²', 'Total area'), fig(durText(t.minutes || 0), '', 'Duration'), fig(t.cycles || 0, '', 'Cycles')));
   if (!j.runs.length) { box.appendChild(h('p', {class: 'mapnote', text: 'No cleaning runs recorded yet.'})); return; }
   function guessCell(r) {  // rooms a run most likely cleaned, taken from the schedule that held at its start; styled as a guess
     var g = r.guess, names = g ? (g.rooms || []).map(function (x) { return x.name || roomName(x.id); }).filter(Boolean) : [];
@@ -1395,7 +1403,7 @@ function renderHistory(box, j) {
   function dayCell(g) {  // one merged cell down the left of the day's rows: weekday and date, then the day's totals
     var d = new Date(g.key + 'T12:00:00'), label = isNaN(d) ? g.key : WD[d.getDay()] + ' ' + (d.getMonth() + 1) + '/' + d.getDate();
     return h('th', {class: 'day', scope: 'rowgroup', rowspan: String(g.runs.length)}, h('b', {text: label}),
-      h('span', {text: Math.round(g.area) + ' m²'}), h('span', {text: Math.round(g.min) + ' min'}));
+      h('span', {text: Math.round(g.area) + ' m²'}), h('span', {text: durText(g.min)}));
   }
   var tb = h('tbody');
   days.forEach(function (g) { g.runs.forEach(function (r, i) { addRun(r, i === 0 ? g : null); }); });
@@ -1409,7 +1417,7 @@ function renderHistory(box, j) {
       h('td', {class: 'kind', text: r.kind || ''}),
       guessCell(r),
       h('td', {class: 'n', text: r.area_m2 == null ? 'n/a' : Math.round(r.area_m2) + ' m²'}),
-      h('td', {class: 'n', text: r.minutes == null ? 'n/a' : Math.round(r.minutes) + ' min'}),
+      h('td', {class: 'n', text: r.minutes == null ? 'n/a' : durText(r.minutes)}),
       h('td', {class: 'note', text: note})));
   }
   var th = function (t, c) { return h('th', {scope: 'col', class: c || '', text: t}); };
