@@ -52,9 +52,9 @@ def test_dock_icon_is_a_green_disc_with_a_white_bolt():
     assert re.search(r"width:18px", css_rule(".dockicon"))
 
 
-def test_trail_is_a_white_polyline_capped_at_600_points():
+def test_trail_is_a_white_polyline_capped_at_90_points():
     assert "polyline" in HTML
-    assert re.search(r"TRAIL_MAX\s*=\s*600\b", HTML)
+    assert re.search(r"TRAIL_MAX\s*=\s*90\b", HTML)
     assert "robottrail" in HTML
 
 
