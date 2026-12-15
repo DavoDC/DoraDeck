@@ -2,18 +2,19 @@
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/G2G31WKOCN)
 
-See and edit your Dreame robot vacuum's own cleaning schedule on one clear weekly page. DoraDeck reads the schedule stored on the robot itself, shows it as a readable week, lets you change it, and shows exactly what will change before anything is sent. Built for the Dreame L40 Plus (nicknamed Dora) and anyone running it through Home Assistant.
+Your Dreame robot vacuum on one clear page. DoraDeck is a free, local dashboard for the Dreame L40 Plus (nicknamed Dora) running through Home Assistant: status, map, per-room settings, cleaning history and the weekly schedule together, on a bigger and calmer screen than the phone app. When you change the schedule, it shows exactly what will change before anything is sent.
 
 ![DoraDeck week view showing the robot's schedule](assets/schedule.png)
 
 ## Why you will want it
 
+- **One page for the whole robot.** Status, battery, map, per-room settings, cleaning history and schedule in one local page and a tray icon, instead of hopping between app screens and Home Assistant cards.
+- **Clearer than the stock cards.** A readable week, a room table and a day-by-day history, built for a desktop screen.
 - **See the real schedule.** The robot keeps its schedule as one cryptic string. DoraDeck decodes it into a week with room names, times and next run.
 - **Edit with a safety net.** Add, change or delete tasks in a draft, review the exact difference, then send. If the robot's list changed after you reviewed, nothing is sent.
-- **One page for the whole robot.** Map, per-room settings, cleaning history, battery and status, all from one local page and a tray icon.
 - **Plan the week for you.** It measures each room on the robot's map and balances the week by minutes.
 - **Nothing happens by surprise.** It cannot change your robot until you switch writing on yourself, and every action asks first.
-- **Light and local.** It runs on your own computer and talks only to your own Home Assistant.
+- **Free, light and local.** It runs on your own computer and talks only to your own Home Assistant.
 
 ## A closer look
 
