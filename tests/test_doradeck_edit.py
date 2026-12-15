@@ -887,7 +887,7 @@ TODAY = date(2026, 12, 6)
 def test_reminders_view_cleans_a_valid_entry_and_computes_due_date():
     got = ed.reminders_view([LOFT], TODAY)
     assert got == [{"id": "loft", "name": "Loft", "every_days": 14, "days": ["Sat", "Tue", "Sun"],
-                    "pick": "lightest", "last_done": "2026-12-06", "steps": "Carry Dora up.",
+                    "pick": "lightest", "last_done": "2026-12-06", "steps": "Carry Dora up.", "last_guessed": False,
                     "due_date": "2026-12-20"}]
 
 
@@ -1630,3 +1630,31 @@ def test_page_never_rereads_the_map_sooner_than_home_assistant_catches_up():
     delays = [int(m) for m in re.findall(r"setTimeout\(loadMap,\s*(\d+)\)", html)]
     assert all(d == 0 or d >= 9000 or d == 1000 for d in delays), delays   # 1000 is the busy-table retry; 0 a state flip
     assert "applyOrder" in html and "/api/order-by-frequency" in html
+
+
+def _run(start, kind="Whole home", area=53.0, minutes=121.0):
+    return {"start": start, "kind": kind, "area_m2": area, "minutes": minutes}
+
+
+OPTED = dict(LOFT, from_runs="whole_home")
+
+
+def test_reminder_last_done_follows_a_matching_whole_home_run_on_a_reminder_day():
+    got = ed.reminders_view([OPTED], TODAY, [_run("2026-12-15 16:24")])[0]  # Tue 15 Dec, whole home, 53 m2, 121 min
+    assert got["last_done"] == "2026-12-15" and got["last_guessed"] is True and got["due_date"] == "2026-12-29"
+
+
+def test_reminder_ignores_runs_that_do_not_look_like_the_chore():
+    runs = [_run("2026-12-16 16:24"),                      # Wed: not a reminder day
+            _run("2026-12-15 13:00", kind="Selected rooms"),  # not whole home
+            _run("2026-12-15 16:24", area=0.0, minutes=0.0),  # a failed start that cleaned nothing
+            _run("2026-12-15 16:24", area=12.0, minutes=20.0)]  # too small to be the whole other floor
+    got = ed.reminders_view([OPTED], TODAY, runs)[0]
+    assert got["last_done"] == "2026-12-06" and got["last_guessed"] is False
+
+
+def test_reminder_without_the_opt_in_or_with_a_newer_hand_date_is_untouched():
+    assert ed.reminders_view([LOFT], TODAY, [_run("2026-12-15 16:24")])[0]["last_guessed"] is False
+    newer = dict(OPTED, last_done="2026-12-20")
+    got = ed.reminders_view([newer], TODAY, [_run("2026-12-15 16:24")])[0]
+    assert got["last_done"] == "2026-12-20" and got["last_guessed"] is False

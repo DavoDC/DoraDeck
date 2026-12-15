@@ -83,10 +83,29 @@ def _reminder_date(v):
         return None
 
 
-def reminders_view(raw, today):
+REMINDER_RUN_MIN_AREA = 30.0  # m2: a whole-home run smaller than this was a failed start or a partial clean, not the chore
+REMINDER_RUN_MIN_MINUTES = 60.0
+
+
+def _run_marks_reminder(run, days):
+    """A whole-home run that cleaned a real area on one of the reminder's weekdays. Returns its date or None."""
+    if not isinstance(run, dict) or run.get("kind") != "Whole home":
+        return None
+    if (run.get("area_m2") or 0) < REMINDER_RUN_MIN_AREA or (run.get("minutes") or 0) < REMINDER_RUN_MIN_MINUTES:
+        return None
+    try:
+        d = datetime.strptime(str(run.get("start"))[:10], "%Y-%m-%d").date()
+    except ValueError:
+        return None
+    return d if d.strftime("%a") in days else None
+
+
+def reminders_view(raw, today, runs=None):
     """The cleaned reminders for the page. A bad entry is skipped whole, never shown half-valid.
     due_date is last_done + every_days as ISO, or None when never done. today is the page's reference day;
-    the stored fields do not depend on it, the page works out the next weekday from it."""
+    the stored fields do not depend on it, the page works out the next weekday from it.
+    A reminder with "from_runs": "whole_home" takes its last_done from the newest matching whole-home run in the history
+    when that is newer than the hand-written date (last_guessed is then True); the config file is never written."""
     if not isinstance(raw, list):
         return []
     out = []
@@ -105,6 +124,11 @@ def reminders_view(raw, today):
         if not days:
             continue
         last = _reminder_date(e.get("last_done"))
+        guessed = False
+        if e.get("from_runs") == "whole_home":
+            seen = [d for d in (_run_marks_reminder(r, days) for r in (runs or [])) if d]
+            if seen and (last is None or max(seen) > last):
+                last, guessed = max(seen), True
         try:
             due = (last + timedelta(days=every)).isoformat() if last else None
         except OverflowError:  # a date past year 9999 cannot be a reminder
@@ -116,6 +140,7 @@ def reminders_view(raw, today):
             "days": days,
             "pick": e.get("pick") if e.get("pick") in REMINDER_PICKS else "first",
             "last_done": last.isoformat() if last else None,
+            "last_guessed": guessed,
             "steps": _reminder_text(e.get("steps")),
             "due_date": due,
         })
@@ -702,8 +727,21 @@ class EditHandler(BaseHTTPRequestHandler):
         p["poll_interval"] = POLL_SECONDS
         p["max_tasks"] = ec.MAX_TASKS
         p["build"] = self.build
-        p["reminders"] = reminders_view(load_reminders(), datetime.now().date())
+        raw_rem = load_reminders()
+        runs = self._history_runs() if isinstance(raw_rem, list) and any(isinstance(e, dict) and e.get("from_runs") for e in raw_rem) else []
+        p["reminders"] = reminders_view(raw_rem, datetime.now().date(), runs)
         return p
+
+    def _history_runs(self):
+        """The history runs for a reminder's last-done guess (probe caches the read 30 s); any failure means no runs, never an error."""
+        import probe
+        try:
+            if self.fixture:
+                return []
+            state, status, _ = probe.fetch_history(self.settings, self.settings["entity"])
+            return probe.history_view(state)["runs"] if status == "ok" else []
+        except Exception:
+            return []
 
     def _maps_list(self, saved=_UNREAD):
         if self.fixture:  # no Home Assistant in fixture mode: the one floor the fixture shows
