@@ -103,3 +103,8 @@ def test_label_hover_and_selected_stay_readable_over_the_map():
     assert ".mapwrap.own .room:not(:disabled) .tag:hover" in HTML  # one clear hover state: ring turns to the signal colour
     sel = css_rule(".mapwrap.own .room[aria-pressed=true] .tag")
     assert "color-mix" in sel or "rgba" in sel  # selected stays translucent so the path under it still reads
+
+
+def test_puck_turns_with_the_motion_vector_not_the_jittery_reported_angle():
+    assert "md != null ? md + 90 : liveHeading(" in HTML  # reported angle is only the fallback when the robot is not moving
+    assert "DIR_MIN" in HTML  # tiny moves never flip the direction
