@@ -251,7 +251,27 @@ def remove(exe: str) -> int:
     return EXIT_OK
 
 
-ACTIONS = {"status": status, "apply": apply, "remove": remove}
+def init(exe: str) -> int:
+    """Create config/tailnet.json (gitignored) allowing only this profile's own login. Never overwrites, never prints the login."""
+    if CONFIG_PATH.exists():
+        print(f"{CONFIG_PATH.name} already exists; left as it is.")
+        return EXIT_OK
+    data = _status_json(exe) or {}
+    self_entry = data.get("Self") if isinstance(data.get("Self"), dict) else {}
+    users = data.get("User") if isinstance(data.get("User"), dict) else {}
+    entry = users.get(str(self_entry.get("UserID"))) if self_entry.get("UserID") is not None else None
+    login = entry.get("LoginName") if isinstance(entry, dict) else None
+    if not isinstance(login, str) or "@" not in login:
+        print("Could not read this device's own login from tailscale status (a tagged device has none). "
+              f"Create {CONFIG_PATH.name} by hand from tailnet.example.json.")
+        return EXIT_FAILED
+    CONFIG_PATH.write_text(json.dumps({"allowed_logins": [login]}, indent=2) + "\n", encoding="utf-8")
+    log.info("EVENT=tailnet_init logins=1")
+    print(f"Wrote {CONFIG_PATH.name} with 1 allowed login (the owner of this device).")
+    return EXIT_OK
+
+
+ACTIONS = {"status": status, "apply": apply, "remove": remove, "init": init}
 
 
 def run_action(action: str) -> int:

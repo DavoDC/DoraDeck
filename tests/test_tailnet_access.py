@@ -177,3 +177,29 @@ def test_apply_fails_closed_on_an_unreadable_expected_tailnet_config(monkeypatch
 def test_cli_status_returns_an_exit_code(monkeypatch):
     use(monkeypatch, FakeTailscale())
     assert ta.main(["status"]) == ta.EXIT_OK
+
+
+# init: write the gitignored allowlist from the active profile's own login, never printing it
+OWNER = "owner@example.com"
+INIT_STATUS = {**STATUS, "Self": {**STATUS["Self"], "UserID": 7}, "User": {"7": {"LoginName": OWNER}}}
+
+
+def test_init_writes_the_own_login_and_never_prints_it(monkeypatch, capsys):
+    use(monkeypatch, FakeTailscale(status=INIT_STATUS))
+    assert ta.run_action("init") == ta.EXIT_OK
+    assert json.loads(ta.CONFIG_PATH.read_text(encoding="utf-8")) == {"allowed_logins": [OWNER]}
+    assert OWNER not in capsys.readouterr().out
+
+
+def test_init_never_overwrites_an_existing_file(monkeypatch):
+    ta.CONFIG_PATH.write_text('{"allowed_logins": ["keep@example.com"]}', encoding="utf-8")
+    use(monkeypatch, FakeTailscale(status=INIT_STATUS))
+    assert ta.run_action("init") == ta.EXIT_OK
+    assert "keep@example.com" in ta.CONFIG_PATH.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("status", [STATUS, {**INIT_STATUS, "User": {"7": {"LoginName": "tagged-devices"}}}])
+def test_init_refuses_without_an_email_login_and_writes_nothing(monkeypatch, status):
+    use(monkeypatch, FakeTailscale(status=status))
+    assert ta.run_action("init") == ta.EXIT_FAILED
+    assert not ta.CONFIG_PATH.exists()
