@@ -6,8 +6,8 @@ Modes:
           and whether the integration's protocol class and its set_property method import.
   read    read-only: prints the raw stored schedule property (siid 8 piid 2).
   write   reads the full new schedule value from stdin and sets siid 8 piid 2 once.
-  delete  reads one task id from stdin and calls the delete action (siid 8 aiid 1). The schedule id piid is 7;
-          the delete call was observed live.
+  delete  reads one task id from stdin and calls the delete action (siid 8 aiid 1). The task id goes in piid 3
+          as a string; this was observed live.
 Credentials come from HA's own stored config entry and are never printed.
 """
 import json
