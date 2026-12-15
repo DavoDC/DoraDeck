@@ -37,7 +37,7 @@ def test_tracked_text_has_no_workspace_paths_or_long_tokens():
         if f.name in skip or f.suffix not in (".py", ".md", ".json", ".html", ".bat", ".txt"):
             continue
         text = f.read_text(encoding="utf-8", errors="ignore")
-        assert "PRIVATE_NOTES" not in text, p
+        assert ("Claude" + "_Work" + "space") not in text, p
         assert not re.search(r"eyJ[A-Za-z0-9_-]{30,}", text), p
 
 
