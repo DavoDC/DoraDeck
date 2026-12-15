@@ -108,3 +108,9 @@ def test_label_hover_and_selected_stay_readable_over_the_map():
 def test_puck_turns_with_the_motion_vector_not_the_jittery_reported_angle():
     assert "md != null ? md + 90 : liveHeading(" in HTML  # reported angle is only the fallback when the robot is not moving
     assert "DIR_MIN" in HTML  # tiny moves never flip the direction
+
+
+def test_map_reload_redraws_the_marker_on_top_of_the_labels():
+    assert "liveAttach(" in HTML and "liveDraw();" in HTML.split("function liveAttach(")[1].split("}")[0]  # every map render redraws robot and dock
+    z = lambda sel: int(re.search(r"z-index:(\d+)", css_rule(sel)).group(1))
+    assert z(".robotdot") > z(".mapwrap.own .room .tag")  # label chips can never cover the robot
