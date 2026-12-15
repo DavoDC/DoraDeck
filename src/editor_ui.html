@@ -197,8 +197,8 @@ body[data-tab=schedule] .pane,body:not([data-tab=map]) #pane-map,body:not([data-
 .hsum b small{font-size:15px;font-weight:400;color:var(--mute);margin-left:4px}
 .hsum span{color:var(--mute);font-size:13px}
 .hrun{display:grid;grid-template-columns:14px 1fr auto auto;align-items:center;gap:14px;padding:12px 18px;margin:0 0 8px;background:var(--card);border:1px solid var(--rule);border-radius:10px;font-variant-numeric:tabular-nums}.floorrow{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.multi[hidden]{display:none}.multi{margin:6px 0 0;display:flex;width:max-content;align-items:center;gap:10px;font-size:14px;color:var(--ink);cursor:pointer;user-select:none}.multi input{position:absolute;opacity:0;width:1px;height:1px}.multi .track{width:34px;height:20px;border-radius:10px;background:var(--rule);border:1px solid var(--mute);position:relative;transition:background .15s}.multi .track::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--mute);transition:transform .15s,background .15s}.multi input:checked+.track{background:var(--signal);border-color:var(--signal)}.multi input:checked+.track::after{transform:translateX(14px);background:var(--on-signal,#111)}.multi input:focus-visible+.track{outline:2px solid var(--ink);outline-offset:2px}
-.htab{border-collapse:collapse;width:100%;max-width:980px;background:var(--card);border:1px solid var(--rule);border-radius:10px;overflow:hidden;font-variant-numeric:tabular-nums;font-size:14px}.htab th{text-align:left;font-weight:400;color:var(--mute);font-size:12px;padding:8px 14px;border-bottom:1px solid var(--rule)}.htab td{padding:6px 14px;border-bottom:1px solid var(--rule);white-space:nowrap}.htab tr:last-child td{border-bottom:0}.htab .n{text-align:right}.htab th.n{text-align:right}.htab td.t{color:var(--text,inherit)}.htab th.day{text-align:left;vertical-align:top;padding:10px 14px;width:1%;white-space:nowrap;background:rgba(255,255,255,.05);border-right:1px solid var(--rule);font-weight:400}.htab th.day b{display:block;font-size:14px;color:#fff;margin-bottom:2px}.htab th.day span{display:block;color:var(--mute);font-size:12px}.htab tr.first>*{border-top:2px solid var(--mute)}.htab tbody tr.first:first-child>*{border-top:0}
-.htab td.res span:not(.dot){display:inline-block;padding:2px 10px;border-radius:999px;font-size:13px;background:rgba(150,225,170,.16);color:#a9ebbd}.htab tr.bad td.res span:not(.dot){background:rgba(255,120,120,.18);color:#ffa7a7}.htab tr.bad>td:not(.res){color:#ffd0d0}.htab td.res .dot{display:none}.htab td.rooms{white-space:normal;max-width:240px}.htab td.guess{color:var(--mute);font-style:italic}.htab td.guess small{font-size:11px;opacity:.8}
+.htab{border-collapse:collapse;width:100%;max-width:980px;background:var(--card);border:1px solid var(--rule);border-radius:10px;overflow:hidden;font-variant-numeric:tabular-nums;font-size:14px}.htab th{text-align:left;font-weight:400;color:var(--mute);font-size:12px;padding:8px 14px;border-bottom:1px solid var(--rule)}.htab td{padding:6px 14px;border-bottom:1px solid var(--rule);white-space:nowrap}.htab tr:last-child td{border-bottom:0}.htab .n{text-align:right}.htab th.n{text-align:right}.htab td.t{color:var(--text,inherit)}.htab th.day{text-align:left;vertical-align:top;padding:10px 14px;width:1%;white-space:nowrap;background:rgba(255,255,255,.05);border-right:1px solid var(--rule);font-weight:400}.htab th.day b{display:block;font-size:14px;color:#fff;margin-bottom:2px}.htab th.day span{display:block;color:var(--mute);font-size:12px}.htab tr.first>*{box-shadow:inset 0 2px 0 var(--mute)}.htab tbody tr.first:first-child>*{box-shadow:none}
+.htab td.res span:not(.dot){display:inline-block;padding:2px 10px;border-radius:999px;font-size:13px;background:rgba(150,225,170,.16);color:#a9ebbd}.htab tr.bad td.res span:not(.dot){background:rgba(255,120,120,.18);color:#ffa7a7}.htab tr.bad>td:not(.res){color:#ffd0d0}.htab td.res .dot{display:none}.htab td.rooms{white-space:normal;min-width:190px}.htab td.guess{color:var(--mute);font-style:italic}.htab td.guess small{font-size:11px;opacity:.8}
 .hitem{margin:0 0 8px}.hitem>summary{list-style:none;cursor:pointer;margin:0}.hitem>summary::-webkit-details-marker{display:none}.hitem>summary:focus-visible{outline:2px solid var(--signal,#f5b800);outline-offset:2px}.hitem[open]>summary{border-radius:10px 10px 0 0;border-bottom-color:transparent}.hitem:not([open])>summary:hover{border-color:var(--mute)}.hfacts{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:0;padding:12px 18px 14px 46px;background:var(--card);border:1px solid var(--rule);border-top:0;border-radius:0 0 10px 10px;font-size:13px}.hfacts dt{color:var(--mute)}.hfacts dd{margin:0}.hfacts .mute{color:var(--mute)}
 .hrun .dot{width:10px;height:10px;border-radius:50%;background:var(--add)}
 .hrun.bad .dot{background:var(--del)}
@@ -638,7 +638,7 @@ function actWindow(a) {  // the segments clipped to the chosen last N hours
 }
 function dayBar(w) {
   var NS = 'http://www.w3.org/2000/svg', W = 1000, H = 22, svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 ' + W + ' 40'); svg.setAttribute('class', 'daybar'); svg.setAttribute('role', 'img');
+  svg.setAttribute('viewBox', '0 0 ' + W + ' 48'); svg.setAttribute('class', 'daybar'); svg.setAttribute('role', 'img');
   svg.setAttribute('aria-label', 'What Dora did in the last ' + S.actHours + ' hours');
   function el(n, at, cls) { var e = document.createElementNS(NS, n); for (var k in at) e.setAttribute(k, at[k]); if (cls) e.setAttribute('class', cls); svg.appendChild(e); return e; }
   el('rect', {width: W, height: H, rx: 4}, 'sg-track');
@@ -655,7 +655,7 @@ function dayBar(w) {
   for (var t = first; t < w.t1; t += step) {
     var d = new Date(t), x = (t - w.t0) / span0 * W;
     el('line', {x1: x.toFixed(1), x2: x.toFixed(1), y1: H, y2: H + 5}, 'sg-tick');
-    var edge = x < 40 ? 'start' : x > W - 40 ? 'end' : 'middle', tx = el('text', {x: (edge === 'start' ? 2 : edge === 'end' ? W - 2 : x).toFixed(1), y: 37, 'text-anchor': edge}, 'sg-lbl');
+    var edge = x < 40 ? 'start' : x > W - 40 ? 'end' : 'middle', tx = el('text', {x: (edge === 'start' ? 2 : edge === 'end' ? W - 2 : x).toFixed(1), y: 44, 'text-anchor': edge}, 'sg-lbl');
     tx.textContent = t12(pad2(d.getHours()) + ':' + pad2(d.getMinutes()));
   }
   return svg;
@@ -664,7 +664,7 @@ function activityList(a, w) {
   var evs = (a.events || []), rows = [];  // newest first; a row lasts until the next newer one
   evs.forEach(function (e, i) {
     var at = new Date(e.at).getTime(), end = i === 0 ? Date.now() : new Date(evs[i - 1].at).getTime();
-    if (end > w.t0) rows.push({state: e.state, at: e.at, dur: end - at});
+    if (end > w.t0) rows.push({state: e.state, at: e.at, endAt: i === 0 ? null : evs[i - 1].at, dur: end - at});
   });
   if (!rows.length) return h('p', {class: 'mapnote', text: 'No changes in the last ' + S.actHours + ' hours.'});
   var shown = S.actAll ? rows : rows.slice(0, 6), ul = h('ul', {class: 'actlist'});
@@ -677,7 +677,7 @@ function activityList(a, w) {
       ul.appendChild(h('li', {class: 'dayhead', text: ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : d.toLocaleDateString('en', {weekday: 'short', day: 'numeric', month: 'short'})}));
     }
     ul.appendChild(h('li', {}, h('span', {class: 'adot ' + (ACT_DOT[e.state] || 'rest')}), h('span', {class: 'aname', text: stateWord(e.state)}),
-      h('span', {class: 'adur', text: span(e.dur)}), h('span', {class: 'atime', text: t12(pad2(d.getHours()) + ':' + pad2(d.getMinutes()))})));
+      h('span', {class: 'atime', text: t12(pad2(d.getHours()) + ':' + pad2(d.getMinutes()))}), h('span', {class: 'atime', text: e.endAt ? (function (z) { return t12(pad2(z.getHours()) + ':' + pad2(z.getMinutes())); })(new Date(e.endAt)) : 'now'}), h('span', {class: 'adur', text: span(e.dur)})));
   });
   var wrap = h('div', {}, ul);
   if (rows.length > 6) wrap.appendChild(h('button', {type: 'button', class: 'linkbtn', text: S.actAll ? 'Show fewer' : 'Show all ' + rows.length,
@@ -1383,6 +1383,7 @@ function renderHistory(box, j) {
     if (!byDay[k]) { byDay[k] = {key: k, runs: [], area: 0, min: 0}; days.push(byDay[k]); }
     var g = byDay[k]; g.runs.push(r); g.area += r.area_m2 || 0; g.min += r.minutes || 0;
   });
+  days.forEach(function (g) { g.runs.sort(function (a, b) { return String(a.start) < String(b.start) ? -1 : 1; }); });  // days newest first, runs inside a day earliest first
   var WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   function dayCell(g) {  // one merged cell down the left of the day's rows: weekday and date, then the day's totals
     var d = new Date(g.key + 'T12:00:00'), label = isNaN(d) ? g.key : WD[d.getDay()] + ' ' + (d.getMonth() + 1) + '/' + d.getDate();
