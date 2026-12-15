@@ -198,7 +198,7 @@ body[data-tab=schedule] .pane,body:not([data-tab=map]) #pane-map,body:not([data-
 .hsum span{color:var(--mute);font-size:13px}
 .hrun{display:grid;grid-template-columns:14px 1fr auto auto;align-items:center;gap:14px;padding:12px 18px;margin:0 0 8px;background:var(--card);border:1px solid var(--rule);border-radius:10px;font-variant-numeric:tabular-nums}.floorrow{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.multi[hidden]{display:none}.multi{margin:6px 0 0;display:flex;width:max-content;align-items:center;gap:10px;font-size:14px;color:var(--ink);cursor:pointer;user-select:none}.multi input{position:absolute;opacity:0;width:1px;height:1px}.multi .track{width:34px;height:20px;border-radius:10px;background:var(--rule);border:1px solid var(--mute);position:relative;transition:background .15s}.multi .track::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--mute);transition:transform .15s,background .15s}.multi input:checked+.track{background:var(--signal);border-color:var(--signal)}.multi input:checked+.track::after{transform:translateX(14px);background:var(--on-signal,#111)}.multi input:focus-visible+.track{outline:2px solid var(--ink);outline-offset:2px}
 .htab{border-collapse:collapse;width:100%;max-width:980px;background:var(--card);border:1px solid var(--rule);border-radius:10px;overflow:hidden;font-variant-numeric:tabular-nums;font-size:14px}.htab th{text-align:left;font-weight:400;color:var(--mute);font-size:12px;padding:8px 14px;border-bottom:1px solid var(--rule)}.htab td{padding:6px 14px;border-bottom:1px solid var(--rule);white-space:nowrap}.htab tr:last-child td{border-bottom:0}.htab .n{text-align:right}.htab th.n{text-align:right}.htab td.t{color:var(--text,inherit)}.htab th.day{text-align:left;vertical-align:top;padding:10px 14px;width:1%;white-space:nowrap;background:rgba(255,255,255,.05);border-right:1px solid var(--rule);font-weight:400}.htab th.day b{display:block;font-size:14px;color:#fff;margin-bottom:2px}.htab th.day span{display:block;color:var(--mute);font-size:12px}.htab tr.first>*{border-top:2px solid var(--mute)}.htab tbody tr.first:first-child>*{border-top:0}
-.htab td.res span:not(.dot){display:inline-block;padding:2px 10px;border-radius:999px;font-size:13px;background:rgba(150,225,170,.16);color:#a9ebbd}.htab tr.bad td.res span:not(.dot){background:rgba(255,120,120,.18);color:#ffa7a7}.htab tr.bad>td:not(.res){color:#ffd0d0}.htab td.res .dot{display:none}
+.htab td.res span:not(.dot){display:inline-block;padding:2px 10px;border-radius:999px;font-size:13px;background:rgba(150,225,170,.16);color:#a9ebbd}.htab tr.bad td.res span:not(.dot){background:rgba(255,120,120,.18);color:#ffa7a7}.htab tr.bad>td:not(.res){color:#ffd0d0}.htab td.res .dot{display:none}.htab td.rooms{white-space:normal;max-width:240px}.htab td.guess{color:var(--mute);font-style:italic}.htab td.guess small{font-size:11px;opacity:.8}
 .hitem{margin:0 0 8px}.hitem>summary{list-style:none;cursor:pointer;margin:0}.hitem>summary::-webkit-details-marker{display:none}.hitem>summary:focus-visible{outline:2px solid var(--signal,#f5b800);outline-offset:2px}.hitem[open]>summary{border-radius:10px 10px 0 0;border-bottom-color:transparent}.hitem:not([open])>summary:hover{border-color:var(--mute)}.hfacts{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:0;padding:12px 18px 14px 46px;background:var(--card);border:1px solid var(--rule);border-top:0;border-radius:0 0 10px 10px;font-size:13px}.hfacts dt{color:var(--mute)}.hfacts dd{margin:0}.hfacts .mute{color:var(--mute)}
 .hrun .dot{width:10px;height:10px;border-radius:50%;background:var(--add)}
 .hrun.bad .dot{background:var(--del)}
@@ -558,6 +558,17 @@ function taskCount() {
 }
 
 function stateWord(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' '); }
+var DOCKED_STATES = ['docked', 'charging', 'charging_completed', 'sleeping'];
+function dockIso(r) {  // when the robot last did something: HA's last_changed resets on connection blips, so a resting robot uses the merged activity's dock_since
+  return r && DOCKED_STATES.indexOf(String(r.state)) >= 0 && S.act && S.act.dock_since ? S.act.dock_since : (r && r.since);
+}
+function dayStamp(iso) {  // "2:47pm" today, "Mon 2:47pm" within a week, else the date
+  var d = new Date(iso);
+  if (isNaN(d)) return '';
+  var t = t12(pad2(d.getHours()) + ':' + pad2(d.getMinutes())), age = Date.now() - d.getTime();
+  if (d.toDateString() === new Date().toDateString()) return t;
+  return age < 6 * 864e5 ? d.toLocaleString('en', {weekday: 'short'}) + ' ' + t : stampTime(iso);
+}
 function sinceWord(iso) {  // " 6h", " 25m": how long the robot has been in this state; nothing when unknown
   var t = new Date(iso).getTime();
   if (!iso || isNaN(t)) return '';
@@ -600,6 +611,7 @@ function loadActivity() {  // ONE read-only GET (the server caches it 60 s); onl
   api('/api/activity').then(function (r) {
     S.actBusy = false; S.actAt = Date.now(); S.act = r.ok ? r.json : {ok: false};
     if (curTab() === 'overview') paintRobotCtl();
+    renderTop();  // the top pill shows the true dock time once the merged activity is known
   });
 }
 function span(ms) {  // 5400000 -> "1h 30m"; under a minute -> "<1m"
@@ -619,7 +631,7 @@ function actWindow(a) {  // the segments clipped to the chosen last N hours
   var t1 = Date.now(), t0 = t1 - S.actHours * 36e5, out = [];
   (a.segments || []).forEach(function (g) {
     var f = Math.max(t0, new Date(g.from).getTime()), t = Math.min(t1, new Date(g.to).getTime());
-    if (t > f) out.push({state: g.state, f: f, t: t});
+    if (t > f) out.push({state: g.state, f: f, t: t, src: g.src});
   });
   return {t0: t0, t1: t1, segs: out};
 }
@@ -634,6 +646,7 @@ function dayBar(w) {
     var x0 = (g.f - w.t0) / span0 * W, x1 = (g.t - w.t0) / span0 * W;
     var r = el('rect', {x: x0.toFixed(1), width: Math.max(2, x1 - x0).toFixed(1), height: H}, 'sg sg-' + (ACT_DOT[g.state] || 'rest'));
     var lines = [stateWord(g.state), stampTime(new Date(g.f).toISOString()) + ' to ' + stampTime(new Date(g.t).toISOString()), 'Duration ' + span(g.t - g.f)];
+    if (g.src === 'history') lines.push('From the cleaning history');
     r.addEventListener('mousemove', function (e) { tip(true, e, lines); });
     r.addEventListener('mouseleave', function () { tip(false); });
   });
@@ -688,7 +701,7 @@ function paintRobotCtl() {  // the Overview tab: robot card (state, time in it, 
   if (d.offline || !d.robot || !d.robot.state) { box.appendChild(h('p', {class: 'mapnote', text: 'Dora is offline, so nothing can be sent.'})); return; }
   var r = d.robot, card = h('div', {class: 'rcard'});
   card.appendChild(h('div', {class: 'rbig', text: stateWord(r.state)}));
-  card.appendChild(h('div', {class: 'rsince', text: r.since ? 'Since ' + stampTime(r.since) : ''}));
+  card.appendChild(h('div', {class: 'rsince', text: dockIso(r) ? 'Since ' + dayStamp(dockIso(r)) : ''}));
   if (r.battery != null) card.appendChild(h('div', {class: 'rbat'}, h('meter', {min: 0, max: 100, low: 20, optimum: 100, value: r.battery}), h('span', {text: r.battery + '%'})));
   card.appendChild(robotActions(d));
   card.appendChild(h('p', {class: 'actmsg', role: 'status', text: S.actMsg || (d.writes_enabled ? '' : (d.write_block || 'Sending is not available.'))}));
@@ -738,7 +751,7 @@ function renderTop() {
   if (d && d.ok) {
     chips.appendChild(h('span', {class: 'pill' + (d.offline ? ' down' : '')}, h('span', {class: 'live ' + (d.offline ? 'off' : 'on'), title: d.offline ? 'Home Assistant cannot reach the robot, so its schedule is unknown (not empty). Check the robot has Wi-Fi.' : 'Robot online'}), 'Robot ', h('b', {text: d.offline ? 'offline' : String((d.robot || {}).state)})));
     if (d.robot && d.robot.name) chips.appendChild(h('span', {class: 'pill'}, h('b', {text: d.robot.name})));
-    if (d.robot && d.robot.state && !d.offline) chips.appendChild(h('span', {class: 'pill', title: 'Robot state' + (d.robot.since ? ', changed ' + stampTime(d.robot.since) : '')}, h('b', {text: stateWord(d.robot.state) + sinceWord(d.robot.since)})));
+    if (d.robot && d.robot.state && !d.offline) chips.appendChild(h('span', {class: 'pill', title: 'Robot state' + (dockIso(d.robot) ? ', since ' + dayStamp(dockIso(d.robot)) : '')}, h('b', {text: stateWord(d.robot.state) + sinceWord(dockIso(d.robot))})));
     if (d.robot && d.robot.battery != null) chips.appendChild(h('span', {class: 'pill', title: d.stale ? 'Battery as of the last saved state' : ''}, d.stale ? 'Battery (last known) ' : 'Battery ', h('b', {text: d.robot.battery + '%'})));
     if (d.source === 'fixture') chips.appendChild(h('span', {class: 'pill', text: 'Saved data'}));
   }
@@ -1357,6 +1370,11 @@ function renderHistory(box, j) {
   function fig(n, unit, label) { return h('div', {}, h('b', {text: String(n)}, unit ? h('small', {text: unit}) : null), h('span', {text: label})); }
   box.appendChild(h('div', {class: 'hsum'}, fig(t.area_m2 || 0, 'm²', 'Total area'), fig(t.minutes || 0, 'min', 'Duration'), fig(t.cycles || 0, '', 'Cycles')));
   if (!j.runs.length) { box.appendChild(h('p', {class: 'mapnote', text: 'No cleaning runs recorded yet.'})); return; }
+  function guessCell(r) {  // rooms a run most likely cleaned, taken from the schedule that held at its start; styled as a guess
+    var g = r.guess, names = g ? (g.rooms || []).map(function (x) { return x.name || roomName(x.id); }).filter(Boolean) : [];
+    if (!names.length) return h('td', {class: 'rooms'});
+    return h('td', {class: 'rooms guess', title: g.basis === 'snapshot' ? 'Guessed from the schedule as it was that day (a ' + g.time + ' task)' : 'Guessed from the earliest schedule saved (a ' + g.time + ' task); the plan may have differed then'}, names.join(', '), h('small', {text: ' from schedule'}));
+  }
   function endText(r) { var d = r.end ? new Date(r.end * 1000) : null; return d && !isNaN(d) ? t12(pad2(d.getHours()) + ':' + pad2(d.getMinutes())) : ''; }
   var days = [], byDay = {};
   j.runs.forEach(function (r) {  // newest first, so each day's runs are already adjacent
@@ -1380,12 +1398,13 @@ function renderHistory(box, j) {
       h('td', {class: 'n', text: end}),
       h('td', {class: 'res'}, h('span', {class: 'dot', 'aria-hidden': 'true'}), h('span', {text: res})),
       h('td', {class: 'kind', text: r.kind || ''}),
+      guessCell(r),
       h('td', {class: 'n', text: r.area_m2 == null ? 'n/a' : Math.round(r.area_m2) + ' m²'}),
       h('td', {class: 'n', text: r.minutes == null ? 'n/a' : Math.round(r.minutes) + ' min'}),
       h('td', {class: 'note', text: note})));
   }
   var th = function (t, c) { return h('th', {scope: 'col', class: c || '', text: t}); };
-  box.appendChild(h('table', {class: 'htab'}, h('thead', {}, h('tr', {}, th('Day'), th('Start', 'n'), th('End', 'n'), th('Result'), th('Type'), th('Area', 'n'), th('Duration', 'n'), th('Blocked rooms'))), tb));
+  box.appendChild(h('table', {class: 'htab'}, h('thead', {}, h('tr', {}, th('Day'), th('Start', 'n'), th('End', 'n'), th('Result'), th('Type'), th('Rooms'), th('Area', 'n'), th('Duration', 'n'), th('Blocked rooms'))), tb));
 }
 function renderSettings() {
   var box = $('settings-body');
