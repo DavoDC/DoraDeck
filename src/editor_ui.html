@@ -53,7 +53,8 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .tag .bdg[data-f=suction][data-v='2'],.tag .bdg[data-f=suction][data-v='3'],.tag .bdg[data-f=cycles][data-v='3']{color:var(--ink-hi)}
 .tag .bdg[data-f=suction][data-v='0']{background:var(--su0)}.tag .bdg[data-f=suction][data-v='1']{background:var(--su1)}.tag .bdg[data-f=suction][data-v='2']{background:var(--su2)}.tag .bdg[data-f=suction][data-v='3']{background:var(--su3)}
 .tag .bdg[data-f=cycles][data-v='1']{background:var(--cy1)}.tag .bdg[data-f=cycles][data-v='2']{background:var(--cy2)}.tag .bdg[data-f=cycles][data-v='3']{background:var(--cy3)}
-.mapwrap.own .room[aria-pressed=true] .tag{background:var(--signal);color:var(--on-signal)}
+.mapwrap.own .room[aria-pressed=true] .tag{background:color-mix(in srgb,var(--signal) 88%,transparent);color:var(--on-signal);text-shadow:none}
+.mapwrap.own .room:not(:disabled) .tag:hover{box-shadow:0 0 0 2px var(--signal)}
 /* mode chips: Vac is a quiet slate broom, any mop mode is a signal-coloured droplet or pair */
 .tag .bdg{flex:none}
 .tag .bdg.mode{width:auto;min-width:22px;padding:0 8px;border-radius:11px;font-size:12px;white-space:nowrap;background:#3b4852;color:#e7ebed}

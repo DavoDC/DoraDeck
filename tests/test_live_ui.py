@@ -97,3 +97,9 @@ def test_robot_glides_polls_fast_and_stays_above_labels():
     assert int(re.search(r"z-index:(\d+)", css_rule(".robottrail")).group(1)) < int(re.search(r"z-index:(\d+)", css_rule(".robotdot")).group(1))  # the path lies under the translucent labels, the robot over them
     assert "j.trail" in HTML  # the run's path comes from the server, so a reload keeps it
     assert "LIVE_READ_TTL = 1" in (ROOT / "src" / "doradeck_edit.py").read_text(encoding="utf-8")
+
+
+def test_label_hover_and_selected_stay_readable_over_the_map():
+    assert ".mapwrap.own .room:not(:disabled) .tag:hover" in HTML  # one clear hover state: ring turns to the signal colour
+    sel = css_rule(".mapwrap.own .room[aria-pressed=true] .tag")
+    assert "color-mix" in sel or "rgba" in sel  # selected stays translucent so the path under it still reads
