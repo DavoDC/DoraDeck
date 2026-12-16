@@ -197,3 +197,10 @@ def test_port_owner_prefers_the_listener_running_doradeck(monkeypatch):
     assert launcher.port_owner(8478, cmdline_of=cmd.get) == 222
     cmd = {111: "node.exe other.js", 222: "python other.py"}
     assert launcher.port_owner(8478, cmdline_of=cmd.get) == 111  # none is ours: the first, so preflight still reports a foreign holder
+
+
+def test_tailnet_listener_on_the_same_port_is_not_a_clash():
+    out = ("  TCP    100.88.190.50:8478     0.0.0.0:0              LISTENING       20448\n"
+           "  TCP    [fd7a:115c:a1e0::6136:be33]:8478  [::]:0       LISTENING       20448\n")
+    assert launcher.parse_netstat_all(out, 8478) == []
+    assert launcher.parse_netstat_all(out + "  TCP    127.0.0.1:8478         0.0.0.0:0              LISTENING       5\n", 8478) == [5]

@@ -32,8 +32,10 @@ def url_for(port):
 
 def parse_netstat_all(text, port):
     """PIDs LISTENING on exactly this local port, in netstat order, from `netstat -ano -p tcp` text."""
-    pattern = re.compile(rf"^\s*TCP\s+\S*:{int(port)}\s+\S+\s+LISTENING\s+(\d+)\s*$", re.M)
-    return list(dict.fromkeys(int(m.group(1)) for m in pattern.finditer(text)))
+    pattern = re.compile(rf"^\s*TCP\s+(\S*):{int(port)}\s+\S+\s+LISTENING\s+(\d+)\s*$", re.M)
+    # only listeners that overlap the 127.0.0.1 bind count; tailscaled serving the tailnet IP (100.x, fd7a:) on the same port does not
+    clash = lambda a: a.startswith("127.") or a in ("0.0.0.0", "[::]", "[::1]", "")  # noqa: E731
+    return list(dict.fromkeys(int(m.group(2)) for m in pattern.finditer(text) if clash(m.group(1))))
 
 
 def parse_netstat(text, port):
