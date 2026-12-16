@@ -453,6 +453,7 @@ try { S.mapMem = JSON.parse(localStorage.getItem('doradeck.mapmem') || '{}') || 
 if (!S.mapMem) S.mapMem = {};
 function saveMem() { try { localStorage.setItem('doradeck.mapmem', JSON.stringify(S.mapMem)); } catch (e) { /* storage full or blocked: the session memory still works */ } }
 
+var CLICK = (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'Tap' : 'Click';  // touch screens say Tap
 function h(tag, props) {
   var e = document.createElement(tag);
   props = props || {};
@@ -1076,7 +1077,7 @@ function renderDrawer() {
       if (i >= 0) e.rooms.splice(i, 1); else e.rooms.push(r.id);
       drawOrder(); }}));
   });
-  dr.appendChild(h('div', {class: 'field'}, h('div', {class: 'lbl', text: 'Rooms (click to add, then set the cleaning order)'}), pick, order));
+  dr.appendChild(h('div', {class: 'field'}, h('div', {class: 'lbl', text: 'Rooms (' + CLICK.toLowerCase() + ' to add, then set the cleaning order)'}), pick, order));
   drawOrder();
   var err = h('div', {class: 'err', role: 'alert'});
   dr.appendChild(err);
@@ -1527,7 +1528,7 @@ function renderMap(m, floor) {  // floor: null for the live floor, else the save
       paintSwitch(note);
     } else {
       var old = m.stale_at ? 'Last saved map from ' + String(m.stale_at).replace('T', ' ') + ' (robot offline). ' : '';
-      note.textContent = old + (S.mapSel.length ? 'Selected: ' + S.mapSel.map(mapRoomName).join(', ') + '.' : '' + (offline ? 'Robot offline: the map is view only.' : 'Click rooms on the map to select them.'));
+      note.textContent = old + (S.mapSel.length ? 'Selected: ' + S.mapSel.map(mapRoomName).join(', ') + '.' : '' + (offline ? 'Robot offline: the map is view only.' : CLICK + ' rooms on the map to select them.'));
     }
     renderSetup(); markRooms(); layoutTags();
   }
@@ -1988,7 +1989,7 @@ function renderSetup() {
   var pv = picked.map(function (r) { return modeNum(r.mode); });
   var known = pv.every(function (v) { return v != null; }), same = pv.every(function (v) { return v === pv[0]; });
   if (!picked.length) {  // nothing picked: a quiet hint only, the controls appear with a room
-    box.appendChild(h('p', {class: 'mapnote', text: 'Click a room on the map to set its mode, suction and cycles.'}));
+    box.appendChild(h('p', {class: 'mapnote', text: CLICK + ' a room on the map to set its mode, suction and cycles.'}));
     if (!offline && !S.readonlyMap && (S.rows || []).length) box.appendChild(h('button', {type: 'button', text: 'Select all rooms', click: function () {
       S.multi = true; var mc = document.getElementById('multi'); if (mc) mc.checked = true; S.mapSel = S.rows.map(function (r) { return r.id; });
       Array.prototype.forEach.call(document.querySelectorAll('.mapwrap .room'), function (b) { b.setAttribute('aria-pressed', 'true'); });
