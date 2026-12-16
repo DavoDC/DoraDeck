@@ -419,8 +419,9 @@ button:not(.tab),select{min-height:44px}button:not(.tab){min-width:44px}select,i
 .wgrid,.waddrow,.wmins,.wrem{grid-template-columns:repeat(7,calc(100vw - 96px))}
 .roominfo{display:none}
 .wsum{padding:10px 12px 0}
+.mapview,.mapwrap{display:block;width:100%}.mapwrap img{width:100%;max-height:none}
 #settings-body .sgrp dl{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-.mapwrap .room .tag .set{display:none}.mapctl button{width:44px;height:44px}
+.mapwrap .room .tag .set{display:none}.mapctl{flex-direction:row;top:4px;right:4px}.mapctl button{width:44px;height:44px;border-bottom:0;border-right:1px solid var(--rule)}.mapctl button:last-child{border-right:0}
 .htab{width:100%}.htab tr>:nth-last-child(-n+6){display:none}.htab th,.htab td{padding-left:8px;padding-right:8px}
 body{padding-bottom:calc(150px + env(safe-area-inset-bottom))}.bar{bottom:calc(58px + env(safe-area-inset-bottom));padding:10px 12px}}
 @media (prefers-reduced-motion:no-preference){.modal{animation:pop .12s ease-out}@keyframes pop{from{opacity:.3;transform:translateX(-50%) translateY(8px)}}}
