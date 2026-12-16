@@ -76,6 +76,7 @@ def main(argv):
     ap.add_argument("--width", type=int, default=393)
     ap.add_argument("--height", type=int, default=852)
     ap.add_argument("--json", action="store_true", help="print findings as JSON (for the hourly loop)")
+    ap.add_argument("--probe", help="CSS selector: print each match's tag, class, top and height (find what makes a gap)")
     ap.add_argument("--fixture", default=str(ROOT / "tests" / "fixtures" / "ha_state_sample.json"))
     args = ap.parse_args(argv[1:])
     try:
@@ -109,6 +110,9 @@ def main(argv):
             page.wait_for_timeout(1600)
             page.wait_for_function("document.body.dataset.tab === %s" % json.dumps(tab), timeout=5000)
             res = page.evaluate(JS, {"minText": MIN_TEXT, "minTap": MIN_TAP, "minInput": MIN_INPUT})
+            if args.probe:
+                for row in page.evaluate("s=>[...document.querySelectorAll(s)].map(e=>{const r=e.getBoundingClientRect();return e.tagName+'.'+e.className+' top '+Math.round(r.top)+' h '+Math.round(r.height)})", args.probe):
+                    print("probe:", row)
             page.screenshot(path=str(out / f"phone-{tab}.png"))
             page.screenshot(path=str(out / f"phone-{tab}-full.png"), full_page=True)
             report[tab] = res
