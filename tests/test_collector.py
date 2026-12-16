@@ -54,3 +54,10 @@ def test_history_runs_take_floor_and_rooms_from_the_nearest_record():
 def test_battery_falls_back_to_its_own_sensor():
     states = st("docked", bat=None) + [{"entity_id": "sensor.dora_l40_battery_level", "state": "88"}]
     assert co.observe(states, "vacuum.dora_l40")["battery"] == 88
+
+
+def test_rooms_seen_lists_each_room_once_in_first_seen_order():
+    recs = [{"start": 1000, "floor": "UpperMap", "rooms": ["Living", "Kitchen", "Living", "Dining", "Living", "Dining", "Entrance"]}]
+    runs = [{"timestamp": 1000}]
+    co.apply_records(runs, recs)
+    assert runs[0]["rooms_seen"] == ["Living", "Kitchen", "Dining", "Entrance"]

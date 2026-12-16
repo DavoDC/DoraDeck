@@ -1406,9 +1406,9 @@ function renderHistory(box, j) {
   box.appendChild(h('div', {class: 'hsum'}, fig(t.area_m2 || 0, 'm²', 'Total area'), fig(durText(t.minutes || 0), '', 'Duration'), fig(t.cycles || 0, '', 'Cycles')));
   if (!j.runs.length) { box.appendChild(h('p', {class: 'mapnote', text: 'No cleaning runs recorded yet.'})); return; }
   function guessCell(r) {  // rooms a run most likely cleaned, taken from the schedule that held at its start; styled as a guess
-    if (r.rooms_seen && r.rooms_seen.length) return h('td', {class: 'hrooms', title: 'Rooms the robot passed through, seen live'},
-      h('div', {class: 'rooms'}, r.rooms_seen.map(function (n) { return h('span', {class: 'chip', 'data-c': roomHue(n), text: n}); })));
     var g = r.guess, names = g ? (g.rooms || []).map(function (x) { return x.name || roomName(x.id); }).filter(Boolean) : [];
+    if (!names.length && r.rooms_seen && r.rooms_seen.length) return h('td', {class: 'hrooms', title: 'Rooms the robot passed through, seen live (no schedule task matched this run)'},
+      h('div', {class: 'rooms'}, r.rooms_seen.map(function (n) { return h('span', {class: 'chip', 'data-c': roomHue(n), text: n}); })));
     if (!names.length) return h('td', {class: 'hrooms'});
     return h('td', {class: 'hrooms guess', title: g.basis === 'snapshot' ? 'Guessed from the schedule as it was that day (a ' + g.time + ' task)' : 'Guessed from the earliest schedule saved (a ' + g.time + ' task); the plan may have differed then'},
       h('div', {class: 'rooms'}, names.map(function (n) { return h('span', {class: 'chip', 'data-c': roomHue(n), text: n}); })));

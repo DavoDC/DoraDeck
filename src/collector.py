@@ -149,7 +149,7 @@ def apply_records(runs, records):
             continue
         if best.get("floor"):
             r["floor"], r["floor_guess"] = floor_stamps.short_name(best["floor"]), False
-        rooms = [x for x in best.get("rooms") or [] if isinstance(x, str)]
+        rooms = list(dict.fromkeys(x for x in best.get("rooms") or [] if isinstance(x, str)))  # a path revisits rooms: list each once
         if rooms:
             r["rooms_seen"] = rooms
     return runs
