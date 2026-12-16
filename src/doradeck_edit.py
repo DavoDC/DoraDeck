@@ -667,6 +667,13 @@ class EditHandler(BaseHTTPRequestHandler):
     def _json(self, status, obj):
         self._send(status, "application/json; charset=utf-8", json.dumps(obj, default=str))
 
+    def _refuse_post(self, check, error):
+        """A refused POST: JSON the page can show, and one stderr line naming the check. Never the login or the CSRF token."""
+        path = self.path.split("?")[0]
+        sys.stderr.write(f"{datetime.now():%H:%M:%S} refused POST {path}: {check} "
+                         f"(origin={self.headers.get('Origin') or '-'} host={self.headers.get('Host') or '-'})\n")
+        self._json(403, {"ok": False, "error": error, "refused": check})
+
     def _snapshot_failed(self, e):
         """A backup that cannot be written stops the change before it is sent. The path stays in the log, not the answer."""
         sys.stderr.write(f"{datetime.now():%H:%M:%S} snapshot not written: {type(e).__name__}: {e}\n")
@@ -678,13 +685,7 @@ class EditHandler(BaseHTTPRequestHandler):
         return tg.classify(self.headers, self.client_address[0], tg.load_allowlist(self.tailnet_path), port)
 
     def _origin_ok(self, viewer):
-        origin = self.headers.get("Origin")
-        if origin is None:
-            return True
-        if viewer == "tailnet":  # the browser's own origin: http, and the Host it asked for
-            return origin == f"http://{self.headers.get('Host', '')}"
-        port = self.server.server_address[1]
-        return origin in (f"http://localhost:{port}", f"http://127.0.0.1:{port}")
+        return tg.origin_ok(self.headers, viewer, self.server.server_address[1])
 
     def _state(self):
         if self.loader:
@@ -1077,12 +1078,15 @@ class EditHandler(BaseHTTPRequestHandler):
 
     def _post(self):
         viewer = self._viewer()
-        if viewer is None or not self._origin_ok(viewer):
-            self._send(403, "text/plain; charset=utf-8", "forbidden\n")
+        if viewer is None:
+            self._refuse_post("viewer", "This device is not allowed to use the editor.")
+            return
+        if not self._origin_ok(viewer):
+            self._refuse_post("origin", "The request came from another website, so it was refused. Reload the editor page and try again.")
             return
         # compared as bytes: compare_digest raises TypeError on a non-ASCII str, which would be a 500 instead of a 403
         if not secrets.compare_digest(self.headers.get("X-CSRF", "").encode("utf-8"), self.csrf.encode("utf-8")):
-            self._send(403, "text/plain; charset=utf-8", "missing or wrong CSRF token\n")
+            self._refuse_post("csrf", "The editor's security token is missing or out of date. Reload the editor page and try again.")
             return
         path = self.path.split("?")[0]
         if path not in ("/api/preview", "/api/apply", "/api/clear-order", "/api/order-by-frequency", "/api/room-edit", "/api/map-switch", "/api/start-clean", "/api/robot-action", "/__log"):
@@ -1097,7 +1101,7 @@ class EditHandler(BaseHTTPRequestHandler):
             return
         if path == "/__log":  # loopback only: any proxy header (so any serve request) is refused
             if viewer != "local":
-                self._send(403, "text/plain; charset=utf-8", "forbidden\n")
+                self._refuse_post("loopback-only", "This action is only allowed from the PC itself.")
                 return
             self._ui_log(d)
             return

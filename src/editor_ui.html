@@ -470,7 +470,8 @@ function api(path, body) {
   return fetch(path, o).then(function (r) {
     return r.text().then(function (t) {
       var j = {};
-      try { j = t ? JSON.parse(t) : {}; } catch (e) { j = {ok: false, error: 'unreadable reply'}; }
+      if (!t) { j = {ok: false, error: 'No reply (' + r.status + ')'}; }
+      else { try { j = JSON.parse(t); } catch (e) { j = {ok: false, error: 'Refused (' + r.status + '): ' + t.trim().slice(0, 200)}; } }
       return {status: r.status, ok: r.ok, json: j};
     });
   });

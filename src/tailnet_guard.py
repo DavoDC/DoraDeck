@@ -16,6 +16,8 @@ EXAMPLE_FILE = ROOT / "config" / "tailnet.example.json"
 TAILNET_V4 = ipaddress.ip_network("100.64.0.0/10")
 TAILNET_V6 = ipaddress.ip_network("fd7a:115c:a1e0::/48")
 LOCAL_NAMES = ("localhost", "127.0.0.1")
+# the tailnet publisher serves https only (plain http publishing is retired), so the tailnet Origin is https://<Host>.
+TAILNET_SCHEME = "https"
 
 # any of these means the request came through a proxy, so it is never the plain local page
 FORWARDING = ("X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Forwarded", "X-Real-IP", "Via",
@@ -113,6 +115,16 @@ def classify(headers, peer_ip, allowlist, port=None):
     if len(logins) != 1 or not allowlist or logins[0].strip().lower() not in {a.strip().lower() for a in allowlist}:
         return None
     return "tailnet"
+
+
+def origin_ok(headers, viewer, port):
+    """The browser's Origin must be the page's own origin. No Origin header passes here; the CSRF token is still required."""
+    origin = headers.get("Origin")
+    if origin is None:
+        return True
+    if viewer == "tailnet":
+        return origin == f"{TAILNET_SCHEME}://{headers.get('Host', '')}"
+    return origin in (f"http://localhost:{port}", f"http://127.0.0.1:{port}")
 
 
 def load_allowlist(path=None):

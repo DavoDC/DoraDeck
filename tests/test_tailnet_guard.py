@@ -15,13 +15,18 @@ import tailnet_guard as tg
 from test_doradeck_edit import FIXTURE, SETTINGS, FakeTransport
 
 OWNER = "you@example.com"
-TAIL_IP = "100.64.0.5"
+TAIL_IP = "100.64.0.1"
 SERVE_HOST = "dora.example.ts.net"
 
 
 def write_allowlist(path, text):
     path.write_text(text, encoding="utf-8")
     return path
+
+
+def refusal(body):
+    """The 'refused' value of a JSON refusal, or None when the key is absent. A plain-text body is not JSON, so it fails here."""
+    return json.loads(body).get("refused")
 
 
 @pytest.fixture
@@ -121,45 +126,64 @@ def test_shape_table_get(srv, sid, build, status, viewer):
 def test_post_without_token_is_refused_over_serve(srv):
     port = srv.server_address[1]
     code, body = raw(srv, "POST", "/api/clear-order", serve_headers(port), body={})
-    assert code == 403 and "CSRF" in body
+    assert code == 403 and refusal(body) == "csrf"
 
 
 def test_post_with_token_and_matching_origin_passes_the_gates(srv):
     port = srv.server_address[1]
-    h = serve_headers(port) + [("X-CSRF", token(srv)), ("Origin", f"http://{SERVE_HOST}:{port}")]
+    h = serve_headers(port) + [("X-CSRF", token(srv)), ("Origin", f"https://{SERVE_HOST}:{port}")]
     code, body = raw(srv, "POST", "/api/clear-order", h, body={})
-    # the gate refusals are plain text ("forbidden", "missing or wrong CSRF"); anything else got past them
-    assert body not in ("forbidden\n", "missing or wrong CSRF token\n"), body
+    # a gate refusal is JSON with a "refused" key; anything else got past the gates
+    assert refusal(body) is None, body
 
 
 def test_post_with_foreign_origin_is_refused_over_serve(srv):
     port = srv.server_address[1]
     h = serve_headers(port) + [("X-CSRF", token(srv)), ("Origin", "http://evil.example")]
-    code, _ = raw(srv, "POST", "/api/clear-order", h, body={})
-    assert code == 403
+    code, body = raw(srv, "POST", "/api/clear-order", h, body={})
+    assert code == 403 and refusal(body) == "origin"
 
 
 def test_post_with_localhost_origin_is_refused_over_serve(srv):
     port = srv.server_address[1]
     h = serve_headers(port) + [("X-CSRF", token(srv)), ("Origin", f"http://localhost:{port}")]
-    code, _ = raw(srv, "POST", "/api/clear-order", h, body={})
-    assert code == 403
+    code, body = raw(srv, "POST", "/api/clear-order", h, body={})
+    assert code == 403 and refusal(body) == "origin"
 
 
-def test_post_over_serve_with_https_origin_is_refused(srv):
+def test_post_over_serve_with_https_origin_passes_the_gates(srv):
     port = srv.server_address[1]
     h = serve_headers(port) + [("X-CSRF", token(srv)), ("Origin", f"https://{SERVE_HOST}:{port}")]
-    code, _ = raw(srv, "POST", "/api/clear-order", h, body={})
-    assert code == 403
+    code, body = raw(srv, "POST", "/api/clear-order", h, body={})
+    assert refusal(body) is None, body
+
+
+def test_post_over_serve_with_http_origin_is_refused(srv):
+    port = srv.server_address[1]
+    h = serve_headers(port) + [("X-CSRF", token(srv)), ("Origin", f"http://{SERVE_HOST}:{port}")]
+    code, body = raw(srv, "POST", "/api/clear-order", h, body={})
+    assert code == 403 and refusal(body) == "origin"
+
+
+def test_refusal_logs_the_check_but_never_the_login_or_the_token(srv, capsys):
+    port = srv.server_address[1]
+    h = serve_headers(port, login=OWNER) + [("X-CSRF", "wrong-token"), ("Origin", f"https://{SERVE_HOST}:{port}")]
+    code, body = raw(srv, "POST", "/api/clear-order", h, body={})
+    err = capsys.readouterr().err
+    assert code == 403 and refusal(body) == "csrf"
+    lines = [ln for ln in err.splitlines() if "refused POST /api/clear-order" in ln]
+    assert len(lines) == 1 and "csrf" in lines[0], err
+    assert f"origin=https://{SERVE_HOST}:{port}" in lines[0] and f"host={SERVE_HOST}:{port}" in lines[0], lines[0]
+    assert OWNER not in err and "wrong-token" not in err and token(srv) not in err
 
 
 # ---- /__log stays loopback only -----------------------------------------------------------------
 
 def test_log_via_serve_is_403(srv):
     port = srv.server_address[1]
-    h = serve_headers(port) + [("X-CSRF", token(srv)), ("Origin", f"http://{SERVE_HOST}:{port}")]
-    code, _ = raw(srv, "POST", "/__log", h, body={"msg": "x"})
-    assert code == 403
+    h = serve_headers(port) + [("X-CSRF", token(srv)), ("Origin", f"https://{SERVE_HOST}:{port}")]
+    code, body = raw(srv, "POST", "/__log", h, body={"msg": "x"})
+    assert code == 403 and refusal(body) == "loopback-only"
 
 
 def test_log_local_still_answers_204(srv):
@@ -300,4 +324,20 @@ def test_login_match_ignores_case():
 def test_tailnet_post_without_origin_still_needs_csrf(srv):
     port = srv.server_address[1]
     code, body = raw(srv, "POST", "/api/clear-order", serve_headers(port), body={})
-    assert code == 403 and "CSRF" in body
+    assert code == 403 and refusal(body) == "csrf"
+
+
+def test_origin_ok_rules():
+    def headers(origin=None):
+        h = {"Host": f"{SERVE_HOST}:8478"}
+        if origin is not None:
+            h["Origin"] = origin
+        return h
+    assert tg.origin_ok(headers(), "tailnet", 8478)  # no Origin: the CSRF token still decides
+    assert tg.origin_ok(headers(), "local", 8478)
+    assert tg.origin_ok(headers(f"https://{SERVE_HOST}:8478"), "tailnet", 8478)
+    assert not tg.origin_ok(headers(f"http://{SERVE_HOST}:8478"), "tailnet", 8478)
+    assert tg.origin_ok(headers("http://localhost:8478"), "local", 8478)
+    assert not tg.origin_ok(headers("https://localhost:8478"), "local", 8478)
+    assert not tg.origin_ok(headers("http://evil.example"), "local", 8478)
+    assert not tg.origin_ok(headers("http://evil.example"), "tailnet", 8478)
