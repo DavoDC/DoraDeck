@@ -8,7 +8,7 @@ DoraDeck is viewed on a phone over the tailnet, so the phone layout is a first-c
 - The header is one row: logo, title, a single status row (live state, battery, saved-data). The robot name and state pills are hidden because the Overview already says them.
 - The schedule draft bar sits above the tab bar.
 - Buttons and selects are at least 44 px high, inputs and selects are 16 px so iOS does not zoom.
-- History shows Day, Start, End and Result; the other columns stay desktop-only.
+- History shows every column (Day, Start, End, Result, Type, Floor, Rooms, Area, Time, Note); the Day cell is sticky and the rest scrolls sideways inside the table box (the owner asked for them all, 2026-12-18).
 - The Map Table keeps the Room column sticky and scrolls the other columns inside its box.
 - The Schedule week shows day columns near full width.
 - The Map is a touch map: one finger pans, two fingers pinch-zoom around the midpoint, a double tap on empty map zooms in or back to fit. On a coarse pointer only Fit remains (44 px), the +/- buttons are hidden. Observed by `python scripts/gesture_check.py` (real CDP touch events, exit 1 on a failed gesture).

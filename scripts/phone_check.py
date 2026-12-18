@@ -63,6 +63,8 @@ JS = r"""
     if (a.left < s.left - 1 || a.right > s.right + 1) out.push('active-tab: "' + name(act) + '" is cut off by the tab strip'); }
   if (strip) { const hidden = [...strip.children].filter(c => { const r = c.getBoundingClientRect(), s = strip.getBoundingClientRect(); return r.right > s.right + 1 || r.left < s.left - 1; }).map(name);
     nums.tabsHidden = hidden.length; if (hidden.length) out.push('tabs-hidden: ' + hidden.join(', ') + ' need a sideways swipe to reach'); }
+  const lostCols = [...document.querySelectorAll('.htab thead th')].filter(t => getComputedStyle(t).display === 'none').map(name);
+  if (lostCols.length) out.push('hidden-column: History hides ' + lostCols.join(', ') + ' on the phone (every column must be reachable, scroll sideways instead)');
   nums.tapTiny = tiny.length; nums.smallText = small.size;
   return {findings: out, nums};
 }
