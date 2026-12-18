@@ -1658,3 +1658,19 @@ def test_reminder_without_the_opt_in_or_with_a_newer_hand_date_is_untouched():
     newer = dict(OPTED, last_done="2026-12-20")
     got = ed.reminders_view([newer], TODAY, [_run("2026-12-15 16:24")])[0]
     assert got["last_done"] == "2026-12-20" and got["last_guessed"] is False
+
+
+def test_phone_home_screen_icons_and_manifest(srv):
+    import json as _json
+    import app_icon
+    html =call(srv, "GET", "/")[2]
+    assert 'rel="apple-touch-icon" href="/icon-180.png"' in html and 'rel="manifest"' in html
+    for size in (180, 192, 512):
+        status, headers, _ = call(srv, "GET", f"/icon-{size}.png")
+        assert status == 200 and headers["Content-Type"] == "image/png"
+        from PIL import Image
+        img = Image.open(app_icon.ICONS_DIR / f"touch-{size}.png")
+        assert img.size == (size, size) and img.mode == "RGB"
+    status, headers, body = call(srv, "GET", "/manifest.webmanifest")
+    m = _json.loads(body)
+    assert status == 200 and m["display"] == "standalone" and {i["sizes"] for i in m["icons"]} == {"192x192", "512x512"}

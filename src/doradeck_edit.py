@@ -923,6 +923,10 @@ class EditHandler(BaseHTTPRequestHandler):
             self._send(200, "text/html; charset=utf-8", page, nonce)
         elif path == "/favicon.ico":
             self._send(200, "image/x-icon", app_icon.ico_bytes())
+        elif path in ("/icon-180.png", "/icon-192.png", "/icon-512.png"):
+            self._send(200, "image/png", app_icon.png_bytes("touch-" + path[6:9]))
+        elif path == "/manifest.webmanifest":
+            self._send(200, "application/manifest+json", json.dumps(app_icon.MANIFEST))
         elif path == "/icon.png":
             self._send(200, "image/png", app_icon.png_bytes("app"))
         elif path == "/api/build":

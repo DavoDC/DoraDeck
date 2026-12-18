@@ -68,9 +68,28 @@ def build_all(icons_dir=ICONS_DIR, ico_path=ICO_PATH):
         p = icons_dir / f"{name}.png"
         render(state, STATE_PNG_SIZE).save(p, optimize=True)
         written.append(p)
+    for sz in TOUCH_SIZES:
+        p = icons_dir / f"touch-{sz}.png"
+        render_touch(sz).save(p, optimize=True)
+        written.append(p)
     render(None, 256).save(ico_path, sizes=[(s, s) for s in ICO_SIZES])
     written.append(ico_path)
     return written
+
+
+TOUCH_SIZES = (180, 192, 512)  # apple-touch-icon and the two manifest sizes a phone asks for
+MANIFEST = {"name": "DoraDeck", "short_name": "DoraDeck", "start_url": "/", "scope": "/", "display": "standalone",
+            "background_color": "#12171B", "theme_color": "#12171B",
+            "icons": [{"src": f"/icon-{s}.png", "sizes": f"{s}x{s}", "type": "image/png", "purpose": "any"} for s in (192, 512)]}
+
+
+def render_touch(size):
+    """Home-screen PNG: the badge art on an opaque INK tile (iOS rounds it; transparent corners turn black)."""
+    from PIL import Image
+    art = render(None, size)
+    tile = Image.new("RGB", (size, size), INK)
+    tile.paste(art, (0, 0), art)
+    return tile
 
 
 def ico_bytes(path=ICO_PATH):
