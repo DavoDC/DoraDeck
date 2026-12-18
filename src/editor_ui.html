@@ -83,7 +83,7 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .mapctl button:last-child{border-bottom:0;font-size:15px}
 .mapctl button:hover:not(:disabled){background:var(--raise)}
 .mapctl button:disabled{opacity:.35;cursor:default}
-@media (pointer:coarse){.mapctl button:not(#mapfit){display:none}.mapctl button#mapfit{width:auto;min-width:56px;height:44px;padding:0 12px;border:0;font-size:14px}.mapview{-webkit-touch-callout:none}}  /* fingers pinch and double tap; only Fit stays, sized for a thumb */
+@media (pointer:coarse){.mapctl button:not(#mapfit){display:none}.mapctl:has(#mapfit:disabled){display:none}.mapctl button#mapfit{width:auto;min-width:56px;height:44px;padding:0 12px;border:0;font-size:14px}.mapview{-webkit-touch-callout:none}}  /* fingers pinch and double tap; only Fit stays, sized for a thumb */
 body[data-tab=map]{overflow:hidden}
 .mapwrap .room{position:absolute;background:transparent;border:2px solid transparent;color:transparent;font-size:13px;padding:0;cursor:pointer}
 .mapwrap .room:hover{border-color:var(--mute)}

@@ -79,6 +79,10 @@ def run(page, ctx):
     t1 = translate(page)
     if abs(t1[0] - t0[0]) < 20 and abs(t1[1] - t0[1]) < 20:
         bad.append(f"one finger drag did not pan ({t0} -> {t1})")
+    ctl = page.evaluate("[...document.querySelectorAll('.mapctl button')].map(b=>{const r=b.getBoundingClientRect();return [b.id||b.textContent,r.width,r.height]})")
+    shown = [c for c in ctl if c[1] > 0]
+    if [c[0] for c in shown] != ["mapfit"] or shown[0][2] < 44:
+        bad.append(f"zoomed: only a 44px Fit should show on a coarse pointer, got {shown}")
     # pinch in back to fit
     touch(cdp, "touchStart", [(cx - 150, cy), (cx + 150, cy)])
     for step in range(1, 11):
@@ -89,9 +93,8 @@ def run(page, ctx):
     if scale(page) > 1.6:
         bad.append(f"pinch in did not zoom back out (scale {scale(page)})")
     ctl = page.evaluate("[...document.querySelectorAll('.mapctl button')].map(b=>{const r=b.getBoundingClientRect();return [b.id||b.textContent,r.width,r.height]})")
-    shown = [c for c in ctl if c[1] > 0]
-    if [c[0] for c in shown] != ["mapfit"] or shown[0][2] < 44:
-        bad.append(f"coarse pointer controls wrong: {shown}")
+    if [c for c in ctl if c[1] > 0]:
+        bad.append("fitted map still shows a control over the picture (a disabled Fit covers the corner)")
     return bad
 
 
