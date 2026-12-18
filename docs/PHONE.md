@@ -11,6 +11,7 @@ DoraDeck is viewed on a phone over the tailnet, so the phone layout is a first-c
 - History shows Day, Start, End and Result; the other columns stay desktop-only.
 - The Map Table keeps the Room column sticky and scrolls the other columns inside its box.
 - The Schedule week shows day columns near full width.
+- The Map is a touch map: one finger pans, two fingers pinch-zoom around the midpoint, a double tap on empty map zooms in or back to fit. On a coarse pointer only Fit remains (44 px), the +/- buttons are hidden. Observed by `python scripts/gesture_check.py` (real CDP touch events, exit 1 on a failed gesture).
 
 ## Check it
 

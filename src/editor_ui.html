@@ -83,6 +83,7 @@ header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
 .mapctl button:last-child{border-bottom:0;font-size:15px}
 .mapctl button:hover:not(:disabled){background:var(--raise)}
 .mapctl button:disabled{opacity:.35;cursor:default}
+@media (pointer:coarse){.mapctl button:not(#mapfit){display:none}.mapctl button#mapfit{width:auto;min-width:56px;height:44px;padding:0 12px;border:0;font-size:14px}.mapview{-webkit-touch-callout:none}}  /* fingers pinch and double tap; only Fit stays, sized for a thumb */
 body[data-tab=map]{overflow:hidden}
 .mapwrap .room{position:absolute;background:transparent;border:2px solid transparent;color:transparent;font-size:13px;padding:0;cursor:pointer}
 .mapwrap .room:hover{border-color:var(--mute)}
@@ -1583,7 +1584,7 @@ function renderMap(m, floor) {  // floor: null for the live floor, else the save
   setTimeout(layoutTags, 0);
   wrap.classList.add('own');  // a saved map still has the old baked-in labels
   var T = {k: 1, x: 0, y: 0}, MAXK = 5;
-  var view = h('div', {class: 'mapview', 'aria-label': 'Map. Scroll or use the zoom buttons to magnify, drag to move.'});
+  var view = h('div', {class: 'mapview', 'aria-label': 'Map. Pinch or double tap to zoom, drag to move, or use the zoom buttons.'});
   function apply() {
     var vw = view.clientWidth, vh = view.clientHeight;
     T.k = Math.min(MAXK, Math.max(1, T.k));
@@ -1597,29 +1598,62 @@ function renderMap(m, floor) {  // floor: null for the live floor, else the save
   function mid(f) { zoomAt(f, view.clientWidth / 2, view.clientHeight / 2); }
   var bIn = h('button', {type: 'button', id: 'mapzoom', text: '+', title: 'Zoom in', 'aria-label': 'Zoom in', click: function () { mid(1.6); }});
   var bOut = h('button', {type: 'button', text: '−', title: 'Zoom out', 'aria-label': 'Zoom out', click: function () { mid(1 / 1.6); }});
-  var bFit = h('button', {type: 'button', text: 'Fit', title: 'Fit the whole map', 'aria-label': 'Fit the whole map', click: function () { T.k = 1; T.x = T.y = 0; apply(); }});
+  var bFit = h('button', {type: 'button', id: 'mapfit', text: 'Fit', title: 'Fit the whole map', 'aria-label': 'Fit the whole map', click: function () { T.k = 1; T.x = T.y = 0; apply(); }});
   view.appendChild(wrap); view.appendChild(h('div', {class: 'mapctl'}, bIn, bOut, bFit));
   view.addEventListener('wheel', function (ev) {
     ev.preventDefault();
     var r = view.getBoundingClientRect();
     zoomAt(Math.exp(-ev.deltaY * 0.0018), ev.clientX - r.left, ev.clientY - r.top);
   }, {passive: false});
-  var drag = null, moved = false;
+  // Touch gestures: one finger pans a zoomed map, two fingers pinch-zoom around the midpoint (and pan with it), a double tap on empty map zooms in on that spot or back out to fit.
+  var drag = null, moved = false, pts = {}, pinch = null, lastTap = null, tapTouch = false;
+  function npts() { return Object.keys(pts).length; }
+  function startPinch() {
+    var ids = Object.keys(pts), a = pts[ids[0]], b = pts[ids[1]], r = view.getBoundingClientRect();
+    pinch = {d: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), k: T.k, cx: (a.x + b.x) / 2 - r.left, cy: (a.y + b.y) / 2 - r.top};
+    pinch.px = (pinch.cx - T.x) / T.k; pinch.py = (pinch.cy - T.y) / T.k;  // the map point under the fingers stays under them
+    drag = null; moved = true; view.classList.add('panning');
+  }
   view.addEventListener('pointerdown', function (ev) {
-    moved = false;
     if (ev.button !== 0 || ev.target.closest('.mapctl')) return;
-    drag = {x: ev.clientX, y: ev.clientY, tx: T.x, ty: T.y};
+    if (npts() === 0) { moved = false; tapTouch = ev.pointerType === 'touch'; }
+    pts[ev.pointerId] = {x: ev.clientX, y: ev.clientY};
+    if (npts() === 2) { startPinch(); try { view.setPointerCapture(ev.pointerId); } catch (e) {} }
+    else if (npts() === 1) drag = {x: ev.clientX, y: ev.clientY, tx: T.x, ty: T.y};
   });
   view.addEventListener('dragstart', function (ev) { ev.preventDefault(); });  // the browser's own image drag would steal the pan
   view.addEventListener('pointermove', function (ev) {
+    if (!pts[ev.pointerId]) return;
+    pts[ev.pointerId] = {x: ev.clientX, y: ev.clientY};
+    if (pinch && npts() >= 2) {
+      var ids = Object.keys(pts), a = pts[ids[0]], b = pts[ids[1]], r = view.getBoundingClientRect();
+      var k = Math.min(MAXK, Math.max(1, pinch.k * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d));
+      var cx = (a.x + b.x) / 2 - r.left, cy = (a.y + b.y) / 2 - r.top;
+      T.k = k; T.x = cx - pinch.px * k; T.y = cy - pinch.py * k; apply();
+      return;
+    }
     if (!drag) return;
     var dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
-    if (!moved && Math.abs(dx) + Math.abs(dy) < 5) return;
+    if (!moved && Math.abs(dx) + Math.abs(dy) < (tapTouch ? 10 : 5)) return;
     if (T.k === 1) return;
-    if (!moved) { moved = true; view.classList.add('panning'); view.setPointerCapture(ev.pointerId); }
+    if (!moved) { moved = true; view.classList.add('panning'); try { view.setPointerCapture(ev.pointerId); } catch (e) {} }
     T.x = drag.tx + dx; T.y = drag.ty + dy; apply();
   });
-  function endDrag() { drag = null; view.classList.remove('panning'); }
+  function endDrag(ev) {
+    var wasTap = !moved && tapTouch && npts() === 1 && ev && ev.type === 'pointerup';
+    delete pts[ev.pointerId];
+    if (npts() < 2) pinch = null;
+    if (npts() === 1) { var id = Object.keys(pts)[0]; drag = {x: pts[id].x, y: pts[id].y, tx: T.x, ty: T.y}; }  // a lifted finger leaves the other one panning
+    if (npts() === 0) { drag = null; view.classList.remove('panning'); }
+    if (!wasTap) { if (moved) lastTap = null; return; }
+    var now = Date.now(), r = view.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
+    if (lastTap && now - lastTap.t < 320 && Math.hypot(x - lastTap.x, y - lastTap.y) < 30) {
+      lastTap = null;
+      if (ev.target.closest && ev.target.closest('.tag')) return;  // a double tap on a room label is two room picks, not a zoom
+      moved = true;  // swallow the second tap's click
+      if (T.k > 1) { T.k = 1; T.x = T.y = 0; apply(); } else zoomAt(2.5, x, y);
+    } else lastTap = {t: now, x: x, y: y};
+  }
   view.addEventListener('pointerup', endDrag); view.addEventListener('pointercancel', endDrag);
   view.addEventListener('click', function (ev) { if (moved) { ev.stopPropagation(); ev.preventDefault(); moved = false; } }, true);  // a drag is a pan, never a room pick
   window.addEventListener('resize', apply);

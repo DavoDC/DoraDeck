@@ -30,6 +30,7 @@ A Python CLI plus ONE local web page (port 8478) for a Dreame L40 Plus robot vac
 ## Commands
 
 - Tests: `python -m pytest -q`. Coverage: `pip install coverage`, then `python -m coverage run --source=src -m pytest -q` and `python -m coverage report`; floor 80% total and 70% per file except `tray.py` (as of 2026-12-07: 81% total, tray 40%, doradeck_edit 79%).
+- Phone: `python scripts/phone_check.py` (layout) and `python scripts/gesture_check.py` (map pinch, double tap, pan).
 - Editor: `python src/doradeck_edit.py --launch|--stop|--check`; browser check: `python scripts/ui_check.py`
 - CLI: `python src/dreame_sched.py parse|read|check|probe` (`probe [--json] [--all] [--raw] [--brief] [--audit] [--live] [--width N] [--fixture FILE] [--history-fixture FILE]` is read-only, src/probe.py; `--audit` exits 1 with only the gaps, else "audit ok")
 
