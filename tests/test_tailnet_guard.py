@@ -341,3 +341,28 @@ def test_origin_ok_rules():
     assert not tg.origin_ok(headers("https://localhost:8478"), "local", 8478)
     assert not tg.origin_ok(headers("http://evil.example"), "local", 8478)
     assert not tg.origin_ok(headers("http://evil.example"), "tailnet", 8478)
+
+
+# ---- Host header: colon, bracket and port checks ----------------------------------------------
+
+def test_host_with_an_extra_colon_is_refused():
+    assert tg._split_host("dora.example.ts.net:8478:8478") == (None, None)
+    assert tg._split_host("a::8478") == (None, None)
+    h = {"Host": f"{SERVE_HOST}:8478:8478", "X-Forwarded-For": TAIL_IP, "Tailscale-User-Login": OWNER}
+    assert tg.classify(h, "127.0.0.1", [OWNER], 8478) is None
+
+
+def test_host_with_an_unclosed_bracket_is_refused():
+    assert tg._split_host("[100.64.0.2") == (None, None)
+    assert tg._split_host("[::1") == (None, None)
+    # port=None is the unit-test path where the port check does not run, so the bracket check must refuse alone
+    h = {"Host": "[100.64.0.2", "X-Forwarded-For": TAIL_IP, "Tailscale-User-Login": OWNER}
+    assert tg.classify(h, "127.0.0.1", [OWNER]) is None
+
+
+def test_host_port_must_match_the_server_port():
+    h = {"Host": f"{SERVE_HOST}:9999", "X-Forwarded-For": TAIL_IP, "Tailscale-User-Login": OWNER}
+    assert tg.classify(h, "127.0.0.1", [OWNER], 8478) is None
+    h["Host"] = f"{SERVE_HOST}:8478"
+    assert tg.classify(h, "127.0.0.1", [OWNER], 8478) == "tailnet"
+    assert tg.classify({"Host": "localhost:9999"}, "127.0.0.1", [], 8478) is None
