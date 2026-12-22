@@ -255,6 +255,20 @@ def test_plan_json_that_is_not_an_object_is_a_plain_value_error_naming_the_file(
         d.load_plan_settings(p)
 
 
+def test_week_extras_wrong_type_is_a_plain_value_error_naming_plan(tmp_path):
+    import pytest
+    p = tmp_path / "plan.json"
+    p.write_text('{"base_rooms": [], "week_extras": {"Tue": 5}}', encoding="utf-8")
+    with pytest.raises(ValueError, match="plan.json.*Tue"):
+        d.load_plan(p)
+    p.write_text('{"base_rooms": [], "week_extras": {"Tue": "Hall"}}', encoding="utf-8")
+    with pytest.raises(ValueError, match="plan.json.*Tue"):
+        d.load_plan(p)
+    p.write_text('{"base_rooms": [], "week_extras": ["Tue"]}', encoding="utf-8")
+    with pytest.raises(ValueError, match="plan.json.*week_extras"):
+        d.load_plan(p)
+
+
 def test_default_plan_falls_back_to_the_example_when_no_real_plan(tmp_path):
     base, _ = d.load_plan(tmp_path / "missing.json", fallback=d.EXAMPLE_PLAN)
     assert base == ["Zone A", "Hall"]

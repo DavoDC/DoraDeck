@@ -226,10 +226,13 @@ def load_plan(path=PLAN_FILE, fallback=None):
     data = _plan_object(p)
     base, extras = data.get("base_rooms"), data.get("week_extras", {})
     if not isinstance(base, list) or not isinstance(extras, dict):
-        raise ValueError("plan needs base_rooms (list) and week_extras (object)")
+        raise ValueError(f"{p.name} needs base_rooms (list) and week_extras (object)")
     bad = [k for k in extras if k not in DAY_NAMES]
     if bad:
-        raise ValueError(f"week_extras days must come from {DAY_NAMES}, got {bad!r}")
+        raise ValueError(f"{p.name} week_extras days must come from {DAY_NAMES}, got {bad!r}")
+    for day, rooms in extras.items():
+        if not isinstance(rooms, list):  # a bare number or string would crash or split into letters
+            raise ValueError(f"{p.name} week_extras for {day} must be a list of rooms, got {type(rooms).__name__}")
     return list(base), {day: list(extras.get(day, [])) for day in DAY_NAMES}
 
 
