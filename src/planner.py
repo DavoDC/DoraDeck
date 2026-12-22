@@ -205,15 +205,21 @@ PLANNER_BACKUPS_KEEP = 30  # at most this many planner-*.json backups in a backu
 
 
 def _prune_backups(backup_dir, just_written=None):
-    """Delete the oldest planner-*.json files so at most PLANNER_BACKUPS_KEEP remain, the just_written one included.
+    """Delete the least recently written planner-*.json files so at most PLANNER_BACKUPS_KEEP remain, the just_written one included.
 
-    Order is by the timestamp in the name, not mtime: copy2 keeps the source's mtime, so a hand-restored old
-    planner.json would make the backup just made the oldest file and prune it at once. The name is written at
-    backup time. just_written is never deleted, even when hand-named or clock-skewed files sort after it."""
-    names = sorted(p for p in Path(backup_dir).glob("planner-*.json"))
+    Order is by file modification time, oldest first, with the name as tie-break. A hand-named or clock-skewed
+    backup sorts late by name but is old by mtime, so it goes first and recent real saves survive. just_written
+    is never deleted, and it is excluded from the age order so copy2's preserved source mtime cannot make it the
+    oldest file and prune it at once."""
+    def age(p):
+        try:
+            return (p.stat().st_mtime, p.name)
+        except OSError:
+            return (0.0, p.name)  # vanished under us: treat as oldest, the unlink below is then a no-op
+    files = list(Path(backup_dir).glob("planner-*.json"))
     fresh = Path(just_written).name if just_written else None
-    others = [p for p in names if p.name != fresh]
-    room = PLANNER_BACKUPS_KEEP - (len(names) - len(others))  # slots left for the other files
+    others = sorted((p for p in files if p.name != fresh), key=age)
+    room = PLANNER_BACKUPS_KEEP - (len(files) - len(others))  # slots left for the other files
     for old in others[:max(0, len(others) - room)]:
         try:
             old.unlink()

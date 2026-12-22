@@ -1,8 +1,9 @@
 """Pruning must never delete the backup that was just made.
 
 shutil.copy2 keeps the source file's mtime, so a planner.json restored by hand
-from an old file gives a new backup an old mtime. Pruning by mtime then drops
-that brand-new backup at once. Backups are named by time, so prune by name.
+from an old file gives a new backup an old mtime. The backup just made is never
+pruned, and the others go oldest mtime first (name breaks ties), so recent real saves survive even when
+30 hand-named or clock-skewed files sort after them.
 """
 import os
 import sys
@@ -45,19 +46,43 @@ def test_new_backup_survives_when_source_has_very_old_mtime(tmp_path):
     assert new[0] == max(kept), "the newest backup by name must survive"
 
 
-def test_prune_keeps_newest_by_name_not_by_mtime(tmp_path):
+def test_prune_drops_the_oldest_files_first(tmp_path):
+    # mtimes follow name order here (as _seed_backups writes them), so the oldest name is also the oldest mtime
     bk = tmp_path / "backups"
     names = _seed_backups(bk, pl.PLANNER_BACKUPS_KEEP + 2)
-    # Make the newest-named file the oldest by mtime.
-    newest = max(names)
-    os.utime(bk / newest, (OLD_EPOCH - 10, OLD_EPOCH - 10))
 
     pl._prune_backups(bk)
 
     kept = {f.name for f in bk.glob("planner-*.json")}
     assert len(kept) == pl.PLANNER_BACKUPS_KEEP
-    assert newest in kept
+    assert max(names) in kept
     assert all(n not in kept for n in sorted(names)[:2])
+
+
+def test_recent_real_saves_survive_when_30_older_mtime_files_sort_after_them(tmp_path):
+    """Hand-named or clock-skewed backups with old mtimes sort AFTER the real ones. Each real save must
+    prune by age, so the three recent real backups all survive, and the folder holds at most PLANNER_BACKUPS_KEEP."""
+    p = tmp_path / "planner.json"
+    p.write_text('{"room_settings": {}, "cleans_per_week": {}}\n', encoding="utf-8")
+    bk = tmp_path / "backups"
+    bk.mkdir()
+    later = [f"planner-2030{1 + i // 28:02d}{1 + i % 28:02d}-000000-000000.json" for i in range(pl.PLANNER_BACKUPS_KEEP)]
+    for i, name in enumerate(later):
+        f = bk / name
+        f.write_text("{}\n", encoding="utf-8")
+        os.utime(f, (OLD_EPOCH + 3600 * (i + 1), OLD_EPOCH + 3600 * (i + 1)))
+
+    real = []
+    for _ in range(3):
+        before = {f.name for f in bk.glob("planner-*.json")}
+        pl.set_room_setting("Room A", 2, 1, path=p, backup_dir=bk)
+        real += [n for n in {f.name for f in bk.glob("planner-*.json")} - before]
+
+    kept = {f.name for f in bk.glob("planner-*.json")}
+    assert len(real) == 3, real
+    missing = [n for n in real if n not in kept]
+    assert not missing, f"recent real backups were pruned: {missing}; kept={sorted(kept)}"
+    assert len(kept) <= pl.PLANNER_BACKUPS_KEEP
 
 
 def test_backup_just_written_survives_when_30_others_sort_after_it(tmp_path):
