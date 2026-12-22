@@ -1377,7 +1377,8 @@ class EditHandler(BaseHTTPRequestHandler):
         if value is not None and (isinstance(value, bool) or not isinstance(value, int)):
             self._json(400, {"ok": False, "error": "value must be a whole number or null"})
             return
-        rooms = self._saved_rooms(strict=True)  # None when the map cannot be read: then nothing is refused here
+        on_live = parse_qs(urlsplit(self.path).query).get("map", [CURRENT_KEY])[0] == CURRENT_KEY
+        rooms = self._saved_rooms(strict=True) if on_live else None  # a saved floor's rooms are not on the live map: not checked here
         if rooms is not None and value is not None and name not in {v.get("name") for v in rooms.values()}:
             self._json(400, {"ok": False, "error": "That room is not on the robot map."})  # before any confirm token, write or robot call
             return

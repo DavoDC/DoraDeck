@@ -1085,6 +1085,20 @@ def test_room_edit_refuses_a_room_not_on_the_map_for_every_field_before_any_writ
     assert saved == {} and weekly == [] and posted == []
 
 
+def test_weekly_edit_from_a_saved_floor_is_not_refused_for_a_room_off_the_live_map(tmp_path, monkeypatch):
+    import planner
+    weekly = []
+    monkeypatch.setattr(planner, "set_weekly", lambda name, value, **k: weekly.append((name, value)) or {name: value})
+    s, _ = start_setting(tmp_path, monkeypatch, (2, 1))
+    try:
+        tok = csrf_of(s)
+        status, _, out = rcall(s, "POST", "/api/room-edit?map=" + SAVED_KEY, {"room": "Saved Floor Room", "field": "weekly", "value": 2}, {"X-CSRF": tok})
+        assert status == 200 and weekly == [("Saved Floor Room", 2)]
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
 def test_room_edit_removal_of_a_stored_key_no_longer_on_the_map_still_works(tmp_path, monkeypatch):
     import planner
     s = start_mode(tmp_path, monkeypatch, settings_pair=(2, 1))
