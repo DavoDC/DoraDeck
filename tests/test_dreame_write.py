@@ -414,6 +414,27 @@ def test_container_sync_result_refused_changed_raises_write_refused(monkeypatch)
     assert json.loads(seen["job"])["expect"] == EXISTING
 
 
+def test_sync_read_back_with_no_value_says_the_write_was_sent_not_that_nothing_was_written(monkeypatch, tmp_path):
+    # scripts/ha_container_write.py sync prints this and exits 1 only AFTER set_property returned a truthy result,
+    # so the write was accepted. The old path turned it into "nothing was written", which is false.
+    monkeypatch.setattr(w.ContainerTransport, "ENABLED", True)
+
+    class Done:
+        returncode = 1
+        stderr = ""
+        stdout = ('read-back has no value for the schedule entry: counted as a mismatch\n'
+                  '{"deleted": []}\n')
+    monkeypatch.setattr(w.subprocess, "run", lambda cmd, **kw: Done())
+    with pytest.raises(w.WriteRefused) as ex:
+        w.apply_changes([NEW], [], EXISTING, w.ContainerTransport(), snapshot_dir=tmp_path, delete_mode="action")
+    shown = str(ex.value)
+    assert "nothing was written" not in shown.lower(), shown
+    assert "was sent" in shown and "reload" in shown.lower(), shown
+    for jargon in ("exit 1", "Traceback", "docker", "RuntimeError", "read-back has no value"):
+        assert jargon not in shown
+    assert "read-back has no value" in ex.value.detail
+
+
 def test_stale_refusal_passes_through_untouched_and_nothing_is_recorded(tmp_path):
     class Stale(FakeTransport2):
         def sync(self, ids, value, expect=None):

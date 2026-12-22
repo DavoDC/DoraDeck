@@ -525,7 +525,20 @@ class ContainerTransport:
         job = {"delete": [int(t) for t in delete_ids], "write": value}
         if expect is not None:
             job["expect"] = expect
-        return self._parse_sync(self._run("sync", json.dumps(job)))
+        try:
+            out = self._run("sync", json.dumps(job))
+        except RobotScriptError as e:
+            # The script exits 1 here only after set_property was accepted, so the write went out; say so.
+            if "read-back has no value" in str(e):
+                err = WriteRefused(ContainerTransport.UNVERIFIED_MSG)
+                err.detail = str(e)
+                err.sent = True
+                raise err from e
+            raise
+        return self._parse_sync(out)
+
+    UNVERIFIED_MSG = ("Dora's schedule was sent, but the robot did not show it back, so DoraDeck cannot confirm "
+                      "the change. Reload DoraDeck to see what Dora has now before you review again.")
 
     def read(self):
         """Ground truth: the robot's own stored value (read-only), not the HA attribute, which lags the robot.

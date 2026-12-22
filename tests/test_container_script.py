@@ -1,42 +1,44 @@
-"""The container script must not sit at a fixed, guessable path inside the Home Assistant container.
+"""The writer copies no file into the Home Assistant container: each action is one docker exec.
 
+The script text rides in the -c argument, so no container path exists at all.
 Transport is faked here (subprocess.run is replaced); no docker, no robot, no network."""
-import re
+import json
 
 import dreame_write as w
 
-FIXED = "/tmp/ha_container_write.py"
+ROBOT_VALUE = "13-1-16:00-0001000-1-1-0-0-1124143364"
 
 
-def _tmp_paths(cmds):
-    """Every container-side /tmp/ path the docker calls mention (docker cp destination or exec argument)."""
-    return {a.split(":", 1)[-1] for cmd in cmds for a in cmd if "/tmp/" in a}
-
-
-def test_each_call_uses_a_fresh_unguessable_container_path(monkeypatch):
+def test_read_sync_and_delete_each_run_one_exec_with_no_copy_and_no_tmp_path(monkeypatch):
     calls = []
+    stdout_for_mode = {
+        "read": json.dumps([{"value": ROBOT_VALUE}]),  # read returns the robot's stored value
+        "delete": "",
+        "sync": json.dumps({"read": ROBOT_VALUE, "deleted": [42]}),  # sync's last line is the read-back
+    }
 
     class Done:
-        returncode, stdout, stderr = 0, "", ""
+        returncode, stderr = 0, ""
+
+        def __init__(self, stdout):
+            self.stdout = stdout
 
     def fake_run(cmd, **kw):
         calls.append(list(cmd))
-        return Done()
+        return Done(stdout_for_mode[cmd[-1]])  # _run always puts the mode last in argv
     monkeypatch.setattr(w.subprocess, "run", fake_run)
     monkeypatch.setattr(w.ContainerTransport, "ENABLED", True)
     t = w.ContainerTransport()
 
-    t.send("13-1-16:00-0001000-1-1-0-0-1124143364")
-    first = _tmp_paths(calls)
-    calls.clear()
-    t.send("20-1-13:00-0100000-1-1-0-0-1124143369")
-    second = _tmp_paths(calls)
+    assert t.read() == ROBOT_VALUE
+    t.delete(42)
+    assert t.sync([42], ROBOT_VALUE) == ROBOT_VALUE
 
-    everything = first | second
-    assert first and second, "the transport never named a container path"
-    assert not any(FIXED in p for p in everything), f"fixed path used: {sorted(everything)}"
-    assert all(re.fullmatch(r"/tmp/ha_container_write_[0-9a-f]{32}\.py", p) for p in everything), sorted(everything)
-    assert first != second, "two calls shared one container path"
+    assert [c[-1] for c in calls] == ["read", "delete", "sync"], "one call per action, in order"
+    for cmd in calls:
+        assert cmd[:3] == ["docker", "exec", "-i"], cmd[:3]
+        assert "cp" not in cmd, "no docker cp: nothing is copied into the container"
+        assert not any("/tmp" in a for a in cmd), "no container /tmp path is named"
 
 
 def _load_container_script():
