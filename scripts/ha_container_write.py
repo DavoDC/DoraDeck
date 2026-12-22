@@ -149,7 +149,12 @@ def main(argv):
                 print(json.dumps({"deleted": deleted}))
                 return 1
         res = proto.get_properties([{"did": did, "siid": 8, "piid": 2}])
-        print(json.dumps({"read": res[0]["value"], "deleted": deleted}))
+        read = res[0].get("value") if res and isinstance(res[0], dict) else None
+        if read is None:  # no value back is a mismatch, reported in plain words, not a traceback
+            print("read-back has no value for the schedule entry: counted as a mismatch")
+            print(json.dumps({"deleted": deleted}))
+            return 1
+        print(json.dumps({"read": read, "deleted": deleted}))
         return 0
     raise SystemExit("mode must be probe, read, check, write, delete or sync")
 
