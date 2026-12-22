@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 from datetime import datetime
 from io import BytesIO
@@ -85,6 +86,29 @@ def test_next_fire_no_days_is_none():
 
 def test_next_fire_garbled_time_is_none():
     assert probe.next_fire(task("later", ["Tue"]), NOW) is None
+
+
+# --- spring-forward: a time the clock skips is not a next fire; the next scheduled day is ---
+
+def test_next_fire_skips_a_local_time_the_clock_change_removes(monkeypatch):
+    gap = datetime(2026, 3, 8, 2, 30)  # a Sunday; the synthetic gap is faked, so this runs in any zone
+    assert gap.strftime("%a") == "Sun"
+    monkeypatch.setattr(probe, "local_time_exists", lambda dt: dt != gap)
+    now = datetime(2026, 3, 8, 1, 0)
+    assert probe.next_fire(task("02:30", ["Sun"]), now) == datetime(2026, 3, 15, 2, 30)
+
+
+def test_local_time_exists_is_false_when_the_clock_lands_an_hour_later(monkeypatch):
+    # Fake OS clock: the gap time 02:30 round-trips to 03:30. Zone-independent.
+    monkeypatch.setattr(probe.time, "mktime", lambda t: 1000.0)
+    monkeypatch.setattr(probe.time, "localtime", lambda ts: time.struct_time((2026, 3, 8, 3, 30, 0, 6, 67, -1)))
+    assert probe.local_time_exists(datetime(2026, 3, 8, 2, 30)) is False
+
+
+def test_local_time_exists_is_true_when_the_round_trip_is_exact(monkeypatch):
+    monkeypatch.setattr(probe.time, "mktime", lambda t: 1000.0)
+    monkeypatch.setattr(probe.time, "localtime", lambda ts: time.struct_time((2026, 3, 8, 2, 30, 0, 6, 67, -1)))
+    assert probe.local_time_exists(datetime(2026, 3, 8, 2, 30)) is True
 
 
 # --- last send: send-log.log, tolerant of missing and garbled lines ---

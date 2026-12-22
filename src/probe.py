@@ -20,6 +20,7 @@ import argparse
 import json
 import re
 import sys
+import time
 import urllib.error
 import urllib.parse
 from datetime import datetime, timedelta
@@ -167,11 +168,26 @@ def _all_lines(m, raw=False):
     return lines
 
 
+def local_time_exists(candidate):
+    """False when the OS clock has no such local wall time (the spring-forward gap). Round trip: naive -> epoch -> local.
+
+    A time that exists maps back to itself. A gap time maps to an hour or more later, so the fields differ.
+    """
+    try:
+        back = time.localtime(time.mktime((candidate.year, candidate.month, candidate.day, candidate.hour,
+                                           candidate.minute, candidate.second, 0, 0, -1)))
+    except (OverflowError, OSError, ValueError):
+        return True  # out of the clock's range: keep the old behaviour, do not guess
+    return (back.tm_year, back.tm_mon, back.tm_mday, back.tm_hour, back.tm_min) == (
+        candidate.year, candidate.month, candidate.day, candidate.hour, candidate.minute)
+
+
 def next_fire(task, now):
     """Next datetime strictly after `now` when an enabled task with days runs, or None.
 
     `task` has "time" (HH:MM), "days" (names from ds.DAY_NAMES, e.g. "Tue"), "enabled" and "invalid".
     Times are naive local time, the same clock as `now`. A time equal to `now` counts as passed.
+    A candidate the clock change removes (local_time_exists is False) is skipped; the next scheduled day is taken.
     """
     if not task.get("enabled") or task.get("invalid"):
         return None
@@ -185,7 +201,7 @@ def next_fire(task, now):
         if ds.DAY_NAMES[day.isoweekday() % 7] not in days:  # isoweekday Sunday = 7, DAY_NAMES starts on Sunday
             continue
         candidate = datetime(day.year, day.month, day.day, hh, mm)
-        if candidate > now:
+        if candidate > now and local_time_exists(candidate):
             return candidate
     return None
 
