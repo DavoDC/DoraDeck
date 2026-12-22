@@ -196,7 +196,7 @@ def next_fire(task, now):
     if not days or not m:
         return None
     hh, mm = int(m.group(1)), int(m.group(2))
-    for offset in range(8):  # today through the same weekday one week on
+    for offset in range(15):  # today through the same weekday two weeks on, so a skipped weekly slot is still found
         day = now.date() + timedelta(days=offset)
         if ds.DAY_NAMES[day.isoweekday() % 7] not in days:  # isoweekday Sunday = 7, DAY_NAMES starts on Sunday
             continue

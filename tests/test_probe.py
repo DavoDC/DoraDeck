@@ -98,6 +98,19 @@ def test_next_fire_skips_a_local_time_the_clock_change_removes(monkeypatch):
     assert probe.next_fire(task("02:30", ["Sun"]), now) == datetime(2026, 3, 15, 2, 30)
 
 
+def test_next_fire_weekly_one_gap_takes_the_following_week(monkeypatch):
+    gap = datetime(2026, 3, 8, 2, 30)
+    monkeypatch.setattr(probe, "local_time_exists", lambda dt: dt != gap)
+    assert probe.next_fire(task("02:30", ["Sun"]), datetime(2026, 3, 8, 1, 0)) == datetime(2026, 3, 15, 2, 30)
+
+
+def test_next_fire_weekly_two_gaps_in_a_row_reaches_the_third_week(monkeypatch):
+    # Both of the first two weekly slots are removed; the search must look past one week.
+    gaps = {datetime(2026, 3, 8, 2, 30), datetime(2026, 3, 15, 2, 30)}
+    monkeypatch.setattr(probe, "local_time_exists", lambda dt: dt not in gaps)
+    assert probe.next_fire(task("02:30", ["Sun"]), datetime(2026, 3, 8, 1, 0)) == datetime(2026, 3, 22, 2, 30)
+
+
 def test_local_time_exists_is_false_when_the_clock_lands_an_hour_later(monkeypatch):
     # Fake OS clock: the gap time 02:30 round-trips to 03:30. Zone-independent.
     monkeypatch.setattr(probe.time, "mktime", lambda t: 1000.0)
