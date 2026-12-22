@@ -109,3 +109,16 @@ def test_a_trickling_body_is_cut_off_at_the_one_drain_deadline(tmp_path, monkeyp
         sock.close()
         s.shutdown()
         s.server_close()
+
+
+# 4. Planner snapshots: each save keeps a planner-*.json backup, and only the newest 30 are kept.
+
+def test_planner_backups_are_pruned_to_the_newest_30(tmp_path):
+    import planner
+    path = tmp_path / "planner.json"
+    path.write_text(json.dumps({"daily_base": ["Zone A", "Zone D"], "cleans_per_week": {"Zone B": 2}}))
+    backups = tmp_path / "snaps"
+    for i in range(35):
+        planner.set_weekly("Zone B", 1 + i % 2, path=path, backup_dir=backups)
+    kept = list(backups.glob("planner-*.json"))
+    assert len(kept) == 30, sorted(p.name for p in kept)

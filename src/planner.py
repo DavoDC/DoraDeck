@@ -201,6 +201,25 @@ def load_config(path=None, fallback=None):
     return validate_config(cfg)
 
 
+PLANNER_BACKUPS_KEEP = 30  # newest planner-*.json backups kept per backup folder; same rule as dreame_write's snapshots
+
+
+def _prune_backups(backup_dir):
+    """Delete all but the newest PLANNER_BACKUPS_KEEP planner-*.json files, by mtime (names break ties)."""
+    dated = []
+    for p in Path(backup_dir).glob("planner-*.json"):
+        try:
+            dated.append((p.stat().st_mtime, p.name, p))
+        except OSError:
+            continue  # deleted between glob and stat: already gone
+    dated.sort(key=lambda t: (t[0], t[1]))
+    for _, _, old in dated[:-PLANNER_BACKUPS_KEEP]:
+        try:
+            old.unlink()
+        except OSError:
+            pass  # kept; the next save tries again
+
+
 def set_room_setting(name, suction, cycles, path=None, fallback=None, backup_dir=None, only=None):
     """Save one room's plan suction and cycles into the owner's planner file (local only, nothing goes to the robot).
 
@@ -229,6 +248,7 @@ def set_room_setting(name, suction, cycles, path=None, fallback=None, backup_dir
         if p.exists() and backup_dir:
             Path(backup_dir).mkdir(parents=True, exist_ok=True)
             shutil.copy2(p, Path(backup_dir) / f"planner-{datetime.now():%Y%m%d-%H%M%S-%f}.json")
+            _prune_backups(backup_dir)
         atomic_io.atomic_write(p, json.dumps(raw, indent=2) + "\n")
         return validate_config(raw)["room_settings"]
 
@@ -250,6 +270,7 @@ def set_weekly(name, times, path=None, fallback=None, backup_dir=None):
         if p.exists() and backup_dir:
             Path(backup_dir).mkdir(parents=True, exist_ok=True)
             shutil.copy2(p, Path(backup_dir) / f"planner-{datetime.now():%Y%m%d-%H%M%S-%f}.json")
+            _prune_backups(backup_dir)
         atomic_io.atomic_write(p, json.dumps(raw, indent=2) + "\n")
         return validate_config(raw)["cleans_per_week"]
 
