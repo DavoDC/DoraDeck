@@ -253,6 +253,30 @@ def test_the_docker_exec_keeps_stdin_open_so_the_value_reaches_the_script(monkey
     assert "-i" in seen["cmd"] and seen["input"] == "13-1-16:00-0001000-1-1-0-0-1124143364"
 
 
+def test_one_docker_exec_per_action_and_the_script_goes_in_as_argv_not_a_copy(monkeypatch):
+    # The script text rides in the -c argument: no docker cp, no temp file, stdin stays free for the value.
+    calls = []
+
+    def fake_run(cmd, **kw):
+        calls.append((cmd, kw.get("input")))
+
+        class Done:
+            returncode, stdout, stderr = 0, "", ""
+        return Done()
+    monkeypatch.setattr(w.subprocess, "run", fake_run)
+    monkeypatch.setattr(w.ContainerTransport, "ENABLED", True)
+    w.ContainerTransport().delete(42)
+    assert len(calls) == 1, calls
+    cmd, value = calls[0]
+    assert cmd[:3] == ["docker", "exec", "-i"] and "cp" not in cmd
+    assert cmd[3:7] == ["homeassistant", "python", "-I", "-c"]
+    script = (Path(__file__).parent.parent / "scripts" / "ha_container_write.py").read_text(encoding="utf-8")
+    assert cmd[7] == script and cmd[8:] == ["delete"]
+    assert value == "42"
+    assert sum(len(a) for a in cmd) < 30000  # Windows command line limit is 32767 characters
+
+
+
 def test_a_local_helper_failure_does_not_blame_dora():
     shown = w.friendly(RuntimeError("robot script exit 1: empty value refused"))
     assert "Dora did not accept" not in shown and "helper" in shown
