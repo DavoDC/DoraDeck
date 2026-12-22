@@ -528,6 +528,12 @@ function roomName(id, floor) {
   return 'Room ' + id;
 }
 function mapRoomName(id) { return (S.mapNames && S.mapNames[id]) || roomName(id); }  // the Map page labels: the floor on screen, as drawn
+function blockedText(list, floor) {  // a run's 'Room N: reason' strings, shown as 'Kitchen (door)'; the run's floor names the room
+  return (Array.isArray(list) ? list : []).map(function (b) {
+    var m = /^Room (\w+): (?:Blocked by )?(?:detected )?(.*)$/i.exec(b);
+    return m ? roomName(Number(m[1]), floor) + ' (' + m[2].toLowerCase() + ')' : b;
+  }).join(', ');
+}
 function pickerRooms() {
   var rs = (S.data && S.data.rooms) || [];
   if (rs.length) return rs;
@@ -1438,7 +1444,7 @@ function renderHistory(box, j) {
   days.forEach(function (g) { g.runs.forEach(function (r, i) { addRun(r, i === 0 ? g : null); }); });
   function addRun(r, first) {
     var end = endText(r), res = r.ok ? 'Done' : (r.reason || 'Did not finish');
-    var note = (Array.isArray(r.blocked) ? r.blocked : []).map(function (b) { var m = /^Room (\w+): (?:Blocked by )?(?:detected )?(.*)$/i.exec(b); return m ? 'Room ' + m[1] + ' (' + m[2].toLowerCase() + ')' : b; }).join(', ');
+    var note = blockedText(r.blocked, r.floor);
     tb.appendChild(h('tr', {class: (r.ok ? '' : 'bad ') + (first ? 'first' : '')}, first ? dayCell(first) : null,
       h('td', {class: 'n', text: histWhen(r.start).replace(/^\S+ /, '')}),
       h('td', {class: 'n', text: end}),
