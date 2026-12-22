@@ -201,16 +201,20 @@ def load_config(path=None, fallback=None):
     return validate_config(cfg)
 
 
-PLANNER_BACKUPS_KEEP = 30  # newest planner-*.json backups kept per backup folder; same rule as dreame_write's snapshots
+PLANNER_BACKUPS_KEEP = 30  # at most this many planner-*.json backups in a backup folder, the one just written included
 
 
-def _prune_backups(backup_dir):
-    """Delete all but the newest PLANNER_BACKUPS_KEEP planner-*.json files, by the timestamp in the name.
+def _prune_backups(backup_dir, just_written=None):
+    """Delete the oldest planner-*.json files so at most PLANNER_BACKUPS_KEEP remain, the just_written one included.
 
-    Not mtime: copy2 keeps the source's mtime, so a hand-restored old planner.json would make the
-    backup just made the oldest file and prune it at once. The name is written at backup time."""
+    Order is by the timestamp in the name, not mtime: copy2 keeps the source's mtime, so a hand-restored old
+    planner.json would make the backup just made the oldest file and prune it at once. The name is written at
+    backup time. just_written is never deleted, even when hand-named or clock-skewed files sort after it."""
     names = sorted(p for p in Path(backup_dir).glob("planner-*.json"))
-    for old in names[:-PLANNER_BACKUPS_KEEP]:
+    fresh = Path(just_written).name if just_written else None
+    others = [p for p in names if p.name != fresh]
+    room = PLANNER_BACKUPS_KEEP - (len(names) - len(others))  # slots left for the other files
+    for old in others[:max(0, len(others) - room)]:
         try:
             old.unlink()
         except OSError:
@@ -244,8 +248,9 @@ def set_room_setting(name, suction, cycles, path=None, fallback=None, backup_dir
         validate_config(raw)  # refuse a bad value before anything is written
         if p.exists() and backup_dir:
             Path(backup_dir).mkdir(parents=True, exist_ok=True)
-            shutil.copy2(p, Path(backup_dir) / f"planner-{datetime.now():%Y%m%d-%H%M%S-%f}.json")
-            _prune_backups(backup_dir)
+            made = Path(backup_dir) / f"planner-{datetime.now():%Y%m%d-%H%M%S-%f}.json"
+            shutil.copy2(p, made)
+            _prune_backups(backup_dir, just_written=made)
         atomic_io.atomic_write(p, json.dumps(raw, indent=2) + "\n")
         return validate_config(raw)["room_settings"]
 
@@ -266,8 +271,9 @@ def set_weekly(name, times, path=None, fallback=None, backup_dir=None):
         validate_config(raw)
         if p.exists() and backup_dir:
             Path(backup_dir).mkdir(parents=True, exist_ok=True)
-            shutil.copy2(p, Path(backup_dir) / f"planner-{datetime.now():%Y%m%d-%H%M%S-%f}.json")
-            _prune_backups(backup_dir)
+            made = Path(backup_dir) / f"planner-{datetime.now():%Y%m%d-%H%M%S-%f}.json"
+            shutil.copy2(p, made)
+            _prune_backups(backup_dir, just_written=made)
         atomic_io.atomic_write(p, json.dumps(raw, indent=2) + "\n")
         return validate_config(raw)["cleans_per_week"]
 

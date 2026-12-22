@@ -58,3 +58,22 @@ def test_prune_keeps_newest_by_name_not_by_mtime(tmp_path):
     assert len(kept) == pl.PLANNER_BACKUPS_KEEP
     assert newest in kept
     assert all(n not in kept for n in sorted(names)[:2])
+
+
+def test_backup_just_written_survives_when_30_others_sort_after_it(tmp_path):
+    """A hand-named file or a clock set back can put 30 older-looking names after the backup just made.
+    That backup must survive, and the folder still holds at most PLANNER_BACKUPS_KEEP files."""
+    p = tmp_path / "planner.json"
+    p.write_text('{"room_settings": {}, "cleans_per_week": {}}\n', encoding="utf-8")
+    bk = tmp_path / "backups"
+    bk.mkdir()
+    later = [f"planner-2030{1 + i // 28:02d}{1 + i % 28:02d}-000000-000000.json" for i in range(pl.PLANNER_BACKUPS_KEEP - 1)]
+    for name in later + ["planner-keep-00.json"]:
+        (bk / name).write_text("{}\n", encoding="utf-8")
+
+    pl.set_room_setting("Room A", 2, 1, path=p, backup_dir=bk)
+
+    kept = sorted(f.name for f in bk.glob("planner-*.json"))
+    assert len(kept) <= pl.PLANNER_BACKUPS_KEEP, kept
+    new = [n for n in kept if n not in later and n != "planner-keep-00.json"]
+    assert len(new) == 1, f"the backup just made was pruned; kept={kept}"
