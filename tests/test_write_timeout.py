@@ -185,6 +185,7 @@ UNSENT_ERRORS = [
     ("bare_refused", lambda: ConnectionRefusedError("refused")),
     ("bare_gaierror", lambda: socket.gaierror("no such host")),
     ("bare_cert", lambda: ssl.SSLCertVerificationError("bad certificate")),
+    ("bare_invalid_url", lambda: http.client.InvalidURL("malformed configured URL")),
 ]
 DIRECT_CALLS = {
     "room_settings": lambda post: w.set_room_cleaning(HA_SETTINGS, 4, suction=1, cycles=1, post=post),

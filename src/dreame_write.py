@@ -91,15 +91,15 @@ def _is_timeout(e):
     return isinstance(e, (TimeoutError, subprocess.TimeoutExpired))
 
 
-UNSENT_ERRORS = (ConnectionRefusedError, socket.gaierror, ssl.SSLCertVerificationError)  # raised before any byte left the machine
+UNSENT_ERRORS = (ConnectionRefusedError, socket.gaierror, ssl.SSLCertVerificationError, http.client.InvalidURL)  # raised before any byte left the machine
 
 
 def _ha_no_reply(e):
     """The one rule for a direct Home Assistant call: True when its result is unknown, False when nothing was sent.
     True: a timeout, a lost connection, a URLError wrapping either, a garbled or cut-off HTTP reply (http.client errors),
     a TLS failure after connecting (ssl.SSLError), or a proxy's 502/503/504. Each may still have applied the change.
-    False: a refused connection, a name that does not resolve, or a certificate that fails to verify (bare or inside a
-    URLError), since nothing was sent. Any other HTTP reply (400, 401, 404 and so on) is Home Assistant refusing it, so it is False."""
+    False: a refused connection, a name that does not resolve, a certificate that fails to verify (bare or inside a
+    URLError), or a malformed configured URL (http.client.InvalidURL), since nothing was sent. Any other HTTP reply (400, 401, 404 and so on) is Home Assistant refusing it, so it is False."""
     if isinstance(e, urllib.error.HTTPError):
         return e.code in (502, 503, 504)
     if isinstance(e, urllib.error.URLError):
