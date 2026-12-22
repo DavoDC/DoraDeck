@@ -425,9 +425,12 @@ def analysed_cached(cam, png, cfg):
 def keyed_cached(source, ttl=MAP_TTL):
     """Like cached(), with one slot per key so one saved floor never evicts another. Failures are not cached."""
     slots = {}
-    lock = threading.Lock()
+    locks = {}  # one lock per key: a slow fetch for one floor must not hold up another floor
+    registry = threading.Lock()  # guards the locks dict only
 
     def get(key=None):
+        with registry:
+            lock = locks.setdefault(key, threading.Lock())
         with lock:
             at, val = slots.get(key, (0.0, None))
             if val is not None and time.monotonic() - at < ttl:
