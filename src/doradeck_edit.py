@@ -23,6 +23,7 @@ import secrets
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
@@ -671,7 +672,7 @@ class EditHandler(BaseHTTPRequestHandler):
     def log_request(self, code='-', size='-'):
         # stdlib calls this from send_response, so every answer (routes, refusals, send_error) gets one JSON line
         super().log_request(code, size)  # keeps the terminal line from log_message below
-        access_log.log_request(str(Path(self.log_dir or LOG_DIR) / "access.jsonl"), getattr(self, 'command', None),
+        access_log.log_request(str(self._log_folder() / "access.jsonl"), getattr(self, 'command', None),
                                getattr(self, 'path', None), code if isinstance(code, int) else None,
                                self.client_address[0], getattr(self, 'headers', None))
 
@@ -697,6 +698,14 @@ class EditHandler(BaseHTTPRequestHandler):
 
     def _json(self, status, obj):
         self._send(status, "application/json; charset=utf-8", json.dumps(obj, default=str))
+
+    def _log_folder(self):
+        """Where log lines go: the log_dir the server was given; fixture mode with none uses a temp folder, never the repo data/logs."""
+        if self.log_dir:
+            return Path(self.log_dir)
+        if self.fixture:
+            return Path(tempfile.gettempdir()) / "doradeck-fixture-logs"
+        return Path(LOG_DIR)
 
     def _drain_body(self):
         """Read and drop the request body before any reply. Replying with the body unread makes Windows reset the
@@ -1668,7 +1677,7 @@ class EditHandler(BaseHTTPRequestHandler):
     def _apply_log(self, r, pv, before):
         """One detailed line per send: what was asked, what was written, what the robot holds now, and the difference."""
         try:
-            folder = Path(self.log_dir or LOG_DIR)
+            folder = self._log_folder()
             folder.mkdir(parents=True, exist_ok=True)
             with open(folder / "send-log.log", "a", encoding="utf-8") as fh:
                 fh.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} boot {self.build['boot_id']} verified={r.get('verified')} took={r.get('seconds')}s "
@@ -1804,7 +1813,7 @@ class EditHandler(BaseHTTPRequestHandler):
     def _room_log(self, name, rid, field, value, outcome, detail):
         """One detailed line per room write to the robot: who, what, the exact service body, HTTP status and reply."""
         try:
-            folder = Path(self.log_dir or LOG_DIR)
+            folder = self._log_folder()
             folder.mkdir(parents=True, exist_ok=True)
             with open(folder / "room-log.log", "a", encoding="utf-8") as fh:
                 fh.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} boot {self.build['boot_id']} {outcome} room={name!r} id={rid} "
@@ -1815,7 +1824,7 @@ class EditHandler(BaseHTTPRequestHandler):
     def _send_log(self, e, pv):
         """Every refused or failed send leaves a detailed line (reason, technical text, task strings)."""
         try:
-            folder = Path(self.log_dir or LOG_DIR)
+            folder = self._log_folder()
             folder.mkdir(parents=True, exist_ok=True)
             strings = [t["string"] for t in pv.get("new_tasks", [])] + [x["string"] for x in pv.get("edits", [])]
             with open(folder / "send-errors.log", "a", encoding="utf-8") as fh:
@@ -1828,7 +1837,7 @@ class EditHandler(BaseHTTPRequestHandler):
     def _ui_log(self, d):
         """Browser errors land in a gitignored log (WS-053, WS-055). Capped, one line, never the token."""
         msg = " ".join(str(d.get("msg", "")).split())[:500]
-        folder = Path(self.log_dir or LOG_DIR)
+        folder = self._log_folder()
         try:
             folder.mkdir(parents=True, exist_ok=True)
             with open(folder / "ui-errors.log", "a", encoding="utf-8") as fh:
