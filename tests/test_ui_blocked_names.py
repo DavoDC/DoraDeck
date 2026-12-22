@@ -29,7 +29,7 @@ def run_blocked(tmp_path, cases):
         "var S = {data: {floor_names: {'UpperMap': {5: 'Study Sample', 12: 'Bay E Sample'},"
         " 'LowerMap': {12: 'Hall Sample'}, 'Upper map': {20: 'Loft Sample'}},"
         " rooms: [{id: 7, name: 'Garden Sample'}]}, mapNames: {}};\n"
-        + js_function("floorKey") + js_function("roomName") + js_function("blockedText")
+        + js_function("historyFloorKey") + js_function("roomName") + js_function("blockedText")
         + "\nJSON.parse(process.argv[2]).forEach(function (c) { console.log(blockedText(c[0], c[1])); });\n",
         encoding="utf-8")
     res = subprocess.run([node, str(script), json.dumps(cases)], capture_output=True, text=True, timeout=30)
