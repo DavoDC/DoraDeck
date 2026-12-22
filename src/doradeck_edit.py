@@ -665,6 +665,7 @@ class EditHandler(BaseHTTPRequestHandler):
     tailnet_path = None  # None = config/tailnet.json
     log_dir = None
     build = None
+    timeout = 30  # seconds: a client that stops sending mid-request cannot hold its thread for hours
     plans = None  # preview ids, one copy each (see _plan_add)
     plan_at = None  # preview id -> time.monotonic() of its latest preview
     write_lock = None
@@ -727,11 +728,16 @@ class EditHandler(BaseHTTPRequestHandler):
         if n <= 0:
             return
         prev = self.connection.gettimeout()
-        self.connection.settimeout(DRAIN_TIMEOUT)
+        deadline = time.monotonic() + DRAIN_TIMEOUT  # one overall deadline for the whole body, not one per read
         try:
             left = n
             while left > 0:
-                chunk = self.rfile.read(min(left, 65536))
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    self.close_connection = True
+                    break
+                self.connection.settimeout(remaining)
+                chunk = self.rfile.read1(min(left, 65536))  # one raw read: read() would block until the whole chunk arrives
                 if not chunk:
                     self.close_connection = True
                     break
