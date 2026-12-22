@@ -160,6 +160,7 @@ def test_apply_needs_csrf_confirm_and_a_reviewed_plan(tmp_path):
 
 def test_apply_recomputes_the_strings_server_side_and_sends_one_write(tmp_path):
     t = FakeTransport(True)
+    t.live = ROBOT4  # the robot read works: a write is only ever built from the robot's own list
     s = start(tmp_path, transport=t)
     try:
         tok, pid = reviewed(s)
@@ -176,6 +177,7 @@ def test_apply_recomputes_the_strings_server_side_and_sends_one_write(tmp_path):
 
 def test_plan_id_is_single_use(tmp_path):
     t = FakeTransport(True)
+    t.live = ROBOT4  # the robot read works, so the first apply really sends
     s = start(tmp_path, transport=t)
     try:
         tok, pid = reviewed(s)
@@ -1354,6 +1356,9 @@ def test_map_switch_robot_failure_answers_409_logs_failed_and_frees_the_lock(tmp
 def test_apply_writes_exactly_the_existing_schedule_plus_the_previewed_task(tmp_path):
     """The exact value sent is the review's own output: the robot's current tasks plus the reviewed new one, nothing else."""
     t = FakeTransport(True)
+    state = json.loads(FIXTURE.read_text("utf-8"))
+    existing = [ed.dw._raw(x) for x in ed.ds.tasks_from_attribute(state["attributes"].get("schedule"))]
+    t.live = ";".join(existing)  # the robot holds the same tasks as the fixture's attribute
     s = start(tmp_path, transport=t)
     try:
         tok = csrf_of(s)
@@ -1361,9 +1366,23 @@ def test_apply_writes_exactly_the_existing_schedule_plus_the_previewed_task(tmp_
         assert pv["ok"] and len(pv["new_tasks"]) == 1
         status, _, _ = call(s, "POST", "/api/apply", dict(DRAFT, confirm=True, plan_id=pv["plan_id"]), {"X-CSRF": tok})
         assert status == 200 and len(t.sent) == 1
-        state = json.loads(FIXTURE.read_text("utf-8"))
-        existing = [ed.dw._raw(x) for x in ed.ds.tasks_from_attribute(state["attributes"].get("schedule"))]
         assert t.sent[0].split(";") == existing + [pv["new_tasks"][0]["string"]]
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_apply_refuses_when_the_robot_read_fails_and_sends_nothing(tmp_path):
+    """The robot read fails (live None), so the editor would fall back to the lossy Home Assistant attribute.
+    A write built from that must be refused with a plain error, and nothing may reach the robot."""
+    t = FakeTransport(True)
+    s = start(tmp_path, transport=t)
+    try:
+        tok, pid = reviewed(s)
+        status, _, out = call(s, "POST", "/api/apply", dict(DRAFT, confirm=True, plan_id=pid), {"X-CSRF": tok})
+        assert status == 409
+        assert "could not be read from the robot" in out and "nothing was sent" in out
+        assert t.sent == []
     finally:
         s.shutdown()
         s.server_close()
@@ -1653,8 +1672,9 @@ def test_preview_falls_back_to_ha_and_says_so_when_read_fails(tmp_path):
         tok = csrf_of(s)
         pv = json.loads(call(s, "POST", "/api/preview", DRAFT, {"X-CSRF": tok})[2])
         assert pv["ok"] and pv["source"] == "ha"
-        status, _, _ = call(s, "POST", "/api/apply", dict(DRAFT, confirm=True, plan_id=pv["plan_id"]), {"X-CSRF": tok})
-        assert status == 200
+        status, _, out = call(s, "POST", "/api/apply", dict(DRAFT, confirm=True, plan_id=pv["plan_id"]), {"X-CSRF": tok})
+        assert status == 409 and "could not be read from the robot" in out  # the fallback never sends
+        assert t.sent == []
     finally:
         s.shutdown()
         s.server_close()

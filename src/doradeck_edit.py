@@ -1156,7 +1156,8 @@ class EditHandler(BaseHTTPRequestHandler):
         rs = d.get("reasons")
         pv = ec.preview(attrs, adds, deletes, edits=edits, reasons=rs if isinstance(rs, dict) else None,
                         names_store=load_names(None if self.fixture else self.cache_dir))
-        pv["source"] = "ha" if robot_raw is None or self.read_source == "ha" else "robot"
+        fallback = robot_raw is None or self.read_source == "ha"  # the robot read failed: attrs are the lossy HA copy
+        pv["source"] = "ha" if fallback else "robot"
         sched = attrs.get("schedule")  # the robot's own string when the read worked: sent and reviewed verbatim
         existing_raw = sched if isinstance(sched, str) else ";".join(dw._raw(t) for t in ds.tasks_from_attribute(sched))
         if path == "/api/preview":
@@ -1184,6 +1185,10 @@ class EditHandler(BaseHTTPRequestHandler):
             return
         if not pv["ok"]:
             self._json(400, pv)
+            return
+        if fallback:  # rebuilding the untouched tasks from the lossy HA copy would change them: refuse before any send
+            self._json(409, {"ok": False, "error": "The schedule could not be read from the robot, so nothing was sent. "
+                                                  "Try again in a moment."})
             return
         if not self.write_lock.acquire(blocking=False):
             self._json(409, {"ok": False, "error": "Another write is running. Wait for it to finish."})
