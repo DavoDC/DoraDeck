@@ -26,9 +26,9 @@ def run_blocked(tmp_path, cases):
         pytest.skip("node not installed")
     script = tmp_path / "blocked.js"
     script.write_text(
-        "var S = {data: {floor_names: {'UpperMap': {5: 'Zone P Sample', 12: 'Bay E Sample'},"
-        " 'LowerMap': {12: 'Zone L Sample'}, 'Upper map': {20: 'Loft Sample'}},"
-        " rooms: [{id: 7, name: 'Garden Sample'}]}, mapNames: {}};\n"
+        "var S = {data: {floor_names: {'UpperMap': {5: 'Zone P Sample', 12: 'Zone N E Sample'},"
+        " 'LowerMap': {12: 'Zone L Sample'}, 'Upper map': {20: 'Zone M Sample'}},"
+        " rooms: [{id: 7, name: 'Zone G'}]}, mapNames: {}};\n"
         + js_function("historyFloorKey") + js_function("roomName") + js_function("blockedText")
         + "\nJSON.parse(process.argv[2]).forEach(function (c) { console.log(blockedText(c[0], c[1])); });\n",
         encoding="utf-8")
@@ -39,12 +39,12 @@ def run_blocked(tmp_path, cases):
 
 def test_blocked_rooms_show_their_real_names(tmp_path):
     out = run_blocked(tmp_path, [[["Room 12: blocked by door", "Room 5: detected Door"], "Upper"]])
-    assert out == ["Bay E Sample (door), Zone P Sample (door)"]
+    assert out == ["Zone N E Sample (door), Zone P Sample (door)"]
 
 
 def test_the_row_floor_picks_the_room_when_ids_repeat(tmp_path):
     out = run_blocked(tmp_path, [[["Room 12: cliff"], "Lower"], [["Room 12: cliff"], "Upper"]])
-    assert out == ["Zone L Sample (cliff)", "Bay E Sample (cliff)"]
+    assert out == ["Zone L Sample (cliff)", "Zone N E Sample (cliff)"]
 
 
 def test_a_row_short_floor_resolves_to_the_full_map_key(tmp_path):
@@ -55,7 +55,7 @@ def test_a_row_short_floor_resolves_to_the_full_map_key(tmp_path):
 
 def test_several_keys_for_one_short_floor_prefer_the_one_with_the_name(tmp_path):
     out = run_blocked(tmp_path, [[["Room 20: door"], "Upper"]])
-    assert out == ["Loft Sample (door)"]
+    assert out == ["Zone M Sample (door)"]
 
 
 def test_a_room_with_no_known_name_stays_room_n(tmp_path):
@@ -65,7 +65,7 @@ def test_a_room_with_no_known_name_stays_room_n(tmp_path):
 
 def test_a_name_known_from_the_rooms_list_is_used_without_a_floor(tmp_path):
     out = run_blocked(tmp_path, [[["Room 7: stuck"], None]])
-    assert out == ["Garden Sample (stuck)"]
+    assert out == ["Zone G (stuck)"]
 
 
 def test_an_unrecognised_entry_passes_through_unchanged(tmp_path):

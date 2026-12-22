@@ -668,12 +668,12 @@ MAPS_STATES = [
     {"entity_id": "vacuum.dora_l40", "state": "docked", "attributes": {"selected_map": "MapA"}},
     {"entity_id": "camera.dora_l40_map", "state": "2026-12-06T10:00:00", "attributes": {"friendly_name": "Dora L40 Map"}},
     {"entity_id": "camera.dora_l40_saved_map_loft", "state": "2026-11-01T09:00:00",
-     "attributes": {"friendly_name": "Saved Map Loft"}},
+     "attributes": {"friendly_name": "Saved Map Zone M"}},
     {"entity_id": "camera.dora_l40_saved_map_annex", "state": "2026-10-02T09:00:00",
      "attributes": {"friendly_name": "Saved Map Annex"}},
 ]
 SAVED_KEY = "camera.dora_l40_saved_map_loft"
-MAPS = [{"key": "current", "name": "MapA", "active": True}, {"key": SAVED_KEY, "name": "Loft", "active": False}]
+MAPS = [{"key": "current", "name": "MapA", "active": True}, {"key": SAVED_KEY, "name": "Zone M", "active": False}]
 
 
 def start_maps(tmp_path, maps_source, saved_source, map_source=None, cache_dir=None):
@@ -698,7 +698,7 @@ def test_list_maps_is_the_active_floor_plus_each_saved_floor_from_one_get(monkey
     assert ed.list_maps(SETTINGS) == [
         {"key": "current", "name": "MapA", "active": True},
         {"key": "camera.dora_l40_saved_map_annex", "name": "Annex", "active": False, "map_id": None},
-        {"key": "camera.dora_l40_saved_map_loft", "name": "Loft", "active": False, "map_id": None}]
+        {"key": "camera.dora_l40_saved_map_loft", "name": "Zone M", "active": False, "map_id": None}]
     assert calls == ["/api/states"]
 
 
@@ -707,7 +707,7 @@ def test_a_saved_floor_named_like_the_active_one_is_dropped(monkeypatch):
              "attributes": {"friendly_name": "Saved Map MapA"}}
     monkeypatch.setattr(ed.ds, "ha_get", lambda path, settings: MAPS_STATES + [extra])
     names = [m["name"] for m in ed.list_maps(SETTINGS)]
-    assert names == ["MapA", "Annex", "Loft"]
+    assert names == ["MapA", "Annex", "Zone M"]
 
 
 def test_no_saved_cameras_means_only_the_current_floor(monkeypatch):
@@ -802,12 +802,12 @@ OLD_PNG = PNG[:-4] + b"oldx"
 
 
 def _seed_loft(cache, pic, hashed_from, dock=DOCK):
-    """A saved Loft floor: its json carries the hash of hashed_from, and the picture on disk is pic."""
+    """A saved Zone M floor: its json carries the hash of hashed_from, and the picture on disk is pic."""
     cache.mkdir(exist_ok=True)
     meta = {"saved_at": "2026-11-01T09:00:00", "attrs": dict(CAMERA, charger_position=dock),
             "png_sha256": ed.planner.png_sha256(hashed_from)}
-    (cache / "floor-loft.json").write_text(json.dumps(meta), encoding="utf-8")
-    (cache / "floor-loft.png").write_bytes(pic)
+    (cache / "floor-zone-m.json").write_text(json.dumps(meta), encoding="utf-8")
+    (cache / "floor-zone-m.png").write_bytes(pic)
 
 
 def test_a_saved_floor_pair_with_another_picture_gives_no_dock(tmp_path):
@@ -816,7 +816,7 @@ def test_a_saved_floor_pair_with_another_picture_gives_no_dock(tmp_path):
     s = start_maps(tmp_path, lambda: MAPS, lambda k: (CAMERA, PNG), cache_dir=cache)  # the live floor has boxes, no dock
     try:
         assert call(s, "GET", "/api/map?map=" + SAVED_KEY)[0] == 200
-        saved = json.loads((cache / "floor-loft.json").read_text(encoding="utf-8"))
+        saved = json.loads((cache / "floor-zone-m.json").read_text(encoding="utf-8"))
         assert "charger_position" not in saved["attrs"]  # the dock came from another picture: never reused
     finally:
         s.shutdown()
@@ -829,7 +829,7 @@ def test_a_saved_floor_pair_with_its_own_picture_keeps_its_dock(tmp_path):
     s = start_maps(tmp_path, lambda: MAPS, lambda k: (CAMERA, PNG), cache_dir=cache)
     try:
         assert call(s, "GET", "/api/map?map=" + SAVED_KEY)[0] == 200
-        saved = json.loads((cache / "floor-loft.json").read_text(encoding="utf-8"))
+        saved = json.loads((cache / "floor-zone-m.json").read_text(encoding="utf-8"))
         assert saved["attrs"]["charger_position"] == DOCK
     finally:
         s.shutdown()
@@ -914,7 +914,7 @@ def test_numbered_saved_map_cameras_are_listed_and_the_live_floor_copy_is_droppe
         {"entity_id": "vacuum.dora_l40", "state": "docked", "attributes": {"selected_map": "GroundMap"}},
         {"entity_id": "camera.dora_l40_map", "state": "2026-12-06T20:19:15", "attributes": {"friendly_name": "Dora L40+ Current Map"}},
         {"entity_id": "camera.dora_l40_map_1", "state": "2026-12-06T20:18:59", "attributes": {"friendly_name": "Dora L40+ Saved Map Groundmap", "map_name": "GroundMap"}},
-        {"entity_id": "camera.dora_l40_map_2", "state": "2026-12-06T16:47:48", "attributes": {"friendly_name": "Dora L40+ Saved Map Loftmap", "map_name": "LoftMap"}},
+        {"entity_id": "camera.dora_l40_map_2", "state": "2026-12-06T16:47:48", "attributes": {"friendly_name": "Dora L40+ Saved Map Zone Mmap", "map_name": "Zone MMap"}},
     ]
     got = ed.map_entries(states, "vacuum.dora_l40")
     assert [m["key"] for m in got] == ["current", "camera.dora_l40_map_2"]
@@ -926,7 +926,7 @@ def test_offline_the_last_applied_floor_is_the_active_tab_with_no_current_copy(t
     offline_states = [
         {"entity_id": "vacuum.dora_l40", "state": "unavailable", "attributes": {}},
         {"entity_id": "camera.dora_l40_map_1", "state": "2026-12-06T20:18:59", "attributes": {"friendly_name": "Dora L40+ Saved Map Groundmap", "map_name": "GroundMap"}},
-        {"entity_id": "camera.dora_l40_map_2", "state": "2026-12-06T16:47:48", "attributes": {"friendly_name": "Dora L40+ Saved Map Loftmap", "map_name": "LoftMap"}},
+        {"entity_id": "camera.dora_l40_map_2", "state": "2026-12-06T16:47:48", "attributes": {"friendly_name": "Dora L40+ Saved Map Zone Mmap", "map_name": "Zone MMap"}},
     ]
     ed.save_state(tmp_path, {"state": "docked", "attributes": {"selected_map": "GroundMap"}})
     s = start_maps(tmp_path, lambda: ed.map_entries(offline_states, "vacuum.dora_l40"), lambda k: (CAMERA, PNG), cache_dir=tmp_path)
@@ -935,7 +935,7 @@ def test_offline_the_last_applied_floor_is_the_active_tab_with_no_current_copy(t
         assert status == 200
         assert json.loads(body) == {"maps": [
             {"key": "current", "name": "GroundMap", "active": True},
-            {"key": "camera.dora_l40_map_2", "name": "LoftMap", "active": False, "map_id": None}]}
+            {"key": "camera.dora_l40_map_2", "name": "Zone MMap", "active": False, "map_id": None}]}
     finally:
         s.shutdown()
         s.server_close()
@@ -956,19 +956,19 @@ def test_no_selected_map_the_selected_saved_floor_names_the_live_tab_with_no_dup
 
 
 def test_last_applied_floor_changes_nothing_while_the_robot_reports_its_floor():
-    maps = [{"key": "current", "name": "MapA", "active": True}, {"key": "camera.x_map_2", "name": "Loft", "active": False}]
+    maps = [{"key": "current", "name": "MapA", "active": True}, {"key": "camera.x_map_2", "name": "Zone M", "active": False}]
     assert ed.last_applied_floor(maps, None) == maps
     assert ed.last_applied_floor(maps, ({"attributes": {"selected_map": "Other"}}, "2026-12-06T10:00:00")) == maps
 
 
-LOFT = {"id": "loft", "name": "Loft", "every_days": 14, "days": ["Sat", "Tue", "Sun"],
+LOFT = {"id": "zone-m", "name": "Zone M", "every_days": 14, "days": ["Sat", "Tue", "Sun"],
             "pick": "lightest", "last_done": "2026-12-06", "steps": "Carry Dora up."}
 TODAY = date(2026, 12, 6)
 
 
 def test_reminders_view_cleans_a_valid_entry_and_computes_due_date():
     got = ed.reminders_view([LOFT], TODAY)
-    assert got == [{"id": "loft", "name": "Loft", "every_days": 14, "days": ["Sat", "Tue", "Sun"],
+    assert got == [{"id": "zone-m", "name": "Zone M", "every_days": 14, "days": ["Sat", "Tue", "Sun"],
                     "pick": "lightest", "last_done": "2026-12-06", "steps": "Carry Dora up.", "last_guessed": False,
                     "due_date": "2026-12-20"}]
 
@@ -986,7 +986,7 @@ def test_reminders_empty_or_bad_last_done_is_never_done_with_no_due_date():
 
 def test_reminders_bad_entries_are_skipped_and_good_ones_kept():
     bad = [
-        "Loft",
+        "Zone M",
         {"name": "", "every_days": 14, "days": ["Sat"]},
         {"name": "No cadence", "days": ["Sat"]},
         {"name": "Zero", "every_days": 0, "days": ["Sat"]},
@@ -998,7 +998,7 @@ def test_reminders_bad_entries_are_skipped_and_good_ones_kept():
         {"name": "Days not a list", "every_days": 14, "days": "Sat"},
     ]
     got = ed.reminders_view(bad + [LOFT], TODAY)
-    assert [r["name"] for r in got] == ["Loft"]
+    assert [r["name"] for r in got] == ["Zone M"]
 
 
 def test_reminders_drop_unknown_days_and_default_unknown_pick_to_first():
@@ -1008,16 +1008,16 @@ def test_reminders_drop_unknown_days_and_default_unknown_pick_to_first():
 
 
 def test_reminders_truncate_long_text_and_reject_a_non_list():
-    got = ed.reminders_view([dict(LOFT, steps="x" * 500, name="  Loft  ")], TODAY)[0]
-    assert len(got["steps"]) == 300 and got["name"] == "Loft"
-    assert ed.reminders_view({"name": "Loft"}, TODAY) == []
+    got = ed.reminders_view([dict(LOFT, steps="x" * 500, name="  Zone M  ")], TODAY)[0]
+    assert len(got["steps"]) == 300 and got["name"] == "Zone M"
+    assert ed.reminders_view({"name": "Zone M"}, TODAY) == []
     assert ed.reminders_view(None, TODAY) == []
 
 
 def test_page_has_no_hardcoded_loft_marker_or_mark_done_button():
     ui = ed.UI_FILE.read_text("utf-8")
     assert "Mark done" not in ui and "UP_KEY" not in ui and "loftDone" not in ui
-    assert "writeLoft" not in ui and "loftState" not in ui and "UP_REMINDER" not in ui
+    assert "writeZone M" not in ui and "loftState" not in ui and "UP_REMINDER" not in ui
 
 
 def test_load_reminders_is_empty_when_file_key_or_json_is_missing_or_broken(tmp_path, monkeypatch):
@@ -1046,7 +1046,7 @@ def test_state_carries_reminders_read_fresh_and_never_the_token(tmp_path, monkey
         status, _, body = call(s, "GET", "/api/state")
         assert status == 200 and "SECRET-TOKEN-VALUE" not in body and SETTINGS["token"] not in body
         d = json.loads(body)
-        assert [r["id"] for r in d["reminders"]] == ["loft"]
+        assert [r["id"] for r in d["reminders"]] == ["zone-m"]
         path.write_text(json.dumps({"reminders": []}), "utf-8")  # a hot edit shows on the next request
         assert json.loads(call(s, "GET", "/api/state")[2])["reminders"] == []
     finally:
