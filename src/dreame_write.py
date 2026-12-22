@@ -258,6 +258,10 @@ def set_cleaning_sequence(settings, ids, previous, snapshot_dir=SNAPSHOT_DIR, po
     import json
     import urllib.error
     import urllib.request
+    try:  # checked before the snapshot, so a bad id writes no undo record and sends nothing
+        room_ids = [int(i) for i in ids]
+    except (TypeError, ValueError) as e:
+        raise WriteRefused("The cleaning order needs room numbers, so nothing was changed or sent.") from e
     snap = Path(snapshot_dir)
     try:
         snap.mkdir(parents=True, exist_ok=True)
@@ -265,7 +269,7 @@ def set_cleaning_sequence(settings, ids, previous, snapshot_dir=SNAPSHOT_DIR, po
     except OSError as e:  # nothing sent yet: refuse so the caller may retry
         raise _snapshot_refusal(e) from e
     _prune(snap, "order-*.json")
-    body = {"entity_id": settings["entity"], "cleaning_sequence": [int(i) for i in ids]}
+    body = {"entity_id": settings["entity"], "cleaning_sequence": room_ids}
 
     def real_post(path, payload):
         req = urllib.request.Request(settings["url"] + path, data=json.dumps(payload).encode(), method="POST",
@@ -287,7 +291,7 @@ def set_cleaning_sequence(settings, ids, previous, snapshot_dir=SNAPSHOT_DIR, po
             err = WriteRefused("Home Assistant did not accept the change. Nothing was changed; see the log for details.")
         err.detail = f"cleaning order change failed after the snapshot: {type(e).__name__}: {e}"
         raise err from e
-    return {"cleared": not ids, "order": [int(i) for i in ids]}
+    return {"cleared": not room_ids, "order": room_ids}
 
 
 ROOM_SERVICE = "/api/services/dreame_vacuum/vacuum_set_custom_cleaning"  # fields seen via GET /api/services on this install
