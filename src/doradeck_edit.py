@@ -1169,6 +1169,7 @@ class EditHandler(BaseHTTPRequestHandler):
             return
         path = self.path.split("?")[0]
         if path not in ("/api/preview", "/api/apply", "/api/clear-order", "/api/order-by-frequency", "/api/room-edit", "/api/map-switch", "/api/start-clean", "/api/robot-action", "/__log"):
+            self._drain_body()  # read the body first, or Windows resets the socket before the 404 arrives
             self._send(404, "text/plain; charset=utf-8", "not found\n")
             return
         if self._too_big():

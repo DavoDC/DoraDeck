@@ -74,3 +74,26 @@ def test_fixture_mode_never_shows_the_owner_plan(tmp_path, monkeypatch):
         srv.server_close()
     assert status == 200
     assert SENTINEL not in body
+
+
+def test_unknown_path_post_drains_the_body_before_its_404(tmp_path, monkeypatch):
+    from test_doradeck_edit import csrf_of
+    drained = []
+    real_drain = ed.EditHandler._drain_body
+
+    def spy(self):  # every refusal drains the body first; the 404 must too, or Windows resets the socket before the reply
+        drained.append(self.path)
+        return real_drain(self)
+    monkeypatch.setattr(ed.EditHandler, "_drain_body", spy)
+    srv = ed.make_server("127.0.0.1", 0, SETTINGS, str(FIXTURE), snapshot_dir=tmp_path, log_dir=tmp_path,
+                         loader=lambda: json.loads(FIXTURE.read_text("utf-8")))
+    threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+    try:
+        tok = csrf_of(srv)
+        for _ in range(25):  # looped: one unlucky socket reset is not a pass
+            status, _, body = call(srv, "POST", "/api/no-such-route", {"pad": "x" * 4000}, {"X-CSRF": tok})
+            assert status == 404, body
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    assert drained == ["/api/no-such-route"] * 25
