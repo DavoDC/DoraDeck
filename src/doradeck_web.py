@@ -4,6 +4,7 @@
 Reads the vacuum entity from Home Assistant (GET only, no write call) and builds the payload the editor serves:
 robot state, decoded tasks, week index, build provenance. The token is never printed, logged or returned.
 """
+import http.client
 import json
 import os
 import subprocess
@@ -63,7 +64,7 @@ def load_raw_state(settings, fixture=None):
         state = ds.ha_get("/api/states/" + settings["entity"], settings)
     except urllib.error.HTTPError as e:
         raise SourceError(f"Cannot reach Home Assistant at {settings['url']}: HTTP {e.code}") from None
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, http.client.HTTPException) as e:
         raise SourceError(f"Cannot reach Home Assistant at {settings['url']}: {type(e).__name__}") from None
     if not isinstance(state, dict):  # valid JSON that is a list or null is no state object
         raise SourceError(f"Home Assistant returned no state object for {settings['entity']}")

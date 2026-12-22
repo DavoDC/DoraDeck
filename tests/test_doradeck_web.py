@@ -129,6 +129,18 @@ def test_load_raw_state_turns_network_failures_into_plain_errors(monkeypatch):
     assert web.load_raw_state(s) == {"state": "docked"}
 
 
+def test_load_raw_state_turns_a_cut_off_response_into_a_plain_error(monkeypatch):
+    import http.client
+    s = {"token": "t", "url": "http://ha.invalid", "entity": "vacuum.x"}
+
+    def cut_off(*a):
+        raise http.client.IncompleteRead(b"partial", 100)
+
+    monkeypatch.setattr(web.ds, "ha_get", cut_off)
+    with pytest.raises(web.SourceError, match="IncompleteRead"):
+        web.load_raw_state(s)
+
+
 def test_schedule_key_skips_the_bool_flag_and_finds_other_names():
     assert web._schedule_key({"schedule": "x", "scheduled_clean": True}) == "schedule"
     assert web._schedule_key({"scheduled_clean": True, "my_schedule": []}) == "my_schedule"
