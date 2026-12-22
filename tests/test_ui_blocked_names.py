@@ -26,9 +26,10 @@ def run_blocked(tmp_path, cases):
         pytest.skip("node not installed")
     script = tmp_path / "blocked.js"
     script.write_text(
-        "var S = {data: {floor_names: {'Upper': {5: 'Study Sample', 12: 'Kitchen Sample'},"
-        " 'Lower': {12: 'Hall Sample'}}, rooms: [{id: 7, name: 'Garden Sample'}]}, mapNames: {}};\n"
-        + js_function("roomName") + js_function("blockedText")
+        "var S = {data: {floor_names: {'UpperMap': {5: 'Study Sample', 12: 'Kitchen Sample'},"
+        " 'LowerMap': {12: 'Hall Sample'}, 'Upper map': {20: 'Loft Sample'}},"
+        " rooms: [{id: 7, name: 'Garden Sample'}]}, mapNames: {}};\n"
+        + js_function("floorKey") + js_function("roomName") + js_function("blockedText")
         + "\nJSON.parse(process.argv[2]).forEach(function (c) { console.log(blockedText(c[0], c[1])); });\n",
         encoding="utf-8")
     res = subprocess.run([node, str(script), json.dumps(cases)], capture_output=True, text=True, timeout=30)
@@ -44,6 +45,17 @@ def test_blocked_rooms_show_their_real_names(tmp_path):
 def test_the_row_floor_picks_the_room_when_ids_repeat(tmp_path):
     out = run_blocked(tmp_path, [[["Room 12: cliff"], "Lower"], [["Room 12: cliff"], "Upper"]])
     assert out == ["Hall Sample (cliff)", "Kitchen Sample (cliff)"]
+
+
+def test_a_row_short_floor_resolves_to_the_full_map_key(tmp_path):
+    # rows carry 'Upper'; floor_names is keyed 'UpperMap' (short_name strips a trailing map)
+    out = run_blocked(tmp_path, [[["Room 5: door"], "Upper"], [["Room 5: door"], "Lower"]])
+    assert out == ["Study Sample (door)", "Room 5 (door)"]
+
+
+def test_several_keys_for_one_short_floor_prefer_the_one_with_the_name(tmp_path):
+    out = run_blocked(tmp_path, [[["Room 20: door"], "Upper"]])
+    assert out == ["Loft Sample (door)"]
 
 
 def test_a_room_with_no_known_name_stays_room_n(tmp_path):
