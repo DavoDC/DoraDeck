@@ -2,7 +2,10 @@
 
 Every transport here is faked: subprocess.run is replaced, and no docker, Home Assistant or robot is called.
 """
+import http.client
 import io
+import socket
+import ssl
 import subprocess
 import urllib.error
 from pathlib import Path
@@ -170,6 +173,18 @@ NO_REPLY_ERRORS = [
     ("http_502", _http(502)),
     ("http_503", _http(503)),
     ("http_504", _http(504)),
+    ("bad_status_line", lambda: http.client.BadStatusLine("garbage")),
+    ("line_too_long", lambda: http.client.LineTooLong("header line")),
+    ("ssl_eof", lambda: ssl.SSLEOFError("EOF occurred in violation of protocol")),
+]
+# Errors raised before any byte was sent: refused connection, name not found, certificate rejected.
+UNSENT_ERRORS = [
+    ("urlerror_refused", lambda: urllib.error.URLError(reason=ConnectionRefusedError("refused"))),
+    ("urlerror_gaierror", lambda: urllib.error.URLError(reason=socket.gaierror("no such host"))),
+    ("urlerror_cert", lambda: urllib.error.URLError(reason=ssl.SSLCertVerificationError("bad certificate"))),
+    ("bare_refused", lambda: ConnectionRefusedError("refused")),
+    ("bare_gaierror", lambda: socket.gaierror("no such host")),
+    ("bare_cert", lambda: ssl.SSLCertVerificationError("bad certificate")),
 ]
 DIRECT_CALLS = {
     "room_settings": lambda post: w.set_room_cleaning(HA_SETTINGS, 4, suction=1, cycles=1, post=post),
@@ -188,6 +203,14 @@ def test_a_no_reply_error_from_a_direct_call_is_unknown_and_says_so_once(name, l
     assert shown.count("unknown") == 1, shown
     assert "check the robot before" in shown.lower(), shown
     assert "nothing was" not in shown, shown
+
+
+@pytest.mark.parametrize("name", sorted(DIRECT_CALLS))
+@pytest.mark.parametrize("label,make_exc", UNSENT_ERRORS, ids=[e[0] for e in UNSENT_ERRORS])
+def test_an_error_before_any_send_from_a_direct_call_is_a_refusal(name, label, make_exc):
+    with pytest.raises(w.WriteRefused) as ex:
+        DIRECT_CALLS[name](_raiser(make_exc))
+    assert not isinstance(ex.value, w.WriteUnknown), str(ex.value)
 
 
 @pytest.mark.parametrize("name", sorted(DIRECT_CALLS))

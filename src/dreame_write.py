@@ -9,7 +9,10 @@ Gates, every one must pass before anything is sent:
 After the send the schedule is read back and compared; a mismatch is reported, never hidden.
 doradeck_web (the data layer) never imports this module (a test enforces that).
 """
+import http.client
 import inspect
+import socket
+import ssl
 import subprocess
 import sys
 import threading
@@ -88,13 +91,24 @@ def _is_timeout(e):
     return isinstance(e, (TimeoutError, subprocess.TimeoutExpired))
 
 
+UNSENT_ERRORS = (ConnectionRefusedError, socket.gaierror, ssl.SSLCertVerificationError)  # raised before any byte left the machine
+
+
 def _ha_no_reply(e):
-    """The one rule for a direct Home Assistant call: True when its result is unknown because no reply came back.
-    A timeout, a lost connection, a URLError wrapping either, or a proxy's 502/503/504 may still have applied the change.
-    Any other HTTP reply (400, 401, 404 and so on) is Home Assistant refusing it, so it is False."""
+    """The one rule for a direct Home Assistant call: True when its result is unknown, False when nothing was sent.
+    True: a timeout, a lost connection, a URLError wrapping either, a garbled or cut-off HTTP reply (http.client errors),
+    a TLS failure after connecting (ssl.SSLError), or a proxy's 502/503/504. Each may still have applied the change.
+    False: a refused connection, a name that does not resolve, or a certificate that fails to verify (bare or inside a
+    URLError), since nothing was sent. Any other HTTP reply (400, 401, 404 and so on) is Home Assistant refusing it, so it is False."""
     if isinstance(e, urllib.error.HTTPError):
         return e.code in (502, 503, 504)
-    return isinstance(e, (TimeoutError, ConnectionError, urllib.error.URLError))
+    if isinstance(e, urllib.error.URLError):
+        return not isinstance(e.reason, UNSENT_ERRORS)
+    if isinstance(e, UNSENT_ERRORS):  # checked before ConnectionError and SSLError, which both also match these
+        return False
+    if isinstance(e, (http.client.HTTPException, ssl.SSLError)):
+        return True
+    return isinstance(e, (TimeoutError, ConnectionError))
 
 
 def _describe(e):
