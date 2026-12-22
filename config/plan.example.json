@@ -1,5 +1,5 @@
 {
-  "base_rooms": ["Zone A", "Hall"],
+  "base_rooms": ["Zone A", "Zone B"],
   "week_extras": {
     "Mon": ["Zone C"],
     "Tue": ["Zone D", "Zone E"],
@@ -11,6 +11,6 @@
   },
   "settings": {
     "Zone A": [2, 1],
-    "Hall": [2, 1]
+    "Zone B": [2, 1]
   }
 }

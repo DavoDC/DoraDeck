@@ -6,7 +6,7 @@
   "min_per_m2_by_room": {},
   "daily_base": [
     "Zone A",
-    "Hall"
+    "Zone B"
   ],
   "cleans_per_week": {
     "Zone C": 2,

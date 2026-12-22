@@ -134,7 +134,7 @@ def test_decode_options_unknown_room_id_keeps_number():
 
 # Synthetic two-map fixture: both maps reuse ids 2 and 3; MapB (placeholder names) is listed LAST.
 TWO_MAPS = {"MapA": [{"id": 2, "name": "Zone B"}, {"id": 3, "name": "Zone C"}],
-            "MapB": [{"id": 2, "name": "Room 2"}, {"id": 3, "name": "Room 3"}, {"id": 4, "name": "Hall"}]}
+            "MapB": [{"id": 2, "name": "Room 2"}, {"id": 3, "name": "Room 3"}, {"id": 4, "name": "Zone B"}]}
 
 
 def _opt(rid, suction, cycles=1):
@@ -154,7 +154,7 @@ def test_decode_options_names_come_from_selected_map_b():
 
 def test_decode_options_unknown_id_falls_back_to_other_map_name():
     o = d.decode_options([_opt(4, 2)], TWO_MAPS, "MapA")
-    assert [r["name"] for r in o["rooms"]] == ["Hall"]
+    assert [r["name"] for r in o["rooms"]] == ["Zone B"]
 
 
 def test_decode_options_room_count_counts_rooms_not_suction():
@@ -261,7 +261,7 @@ def test_week_extras_wrong_type_is_a_plain_value_error_naming_plan(tmp_path):
     p.write_text('{"base_rooms": [], "week_extras": {"Tue": 5}}', encoding="utf-8")
     with pytest.raises(ValueError, match="plan.json.*Tue"):
         d.load_plan(p)
-    p.write_text('{"base_rooms": [], "week_extras": {"Tue": "Hall"}}', encoding="utf-8")
+    p.write_text('{"base_rooms": [], "week_extras": {"Tue": "Zone B"}}', encoding="utf-8")
     with pytest.raises(ValueError, match="plan.json.*Tue"):
         d.load_plan(p)
     p.write_text('{"base_rooms": [], "week_extras": ["Tue"]}', encoding="utf-8")
@@ -271,7 +271,7 @@ def test_week_extras_wrong_type_is_a_plain_value_error_naming_plan(tmp_path):
 
 def test_default_plan_falls_back_to_the_example_when_no_real_plan(tmp_path):
     base, _ = d.load_plan(tmp_path / "missing.json", fallback=d.EXAMPLE_PLAN)
-    assert base == ["Zone A", "Hall"]
+    assert base == ["Zone A", "Zone B"]
 
 
 def test_a_disabled_task_is_state_zero_not_two():
