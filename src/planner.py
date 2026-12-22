@@ -205,15 +205,12 @@ PLANNER_BACKUPS_KEEP = 30  # newest planner-*.json backups kept per backup folde
 
 
 def _prune_backups(backup_dir):
-    """Delete all but the newest PLANNER_BACKUPS_KEEP planner-*.json files, by mtime (names break ties)."""
-    dated = []
-    for p in Path(backup_dir).glob("planner-*.json"):
-        try:
-            dated.append((p.stat().st_mtime, p.name, p))
-        except OSError:
-            continue  # deleted between glob and stat: already gone
-    dated.sort(key=lambda t: (t[0], t[1]))
-    for _, _, old in dated[:-PLANNER_BACKUPS_KEEP]:
+    """Delete all but the newest PLANNER_BACKUPS_KEEP planner-*.json files, by the timestamp in the name.
+
+    Not mtime: copy2 keeps the source's mtime, so a hand-restored old planner.json would make the
+    backup just made the oldest file and prune it at once. The name is written at backup time."""
+    names = sorted(p for p in Path(backup_dir).glob("planner-*.json"))
+    for old in names[:-PLANNER_BACKUPS_KEEP]:
         try:
             old.unlink()
         except OSError:
