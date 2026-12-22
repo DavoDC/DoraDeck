@@ -14,6 +14,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 from datetime import datetime
 from pathlib import Path
 
@@ -87,12 +88,13 @@ def _is_timeout(e):
     return isinstance(e, (TimeoutError, subprocess.TimeoutExpired))
 
 
-HA_UNKNOWN_MSG = "Dora did not confirm it in time, so the result is unknown. Check the robot before you retry."
-
-
-def _ha_timed_out(e):
-    """A Home Assistant call that timed out, including a connect timeout urllib wraps in URLError."""
-    return _is_timeout(e) or isinstance(getattr(e, "reason", None), TimeoutError)
+def _ha_no_reply(e):
+    """The one rule for a direct Home Assistant call: True when its result is unknown because no reply came back.
+    A timeout, a lost connection, a URLError wrapping either, or a proxy's 502/503/504 may still have applied the change.
+    Any other HTTP reply (400, 401, 404 and so on) is Home Assistant refusing it, so it is False."""
+    if isinstance(e, urllib.error.HTTPError):
+        return e.code in (502, 503, 504)
+    return isinstance(e, (TimeoutError, ConnectionError, urllib.error.URLError))
 
 
 def _describe(e):
@@ -299,7 +301,6 @@ def set_cleaning_sequence(settings, ids, previous, snapshot_dir=SNAPSHOT_DIR, po
     seen to work on this install, a non-empty list is unverified until the first real use.
     """
     import json
-    import urllib.error
     import urllib.request
     try:  # checked before the snapshot, so a bad id writes no undo record and sends nothing
         room_ids = [int(i) for i in ids]
@@ -322,12 +323,8 @@ def set_cleaning_sequence(settings, ids, previous, snapshot_dir=SNAPSHOT_DIR, po
     try:
         (post or real_post)(SEQUENCE_SERVICE, body)
     except Exception as e:
-        # an HTTP error reply means Home Assistant refused it; a timeout or lost connection may still have applied it
-        # a dropped connection (ConnectionError) or a proxy's 502/503/504 may also have been applied: result unknown
-        proxy_gateway = isinstance(e, urllib.error.HTTPError) and e.code in (502, 503, 504)
-        no_reply = (isinstance(e, (TimeoutError, ConnectionError, urllib.error.URLError))
-                    and not isinstance(e, urllib.error.HTTPError)) or proxy_gateway
-        if no_reply:
+        # an HTTP error reply means Home Assistant refused it; a no-reply error may still have applied it (_ha_no_reply)
+        if _ha_no_reply(e):
             err = WriteRefused("Home Assistant did not confirm the change, so the result is unknown. Check the robot, "
                                "or reload DoraDeck to see what Dora has now.")
         else:
@@ -390,7 +387,7 @@ def set_room_cleaning(settings, room_id, suction=None, cycles=None, post=None, c
         status = (post or real_post)(ROOM_SERVICE, body)
     except Exception as e:
         resp = _http_reply(e)[:300]  # HA's reply text, for the log only
-        if _ha_timed_out(e):
+        if _ha_no_reply(e):
             err = WriteUnknown("Saved in DoraDeck, but Dora did not confirm the change in time, so the result is unknown. "
                                "Check the robot before you retry.")
         elif getattr(e, "code", None) == 500:  # HA 500 = the integration has no saved settings for the room (KeyError in set_segment_suction_level, 2026-12-06)
@@ -424,8 +421,8 @@ def select_map(settings, map_id, post=None):
         status = (post or real_post)(SELECT_MAP_SERVICE, body)
     except Exception as e:
         resp = _http_reply(e)[:300]
-        if _ha_timed_out(e):
-            err = WriteUnknown(f"Dora did not switch floors in time, so the result is unknown. {HA_UNKNOWN_MSG}")
+        if _ha_no_reply(e):
+            err = WriteUnknown("Dora did not confirm the floor switch in time, so the result is unknown; check the robot before you retry.")
         else:
             err = WriteRefused("Dora did not switch floors. Make sure she is docked and not mapping, then try again.")
         err.detail = f"floor switch failed: {type(e).__name__}: {e} | http: {getattr(e, 'code', None)} | reply: {resp or 'none'} | sent: {body}"
@@ -456,8 +453,8 @@ def clean_segments(settings, ids, post=None):
         status = (post or real_post)(CLEAN_SEGMENT_SERVICE, body)
     except Exception as e:
         resp = _http_reply(e)[:300]
-        if _ha_timed_out(e):
-            err = WriteUnknown(f"Dora did not start in time, so the result is unknown. {HA_UNKNOWN_MSG}")
+        if _ha_no_reply(e):
+            err = WriteUnknown("Dora did not confirm the start in time, so the result is unknown; check the robot before you retry.")
         else:
             err = WriteRefused("Dora did not start. Check she is docked and not in an error, then try again.")
         err.detail = f"start clean failed: {type(e).__name__}: {e} | http: {getattr(e, 'code', None)} | reply: {resp or 'none'} | sent: {body}"
@@ -497,7 +494,10 @@ def robot_action(settings, action, post=None):
     try:
         status = (post or real_post)(path, body)
     except Exception as e:
-        err = WriteUnknown(f"The command was not confirmed in time, so the result is unknown. {HA_UNKNOWN_MSG}") if _ha_timed_out(e) else WriteRefused(failure)
+        if _ha_no_reply(e):
+            err = WriteUnknown("Dora did not confirm the command in time, so the result is unknown; check the robot before you retry.")
+        else:
+            err = WriteRefused(failure)
         err.detail = f"{action} failed: {type(e).__name__}: {e} | http: {getattr(e, 'code', None)} | reply: {_http_reply(e)[:300] or 'none'} | sent: {body}"
         raise err from e
     return {"sent": True, "status": status, "body": body}

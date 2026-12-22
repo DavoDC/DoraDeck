@@ -2,7 +2,9 @@
 
 Every transport here is faked: subprocess.run is replaced, and no docker, Home Assistant or robot is called.
 """
+import io
 import subprocess
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -146,3 +148,59 @@ def test_a_home_assistant_timeout_says_the_result_is_unknown_and_to_check_the_ro
     shown = str(ex.value)
     assert "unknown" in shown, shown
     assert "check the robot" in shown.lower(), shown
+
+
+# 4. Each direct Home Assistant call (room settings, floor switch, start clean, robot action) treats the same no-reply
+# errors as set_cleaning_sequence does: a timeout, a lost connection, a URLError wrapping either, and a 502/503/504.
+def _raiser(make_exc):
+    def post(path, payload):
+        raise make_exc()
+    return post
+
+
+def _http(code):
+    return lambda: urllib.error.HTTPError("http://127.0.0.1:8123/", code, "reply", {}, io.BytesIO(b"{}"))
+
+
+NO_REPLY_ERRORS = [
+    ("timeout", lambda: TimeoutError("timed out")),
+    ("connection_reset", lambda: ConnectionResetError("reset by peer")),
+    ("urlerror_reset", lambda: urllib.error.URLError(reason=ConnectionResetError("reset by peer"))),
+    ("urlerror_timeout", lambda: urllib.error.URLError(reason=TimeoutError("timed out"))),
+    ("http_502", _http(502)),
+    ("http_503", _http(503)),
+    ("http_504", _http(504)),
+]
+DIRECT_CALLS = {
+    "room_settings": lambda post: w.set_room_cleaning(HA_SETTINGS, 4, suction=1, cycles=1, post=post),
+    "floor_switch": lambda post: w.select_map(HA_SETTINGS, 2, post=post),
+    "start_clean": lambda post: w.clean_segments(HA_SETTINGS, [4], post=post),
+    "robot_action": lambda post: w.robot_action(HA_SETTINGS, "dock", post=post),
+}
+
+
+@pytest.mark.parametrize("name", sorted(DIRECT_CALLS))
+@pytest.mark.parametrize("label,make_exc", NO_REPLY_ERRORS, ids=[e[0] for e in NO_REPLY_ERRORS])
+def test_a_no_reply_error_from_a_direct_call_is_unknown_and_says_so_once(name, label, make_exc):
+    with pytest.raises(w.WriteUnknown) as ex:
+        DIRECT_CALLS[name](_raiser(make_exc))
+    shown = str(ex.value)
+    assert shown.count("unknown") == 1, shown
+    assert "check the robot before" in shown.lower(), shown
+    assert "nothing was" not in shown, shown
+
+
+@pytest.mark.parametrize("name", sorted(DIRECT_CALLS))
+@pytest.mark.parametrize("code", [400, 401, 404])
+def test_a_home_assistant_refusal_from_a_direct_call_stays_a_refusal(name, code):
+    with pytest.raises(w.WriteRefused) as ex:
+        DIRECT_CALLS[name](_raiser(_http(code)))
+    assert not isinstance(ex.value, w.WriteUnknown), str(ex.value)
+    assert "unknown" not in str(ex.value), str(ex.value)
+
+
+@pytest.mark.parametrize("name", sorted(DIRECT_CALLS))
+def test_a_timeout_message_says_unknown_once(name):
+    with pytest.raises(w.WriteUnknown) as ex:
+        DIRECT_CALLS[name](_raiser(lambda: TimeoutError("timed out")))
+    assert str(ex.value).count("unknown") == 1, str(ex.value)
