@@ -257,17 +257,38 @@ def load_plan_settings(path=PLAN_FILE, fallback=None):
     return out
 
 
-try:
-    BASE_ROOMS, WEEK_EXTRAS = load_plan(fallback=EXAMPLE_PLAN)  # day -> extra rooms on top of the daily base
-    PLAN_SETTINGS = load_plan_settings(fallback=EXAMPLE_PLAN)
-except json.JSONDecodeError as exc:  # a broken owner plan must not stop the import: one line, then the example plan
-    print(f"dreame_sched: {PLAN_FILE.name} is not valid JSON ({exc}); using {EXAMPLE_PLAN.name}", file=sys.stderr)
-    BASE_ROOMS, WEEK_EXTRAS = load_plan(EXAMPLE_PLAN)
-    PLAN_SETTINGS = load_plan_settings(EXAMPLE_PLAN)
-except ValueError as exc:  # wrong-shape owner plan (JSONDecodeError is caught above): same one line, then the example plan
-    print(f"dreame_sched: {exc}; using {EXAMPLE_PLAN.name}", file=sys.stderr)
-    BASE_ROOMS, WEEK_EXTRAS = load_plan(EXAMPLE_PLAN)
-    PLAN_SETTINGS = load_plan_settings(EXAMPLE_PLAN)
+PLAN_NAMES = ("BASE_ROOMS", "WEEK_EXTRAS", "PLAN_SETTINGS")
+
+
+def _load_owner_plan():
+    """Read the owner plan on first use, never at import. A broken owner plan prints one line and uses the example plan.
+    A name already set on the module (a test override) is kept."""
+    try:
+        base, extras = load_plan(PLAN_FILE, fallback=EXAMPLE_PLAN)  # day -> extra rooms on top of the daily base
+        settings = load_plan_settings(PLAN_FILE, fallback=EXAMPLE_PLAN)
+    except json.JSONDecodeError as exc:  # a broken owner plan must not stop the run: one line, then the example plan
+        print(f"dreame_sched: {PLAN_FILE.name} is not valid JSON ({exc}); using {EXAMPLE_PLAN.name}", file=sys.stderr)
+        base, extras = load_plan(EXAMPLE_PLAN)
+        settings = load_plan_settings(EXAMPLE_PLAN)
+    except ValueError as exc:  # wrong-shape owner plan (JSONDecodeError is caught above): same one line, then the example plan
+        print(f"dreame_sched: {exc}; using {EXAMPLE_PLAN.name}", file=sys.stderr)
+        base, extras = load_plan(EXAMPLE_PLAN)
+        settings = load_plan_settings(EXAMPLE_PLAN)
+    for name, value in (("BASE_ROOMS", base), ("WEEK_EXTRAS", extras), ("PLAN_SETTINGS", settings)):
+        globals().setdefault(name, value)
+
+
+def _plan_value(name):
+    """A plan value: a name already set on the module wins, otherwise the owner plan is read now."""
+    if name not in globals():
+        _load_owner_plan()
+    return globals()[name]
+
+
+def __getattr__(name):  # PEP 562: callers outside this module (edit_core, tests) read ds.BASE_ROOMS and friends, loaded on first read
+    if name in PLAN_NAMES:
+        return _plan_value(name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def room_settings(options):
@@ -310,7 +331,7 @@ def plan_week(room_ids_by_name, map_id, first_id=20, time_str=PLAN_TIME):
     """The seven day-tasks of the plan (base rooms plus the day's extras). Print only."""
     out = []
     for i, day in enumerate(DAY_NAMES):
-        names = BASE_ROOMS + WEEK_EXTRAS[day]
+        names = _plan_value("BASE_ROOMS") + _plan_value("WEEK_EXTRAS")[day]
         out.append(build_task(first_id + i, time_str, [day], [room_ids_by_name[n] for n in names], map_id))
     return out
 
@@ -360,7 +381,7 @@ def cmd_build():
     for lst in (attrs.get("rooms") or {}).values():
         for r in lst or []:
             names[r["name"]] = int(r["id"])
-    missing = sorted({n for ex in WEEK_EXTRAS.values() for n in ex} | set(BASE_ROOMS) - set(names))
+    missing = sorted({n for ex in _plan_value("WEEK_EXTRAS").values() for n in ex} | set(_plan_value("BASE_ROOMS")) - set(names))
     missing = [n for n in missing if n not in names]
     if missing:
         print("rooms not found on the robot map (robot offline or not renamed yet):", ", ".join(missing))
