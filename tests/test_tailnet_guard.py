@@ -360,6 +360,12 @@ def test_host_with_an_unclosed_bracket_is_refused():
     assert tg.classify(h, "127.0.0.1", [OWNER]) is None
 
 
+def test_host_with_text_after_the_bracket_is_refused():
+    assert tg._split_host("[::1]x8478") == (None, None)
+    h = {"Host": "[::1]x8478", "X-Forwarded-For": TAIL_IP, "Tailscale-User-Login": OWNER}
+    assert tg.classify(h, "127.0.0.1", [OWNER], 8478) is None
+
+
 def test_host_port_must_match_the_server_port():
     h = {"Host": f"{SERVE_HOST}:9999", "X-Forwarded-For": TAIL_IP, "Tailscale-User-Login": OWNER}
     assert tg.classify(h, "127.0.0.1", [OWNER], 8478) is None

@@ -42,8 +42,6 @@ def _split_host(value):
             return None, None
         port = rest[1:] or None
     else:
-        if value.count(":") > 1:
-            return None, None
         name, _, port = value.partition(":")
         port = port or None
     if port is not None and not (port.isascii() and port.isdigit()):
