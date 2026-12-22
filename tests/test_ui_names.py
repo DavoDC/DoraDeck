@@ -46,11 +46,11 @@ def test_room_name_resolves_under_node(tmp_path):
     node = shutil.which("node")
     if not node:
         pytest.skip("node not installed")
-    stub = "var S = {data: {floor_names: {UpperMap: {'12': 'Kitchen'}}}, mapNames: {}, rooms: [], maps: [], floor: null};\n"
+    stub = "var S = {data: {floor_names: {UpperMap: {'12': 'Zone F'}}}, mapNames: {}, rooms: [], maps: [], floor: null};\n"
     prog = stub + "\n".join(_top_functions(_script())) + "\nprocess.stdout.write(String(roomName('12', 'Upper')));\n"
     f = tmp_path / "helpers.js"
     f.write_text(prog, encoding="utf-8")
     r = subprocess.run([node, str(f)], capture_output=True, text=True, timeout=30,
                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     assert r.returncode == 0, r.stderr
-    assert r.stdout == "Kitchen"
+    assert r.stdout == "Zone F"

@@ -180,55 +180,55 @@ def brute(areas, c):
     return best
 
 
-AREAS = {"Zone A": 6.0, "Hall": 2.0, "Lounge": 14.0, "Dining": 16.0, "Bath": 2.0, "Study": 4.0, "Bed": 11.0, "Den": 8.0}
+AREAS = {"Zone A": 6.0, "Zone L": 2.0, "Zone Q": 14.0, "Zone O": 16.0, "Zone I": 2.0, "Zone P": 4.0, "Zone J": 11.0, "Zone K": 8.0}
 
 
 def test_the_search_is_exact_against_brute_force():
-    c = cfg(daily_base=["Zone A", "Hall"], cleans_per_week={"Lounge": 2, "Dining": 2}, overhead_min={"Dining": 6})
+    c = cfg(daily_base=["Zone A", "Zone L"], cleans_per_week={"Zone Q": 2, "Zone O": 2}, overhead_min={"Zone O": 6})
     p = pl.plan_week(AREAS, c)
     assert (p["longest"], round(sum(d["minutes"] ** 2 for d in p["days"]), 6)) == pytest.approx(brute(AREAS, c))
 
 
 def test_every_room_lands_the_right_number_of_times():
-    c = cfg(daily_base=["Zone A"], cleans_per_week={"Lounge": 2})
+    c = cfg(daily_base=["Zone A"], cleans_per_week={"Zone Q": 2})
     p = pl.plan_week(AREAS, c)
     count = {}
     for d in p["days"]:
         for r in d["extras"]:
             count[r] = count.get(r, 0) + 1
-    assert count["Lounge"] == 2 and all(count[r] == 1 for r in AREAS if r not in ("Zone A", "Lounge"))
+    assert count["Zone Q"] == 2 and all(count[r] == 1 for r in AREAS if r not in ("Zone A", "Zone Q"))
     assert "Zone A" not in count and p["base"] == ["Zone A"]
 
 
 def test_a_daily_seven_room_lands_on_every_allowed_day_and_two_and_one_stay_put():
-    c = cfg(daily_base=["Zone A"], cleans_per_week={"Lounge": 7, "Dining": 2, "Bath": 1})
+    c = cfg(daily_base=["Zone A"], cleans_per_week={"Zone Q": 7, "Zone O": 2, "Zone I": 1})
     p = pl.plan_week(AREAS, c)
     day_of = {}
     for d in p["days"]:
         for r in d["extras"]:
             day_of.setdefault(r, []).append(d["day"])
-    assert day_of["Lounge"] == list(pl.DAYS)
-    assert len(day_of["Dining"]) == 2 and len(day_of["Bath"]) == 1
-    c2 = cfg(daily_base=["Zone A"], cleans_per_week={"Lounge": 7}, forbidden_days={"Lounge": ["Sun"]})
+    assert day_of["Zone Q"] == list(pl.DAYS)
+    assert len(day_of["Zone O"]) == 2 and len(day_of["Zone I"]) == 1
+    c2 = cfg(daily_base=["Zone A"], cleans_per_week={"Zone Q": 7}, forbidden_days={"Zone Q": ["Sun"]})
     p2 = pl.plan_week(AREAS, c2)
-    lounge = [d["day"] for d in p2["days"] if "Lounge" in d["extras"]]
+    lounge = [d["day"] for d in p2["days"] if "Zone Q" in d["extras"]]
     assert lounge == [d for d in pl.DAYS if d != "Sun"]
 
 
 def test_twice_a_week_rooms_are_spaced_3_and_4_days_apart():
-    c = cfg(daily_base=["Zone A"], cleans_per_week={"Lounge": 2, "Dining": 2})
+    c = cfg(daily_base=["Zone A"], cleans_per_week={"Zone Q": 2, "Zone O": 2})
     p = pl.plan_week(AREAS, c)
-    for room_name in ("Lounge", "Dining"):
+    for room_name in ("Zone Q", "Zone O"):
         days = [i for i, d in enumerate(p["days"]) if room_name in d["extras"]]
         gap = days[1] - days[0]
         assert gap in (3, 4)
 
 
 def test_pins_and_forbidden_days_are_honoured():
-    c = cfg(daily_base=["Zone A"], pinned_days={"Bath": ["Tue"]}, forbidden_days={"Bed": ["Mon", "Sun"]})
+    c = cfg(daily_base=["Zone A"], pinned_days={"Zone I": ["Tue"]}, forbidden_days={"Zone J": ["Mon", "Sun"]})
     p = pl.plan_week(AREAS, c)
     day_of = {r: d["day"] for d in p["days"] for r in d["extras"]}
-    assert day_of["Bath"] == "Tue" and day_of["Bed"] not in ("Mon", "Sun")
+    assert day_of["Zone I"] == "Tue" and day_of["Zone J"] not in ("Mon", "Sun")
 
 
 def test_balance_is_better_than_the_naive_plan_and_near_the_floor():
@@ -240,10 +240,10 @@ def test_balance_is_better_than_the_naive_plan_and_near_the_floor():
 
 
 def test_week_minutes_add_up():
-    c = cfg(daily_base=["Zone A"], cleans_per_week={"Lounge": 2})
+    c = cfg(daily_base=["Zone A"], cleans_per_week={"Zone Q": 2})
     p = pl.plan_week(AREAS, c)
     assert p["week_minutes"] == pytest.approx(sum(d["minutes"] for d in p["days"]))
-    expect = sum(pl.room_minutes(r, a, c) * (2 if r == "Lounge" else 1) for r, a in AREAS.items() if r != "Zone A") + 7 * pl.room_minutes("Zone A", 6.0, c)
+    expect = sum(pl.room_minutes(r, a, c) * (2 if r == "Zone Q" else 1) for r, a in AREAS.items() if r != "Zone A") + 7 * pl.room_minutes("Zone A", 6.0, c)
     assert p["week_minutes"] == pytest.approx(expect, abs=0.5)
 
 
@@ -259,13 +259,13 @@ def test_a_missing_base_room_is_reported():
 
 
 def test_a_room_that_can_go_nowhere_is_a_clear_error():
-    c = cfg(daily_base=["Zone A"], forbidden_days={"Bath": list(pl.DAYS)})
+    c = cfg(daily_base=["Zone A"], forbidden_days={"Zone I": list(pl.DAYS)})
     with pytest.raises(pl.PlannerError):
         pl.plan_week(AREAS, c)
 
 
 def test_the_plan_is_deterministic():
-    c = cfg(daily_base=["Zone A"], cleans_per_week={"Lounge": 2})
+    c = cfg(daily_base=["Zone A"], cleans_per_week={"Zone Q": 2})
     assert pl.plan_week(AREAS, c) == pl.plan_week(AREAS, c)
 
 

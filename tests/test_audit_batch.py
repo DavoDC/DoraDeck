@@ -80,17 +80,17 @@ def test_validate_config_refuses_a_room_list_given_as_a_string(key):
 
 def test_set_room_setting_only_suction_keeps_the_saved_cycles(tmp_path):
     f = tmp_path / "planner.json"
-    f.write_text(json.dumps({"room_settings": {"Hall": [1, 3]}}), encoding="utf-8")
-    out = pl.set_room_setting("Hall", 2, None, path=f, only="suction")
-    assert out["Hall"] == (2, 3)
-    assert json.loads(f.read_text(encoding="utf-8"))["room_settings"]["Hall"] == [2, 3]
+    f.write_text(json.dumps({"room_settings": {"Zone L": [1, 3]}}), encoding="utf-8")
+    out = pl.set_room_setting("Zone L", 2, None, path=f, only="suction")
+    assert out["Zone L"] == (2, 3)
+    assert json.loads(f.read_text(encoding="utf-8"))["room_settings"]["Zone L"] == [2, 3]
 
 
 def test_set_room_setting_only_cycles_keeps_the_saved_suction(tmp_path):
     f = tmp_path / "planner.json"
-    f.write_text(json.dumps({"room_settings": {"Hall": [3, 1]}}), encoding="utf-8")
-    out = pl.set_room_setting("Hall", None, 2, path=f, only="cycles")
-    assert out["Hall"] == (3, 2)
+    f.write_text(json.dumps({"room_settings": {"Zone L": [3, 1]}}), encoding="utf-8")
+    out = pl.set_room_setting("Zone L", None, 2, path=f, only="cycles")
+    assert out["Zone L"] == (3, 2)
 
 
 # ---- 5. atomic_io keeps the original error when the temp cleanup also fails

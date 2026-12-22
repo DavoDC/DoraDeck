@@ -71,7 +71,7 @@ def test_save_names_rewrites_only_when_content_changes(tmp_path, monkeypatch):
     doradeck_edit.save_names(tmp_path, json.loads(json.dumps(store)))  # same content, new object
     assert writes == [doradeck_edit.NAMES_FILE]
 
-    changed = {"floors": {"Loft": {"3": "Hall"}}, "map_ids": {"13": "Loft"}}
+    changed = {"floors": {"Loft": {"3": "Zone L"}}, "map_ids": {"13": "Loft"}}
     doradeck_edit.save_names(tmp_path, changed)
     assert writes == [doradeck_edit.NAMES_FILE, doradeck_edit.NAMES_FILE]
     assert json.loads((tmp_path / doradeck_edit.NAMES_FILE).read_text(encoding="utf-8")) == changed

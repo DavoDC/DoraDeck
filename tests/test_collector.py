@@ -17,13 +17,13 @@ def st(state, floor="LowerMap", room=None, pos=None, bat=90, stamps=()):
 def test_a_run_is_recorded_with_floor_rooms_path_and_battery(tmp_path):
     c = co.Collector(tmp_path, "vacuum.dora_l40")
     assert c.step(st("docked"), 1000) is False
-    assert c.step(st("cleaning", "UpperMap", "Hall", (1, 2), 90), 1100) is True
-    c.step(st("cleaning", "UpperMap", "Hall", (1, 2), 89), 1110)  # same room and spot: nothing added
-    c.step(st("cleaning", "UpperMap", "Study", (3, 4), 80), 1200)
-    c.step(st("returning", "UpperMap", "Study", (5, 6), 70), 1300)
+    assert c.step(st("cleaning", "UpperMap", "Zone L", (1, 2), 90), 1100) is True
+    c.step(st("cleaning", "UpperMap", "Zone L", (1, 2), 89), 1110)  # same room and spot: nothing added
+    c.step(st("cleaning", "UpperMap", "Zone P", (3, 4), 80), 1200)
+    c.step(st("returning", "UpperMap", "Zone P", (5, 6), 70), 1300)
     assert c.step(st("docked", "UpperMap", None, None, 70), 1400) is False
     [rec] = co.load_runs(tmp_path)
-    assert rec["floor"] == "UpperMap" and rec["rooms"] == ["Hall", "Study"]
+    assert rec["floor"] == "UpperMap" and rec["rooms"] == ["Zone L", "Zone P"]
     assert [p[1:] for p in rec["path"]] == [[1, 2], [3, 4], [5, 6]]
     assert (rec["start"], rec["end"], rec["battery_start"], rec["battery_end"]) == (1100, 1400, 90, 70)
     events = [json.loads(x) for x in (tmp_path / "collect" / "events.jsonl").read_text().splitlines()]
@@ -45,30 +45,30 @@ def test_unreadable_replies_never_raise(tmp_path):
 
 def test_a_short_unavailable_blip_does_not_end_the_run(tmp_path):
     c = co.Collector(tmp_path, "vacuum.dora_l40")
-    c.step(st("cleaning", "UpperMap", "Hall", (1, 2), 90), 1100)
+    c.step(st("cleaning", "UpperMap", "Zone L", (1, 2), 90), 1100)
     c.step(st("unavailable", "UpperMap", None, None, 90), 1200)
     assert c.run is not None  # the blip alone must not close the run
-    c.step(st("cleaning", "UpperMap", "Study", (3, 4), 85), 1200 + am.BLIP_SECONDS - 1)
+    c.step(st("cleaning", "UpperMap", "Zone P", (3, 4), 85), 1200 + am.BLIP_SECONDS - 1)
     c.step(st("docked", "UpperMap", None, None, 80), 1500)
     [rec] = co.load_runs(tmp_path)
-    assert rec["rooms"] == ["Hall", "Study"] and rec["end"] == 1500
+    assert rec["rooms"] == ["Zone L", "Zone P"] and rec["end"] == 1500
 
 
 def test_an_unavailable_outage_longer_than_the_blip_still_ends_the_run(tmp_path):
     c = co.Collector(tmp_path, "vacuum.dora_l40")
-    c.step(st("cleaning", "UpperMap", "Hall", (1, 2), 90), 1100)
+    c.step(st("cleaning", "UpperMap", "Zone L", (1, 2), 90), 1100)
     c.step(st("unavailable", "UpperMap", None, None, 90), 1200)
     c.step(st("unavailable", "UpperMap", None, None, 90), 1200 + am.BLIP_SECONDS)
     assert c.run is None
     [rec] = co.load_runs(tmp_path)
-    assert rec["end"] == 1200 and rec["rooms"] == ["Hall"]  # ends at the outage start, as before
+    assert rec["end"] == 1200 and rec["rooms"] == ["Zone L"]  # ends at the outage start, as before
 
 
 def test_history_runs_take_floor_and_rooms_from_the_nearest_record():
-    recs = [{"start": 1000, "floor": "UpperMap", "rooms": ["Hall", "Study"]}, {"start": 90000, "floor": "LowerMap", "rooms": []}]
+    recs = [{"start": 1000, "floor": "UpperMap", "rooms": ["Zone L", "Zone P"]}, {"start": 90000, "floor": "LowerMap", "rooms": []}]
     runs = [{"timestamp": 1040}, {"timestamp": 90000}, {"timestamp": 50000}, {}]
     co.apply_records(runs, recs)
-    assert (runs[0]["floor"], runs[0]["floor_guess"], runs[0]["rooms_seen"]) == ("Upper", False, ["Hall", "Study"])
+    assert (runs[0]["floor"], runs[0]["floor_guess"], runs[0]["rooms_seen"]) == ("Upper", False, ["Zone L", "Zone P"])
     assert runs[1]["floor"] == "Lower" and "rooms_seen" not in runs[1]
     assert "floor" not in runs[2] and "floor" not in runs[3]
 
@@ -79,7 +79,7 @@ def test_battery_falls_back_to_its_own_sensor():
 
 
 def test_rooms_seen_lists_each_room_once_in_first_seen_order():
-    recs = [{"start": 1000, "floor": "UpperMap", "rooms": ["Living", "Bay E", "Living", "Dining", "Living", "Dining", "Bay B"]}]
+    recs = [{"start": 1000, "floor": "UpperMap", "rooms": ["Zone N", "Bay E", "Zone N", "Zone O", "Zone N", "Zone O", "Bay B"]}]
     runs = [{"timestamp": 1000}]
     co.apply_records(runs, recs)
-    assert runs[0]["rooms_seen"] == ["Living", "Bay E", "Dining", "Bay B"]
+    assert runs[0]["rooms_seen"] == ["Zone N", "Bay E", "Zone O", "Bay B"]

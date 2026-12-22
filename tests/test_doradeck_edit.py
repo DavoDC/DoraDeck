@@ -1539,7 +1539,7 @@ def test_live_table_reads_each_rooms_own_values_with_one_get_only(monkeypatch):
               {"entity_id": "select.dora_l40_room_3_suction_level", "state": "unavailable"}]
     monkeypatch.setattr(ed.ds, "ha_get", lambda path, settings: seen.append(path) or states)
     h = types.SimpleNamespace(settings={"entity": "vacuum.dora_l40"})
-    cam = {"rooms": {"2": {"name": "Zone A", "room_id": 2}, "3": {"name": "Hall", "room_id": 3}}}
+    cam = {"rooms": {"2": {"name": "Zone A", "room_id": 2}, "3": {"name": "Zone L", "room_id": 3}}}
     assert ed.EditHandler._live_table(h, cam) == {"Zone A": (3, 2)}
     assert seen == ["/api/states"]
 

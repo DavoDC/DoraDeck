@@ -560,36 +560,36 @@ def test_set_room_setting_saves_validates_and_backs_up(tmp_path):
     import json
     import planner
     f = tmp_path / "planner.json"
-    f.write_text(json.dumps({"room_settings": {"Hall": [1, 1]}}), encoding="utf-8")
-    out = planner.set_room_setting("Hall", 2, 3, path=f, backup_dir=tmp_path / "bk")
-    assert out["Hall"] == (2, 3) or list(out["Hall"]) == [2, 3]
-    assert json.loads(f.read_text(encoding="utf-8"))["room_settings"]["Hall"] == [2, 3]
+    f.write_text(json.dumps({"room_settings": {"Zone L": [1, 1]}}), encoding="utf-8")
+    out = planner.set_room_setting("Zone L", 2, 3, path=f, backup_dir=tmp_path / "bk")
+    assert out["Zone L"] == (2, 3) or list(out["Zone L"]) == [2, 3]
+    assert json.loads(f.read_text(encoding="utf-8"))["room_settings"]["Zone L"] == [2, 3]
     assert list((tmp_path / "bk").glob("planner-*.json"))
     with pytest.raises(planner.PlannerError):
-        planner.set_room_setting("Hall", 9, 1, path=f, backup_dir=tmp_path / "bk")
+        planner.set_room_setting("Zone L", 9, 1, path=f, backup_dir=tmp_path / "bk")
 
 
 def test_set_weekly_saves_validates_and_backs_up(tmp_path):
     import json
     import planner
     f = tmp_path / "planner.json"
-    f.write_text(json.dumps({"cleans_per_week": {"Hall": 1}}), encoding="utf-8")
-    out = planner.set_weekly("Hall", 2, path=f, backup_dir=tmp_path / "bk")
-    assert out["Hall"] == 2
-    assert json.loads(f.read_text(encoding="utf-8"))["cleans_per_week"]["Hall"] == 2
+    f.write_text(json.dumps({"cleans_per_week": {"Zone L": 1}}), encoding="utf-8")
+    out = planner.set_weekly("Zone L", 2, path=f, backup_dir=tmp_path / "bk")
+    assert out["Zone L"] == 2
+    assert json.loads(f.read_text(encoding="utf-8"))["cleans_per_week"]["Zone L"] == 2
     assert list((tmp_path / "bk").glob("planner-*.json"))
     with pytest.raises(planner.PlannerError):
-        planner.set_weekly("Hall", 3, path=f, backup_dir=tmp_path / "bk")
-    assert json.loads(f.read_text(encoding="utf-8"))["cleans_per_week"]["Hall"] == 2  # a refused value writes nothing
-    assert "Hall" not in planner.set_weekly("Hall", None, path=f)
+        planner.set_weekly("Zone L", 3, path=f, backup_dir=tmp_path / "bk")
+    assert json.loads(f.read_text(encoding="utf-8"))["cleans_per_week"]["Zone L"] == 2  # a refused value writes nothing
+    assert "Zone L" not in planner.set_weekly("Zone L", None, path=f)
 
 
 def test_room_table_rows_carry_weekly_and_daily():
-    cam = {"rooms": {"1": {"room_id": 1, "name": "Zone A"}, "2": {"room_id": 2, "name": "Den"}, "3": {"room_id": 3, "name": "Study"}}}
-    rows = {r["name"]: r for r in ec.room_table(cam, None, {}, {"Den": 2}, ["Zone A"])}
+    cam = {"rooms": {"1": {"room_id": 1, "name": "Zone A"}, "2": {"room_id": 2, "name": "Zone K"}, "3": {"room_id": 3, "name": "Zone P"}}}
+    rows = {r["name"]: r for r in ec.room_table(cam, None, {}, {"Zone K": 2}, ["Zone A"])}
     assert rows["Zone A"]["daily"] and rows["Zone A"]["weekly"] == 7
-    assert rows["Den"]["weekly"] == 2 and not rows["Den"]["daily"]
-    assert rows["Study"]["weekly"] == 1
+    assert rows["Zone K"]["weekly"] == 2 and not rows["Zone K"]["daily"]
+    assert rows["Zone P"]["weekly"] == 1
 
 
 def test_a_saved_per_week_wins_over_the_daily_set():
@@ -623,11 +623,11 @@ def test_room_mode_names_each_code_and_treats_anything_else_as_unknown():
         assert ec.MODE_NAMES[code] == name
     for junk in ({}, {"cleaning_mode": None}, {"cleaning_mode": "0"}, {"cleaning_mode": True}, {"cleaning_mode": 4}, {"cleaning_mode": 1.0}):
         assert ec.room_mode(junk) is None
-    cam = {"rooms": {"1": {"room_id": 1, "name": "Den", "cleaning_mode": 2, "visibility": "Visible"},
-                     "2": {"room_id": 2, "name": "Hall", "visibility": "Visible"}}}
+    cam = {"rooms": {"1": {"room_id": 1, "name": "Zone K", "cleaning_mode": 2, "visibility": "Visible"},
+                     "2": {"room_id": 2, "name": "Zone L", "visibility": "Visible"}}}
     rows = {r["name"]: r for r in ec.room_table(cam)}
-    assert (rows["Den"]["mode"], rows["Den"]["mode_name"]) == (2, "Vac & Mop")
-    assert (rows["Hall"]["mode"], rows["Hall"]["mode_name"]) == (None, None)
+    assert (rows["Zone K"]["mode"], rows["Zone K"]["mode_name"]) == (2, "Vac & Mop")
+    assert (rows["Zone L"]["mode"], rows["Zone L"]["mode_name"]) == (None, None)
 
 
 def test_saved_floor_map_rooms_expose_mode_and_mode_name_too():
