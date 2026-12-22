@@ -47,6 +47,10 @@ To look around without a robot, run the offline demo: `python src/doradeck_edit.
 
 Nothing is sent to your robot unless you turn sending on. Schedule writes stay refused until you create `config/WRITE_APPROVED` yourself, and every other robot action (rooms, floor, start, dock) asks for a preview and a confirm first. Read-only use (`parse`, `read`, `check`, `probe`) never writes. Try the first write as a supervised test, and read the result back before relying on it. The full list of safeguards is in [docs/Usage.md](docs/Usage.md).
 
+For phone access use only HTTPS `tailscale serve`, never a raw TCP forwarder (a port proxy, `ssh -g -L`, `tailscale serve --tcp`) or Funnel. The server treats a Host of localhost as local, so a forwarded client skips the allowlist and could control the robot.
+
+There is no login for local access, so any user or program on the same PC can use the editor.
+
 ## Documentation
 
 Start with [docs/README.md](docs/README.md). It covers the schedule string format, the Home Assistant integration, verified robot facts, network setup for a 2.4 GHz-only robot, Valetudo status, and related projects.
