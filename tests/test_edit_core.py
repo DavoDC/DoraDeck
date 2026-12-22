@@ -60,6 +60,24 @@ def test_next_ids_skips_used_and_counts_up():
     assert ec.next_ids(ATTRS, 2) == [12, 13]
 
 
+def test_build_refuses_when_the_current_floor_is_unknown_never_map_1():
+    names = {r["id"]: r["name"] for r in ec.rooms_list(ATTRS)}
+    draft = {"days": ["Mon"], "time": "13:00", "rooms": [2]}
+    for missing in ({}, {"selected_map_id": None}):
+        attrs = copy.deepcopy(ATTRS)
+        attrs.pop("selected_map_id")
+        attrs.update(missing)
+        built, err = ec._build(attrs, names, 12, draft, "new task")
+        assert built is None
+        assert err.startswith("new task 12:") and "current floor is unknown" in err
+        r = ec.preview(attrs, [draft], [])
+        assert r["ok"] is False and r["new_tasks"] == []
+        assert "current floor is unknown" in r["errors"][0]
+        r = ec.preview(attrs, [], [], edits=[{"id": 5, "days": ["Mon"], "time": "13:00", "rooms": [2]}])
+        assert r["ok"] is False and r["edits"] == []
+        assert "current floor is unknown" in r["errors"][0]
+
+
 def test_delete_row_room_names_follow_selected_map():
     attrs = copy.deepcopy(ATTRS)
     attrs["selected_map"] = "MapA"

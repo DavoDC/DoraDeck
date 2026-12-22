@@ -45,7 +45,11 @@ def next_ids(attrs, n):
 
 
 def _map_id(attrs):
-    return attrs.get("selected_map_id", 1)
+    """The selected floor's map id. Never a guess: a schedule written to the wrong floor cleans the wrong rooms."""
+    mid = attrs.get("selected_map_id")
+    if mid is None:
+        raise ValueError("the current floor is unknown, so the task cannot be given a map id; refresh the robot state and try again")
+    return mid
 
 
 def _build(attrs, names, tid, a, label, keep=None):
