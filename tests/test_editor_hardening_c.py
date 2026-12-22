@@ -113,6 +113,65 @@ def test_a_trickling_body_is_cut_off_at_the_one_drain_deadline(tmp_path, monkeyp
 
 # 4. Planner snapshots: each save keeps a planner-*.json backup, and only the newest 30 are kept.
 
+def _weekly(s, tok, path, room):
+    return call(s, "POST", path, {"room": room, "field": "weekly", "value": 2}, {"X-CSRF": tok})
+
+
+def test_a_weekly_count_for_an_invented_room_is_refused_on_the_live_map_and_on_a_saved_floor(tmp_path, monkeypatch):
+    import planner
+    from test_doradeck_edit import CAMERA, MAPS, PNG, SAVED_KEY
+    weekly = []
+    monkeypatch.setattr(planner, "set_weekly", lambda name, value, **k: weekly.append((name, value)) or {name: value})
+    s, _ = start_setting(tmp_path, monkeypatch, (2, 3))
+    s.RequestHandlerClass.maps_source = staticmethod(lambda: MAPS)
+    s.RequestHandlerClass.saved_source = staticmethod(lambda key: (CAMERA, PNG))  # the saved floor has a room list (Zone A, ...)
+    try:
+        tok = csrf_of(s)
+        for path in ("/api/room-edit", "/api/room-edit?map=" + SAVED_KEY):
+            status, _, out = _weekly(s, tok, path, "Synthetic Invented Zone")
+            assert status == 400, (path, out)
+            assert "not on the robot map" in json.loads(out)["error"], out
+    finally:
+        s.shutdown()
+        s.server_close()
+    assert weekly == []
+
+
+def test_a_weekly_count_for_a_room_on_the_saved_floor_is_accepted(tmp_path, monkeypatch):
+    import planner
+    from test_doradeck_edit import CAMERA, MAPS, PNG, SAVED_KEY
+    weekly = []
+    monkeypatch.setattr(planner, "set_weekly", lambda name, value, **k: weekly.append((name, value)) or {name: value})
+    s, _ = start_setting(tmp_path, monkeypatch, (2, 3))
+    s.RequestHandlerClass.maps_source = staticmethod(lambda: MAPS)
+    s.RequestHandlerClass.saved_source = staticmethod(lambda key: (CAMERA, PNG))
+    try:
+        tok = csrf_of(s)
+        status, _, out = _weekly(s, tok, "/api/room-edit?map=" + SAVED_KEY, "Zone A")
+        assert status == 200, out
+    finally:
+        s.shutdown()
+        s.server_close()
+    assert weekly == [("Zone A", 2)]
+
+
+def test_a_weekly_count_for_an_unknown_floor_key_is_refused(tmp_path, monkeypatch):
+    import planner
+    weekly = []
+    monkeypatch.setattr(planner, "set_weekly", lambda name, value, **k: weekly.append((name, value)) or {name: value})
+    s, _ = start_setting(tmp_path, monkeypatch, (2, 3))
+    from test_doradeck_edit import MAPS
+    s.RequestHandlerClass.maps_source = staticmethod(lambda: MAPS)  # a readable floor list that does not name this key
+    try:
+        tok = csrf_of(s)
+        status, _, out = _weekly(s, tok, "/api/room-edit?map=camera.dora_l40_saved_map_nosuchfloor", "Zone A")
+        assert status == 400, out
+    finally:
+        s.shutdown()
+        s.server_close()
+    assert weekly == []
+
+
 def test_planner_backups_are_pruned_to_the_newest_30(tmp_path):
     import planner
     path = tmp_path / "planner.json"

@@ -1470,6 +1470,26 @@ class EditHandler(BaseHTTPRequestHandler):
             return f"Set {name} {field} back to the default. Saved in DoraDeck; Dora is not changed."
         return f"Set {name} {field} to {label}. Saved in DoraDeck and sent to Dora now. Her current {other} for this room is kept as she holds it."
 
+    def _weekly_known_rooms(self, key):
+        """Room names a weekly count may name on the floor `key`, or None when no room list is known for it (the count is
+        then accepted as before). An unknown floor key raises UnknownFloor. The live map and a saved floor use their own rooms."""
+        if key == CURRENT_KEY:
+            rooms = self._saved_rooms(strict=True) or {}
+            return {v.get("name") for v in rooms.values()} or None
+        try:  # the floor list is read for this check only: unreadable means the key cannot be verified, so no refusal
+            listed = any(m["key"] == key and not m["active"] for m in _floor_list(self, _UNREAD))
+        except Exception as e:
+            sys.stderr.write(f"{datetime.now():%H:%M:%S} floor list unavailable for weekly check: {type(e).__name__}: {e}\n")
+            return None
+        if not listed:
+            raise UnknownFloor(key)
+        try:
+            cam = self.saved_source(key)[0]
+        except Exception as e:  # the floor's camera could not be read: no list is known, so nothing is refused on it
+            sys.stderr.write(f"{datetime.now():%H:%M:%S} saved floor rooms unavailable: {type(e).__name__}: {e}\n")
+            return None
+        return set(_cam_names(cam).values()) or None
+
     def _room_edit(self, d, state):
         """One cell of the Map table. Suction and cycles are the plan's own settings (a local file, no robot call).
         Order is the robot's custom cleaning order: one Home Assistant service call with the same gates as a send."""
@@ -1485,6 +1505,15 @@ class EditHandler(BaseHTTPRequestHandler):
         if rooms is not None and value is not None and name not in {v.get("name") for v in rooms.values()}:
             self._json(400, {"ok": False, "error": "That room is not on the robot map."})  # before any confirm token, write or robot call
             return
+        if field == "weekly":  # a weekly count is kept by room name: only a room of the floor being edited may take one
+            try:
+                known = self._weekly_known_rooms(parse_qs(urlsplit(self.path).query).get("map", [CURRENT_KEY])[0])
+            except UnknownFloor:
+                self._json(400, {"ok": False, "error": "That floor is not on the robot map, so nothing was saved."})
+                return
+            if known is not None and name not in known:
+                self._json(400, {"ok": False, "error": "That room is not on the robot map, so nothing was saved."})
+                return
         if self.fixture and field in ("suction", "cycles", "weekly") and d.get("preview") is not True:
             self._json(403, {"ok": False, "error": "Fixture mode: nothing is saved."})  # a local save would write the owner's planner.json
             return
