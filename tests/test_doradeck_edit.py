@@ -1017,7 +1017,7 @@ def test_reminders_truncate_long_text_and_reject_a_non_list():
 def test_page_has_no_hardcoded_loft_marker_or_mark_done_button():
     ui = ed.UI_FILE.read_text("utf-8")
     assert "Mark done" not in ui and "UP_KEY" not in ui and "loftDone" not in ui
-    assert "writeZone M" not in ui and "loftState" not in ui and "UP_REMINDER" not in ui
+    assert "writeLoft" not in ui and "loftState" not in ui and "UP_REMINDER" not in ui
 
 
 def test_load_reminders_is_empty_when_file_key_or_json_is_missing_or_broken(tmp_path, monkeypatch):
