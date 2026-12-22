@@ -33,6 +33,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import access_log  # noqa: E402
 import activity_merge as am  # noqa: E402
 import app_icon  # noqa: E402
 import atomic_io  # noqa: E402
@@ -643,6 +644,13 @@ class EditHandler(BaseHTTPRequestHandler):
     def handle_one_request(self):
         self._t0 = time.monotonic()
         super().handle_one_request()
+
+    def log_request(self, code='-', size='-'):
+        # stdlib calls this from send_response, so every answer (routes, refusals, send_error) gets one JSON line
+        super().log_request(code, size)  # keeps the terminal line from log_message below
+        access_log.log_request(str(Path(self.log_dir or LOG_DIR) / "access.jsonl"), getattr(self, 'command', None),
+                               getattr(self, 'path', None), code if isinstance(code, int) else None,
+                               self.client_address[0], getattr(self, 'headers', None))
 
     def log_message(self, fmt, *args):
         # shortcut: two polled routes skip their success line, upgrade when another route is polled
