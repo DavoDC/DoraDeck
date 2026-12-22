@@ -360,6 +360,20 @@ def test_cmd_build_is_a_dry_run_and_reports_missing_rooms(monkeypatch, capsys):
     assert "DRY RUN" in capsys.readouterr().out
 
 
+def test_cmd_build_refuses_when_the_floor_is_unknown_never_map_1(monkeypatch, capsys):
+    names = sorted({n for ex in d.WEEK_EXTRAS.values() for n in ex} | set(d.BASE_ROOMS))
+    rooms = {"1": [{"name": n, "id": i + 1} for i, n in enumerate(names)]}
+    monkeypatch.setattr(d, "load_settings", lambda: _settings())
+    for missing in ({}, {"selected_map_id": None}):
+        attrs = {"rooms": rooms, **missing}
+        monkeypatch.setattr(d, "ha_get", lambda p, s, a=attrs: {"attributes": a})
+        assert d.cmd_build() == 1
+        out = capsys.readouterr().out
+        assert "floor" in out and "unknown" in out
+        assert "DRY RUN" not in out
+        assert not any(line.startswith(("20-", "21-")) for line in out.splitlines())
+
+
 def test_main_dispatch_usage_and_missing_argument(capsys):
     assert d.main(["x"]) == 2
     assert d.main(["x", "bogus"]) == 2

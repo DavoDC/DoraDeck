@@ -365,7 +365,10 @@ def cmd_build():
     if missing:
         print("rooms not found on the robot map (robot offline or not renamed yet):", ", ".join(missing))
         return 1
-    map_id = attrs.get("selected_map_id", 1)
+    map_id = attrs.get("selected_map_id")
+    if map_id is None:
+        print("the current floor is unknown (selected_map_id missing), so no task can be given a map id; refresh the robot state and try again")
+        return 1
     print("DRY RUN, nothing is sent. Planned task strings:")
     for line in plan_week(names, map_id):
         print(line)
