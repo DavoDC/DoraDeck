@@ -455,6 +455,7 @@ def clear_cleaning_order(settings, previous, snapshot_dir=SNAPSHOT_DIR, post=Non
 class RobotScriptError(RuntimeError):
     """The container script exited non-zero. `deleted` is the id list it printed before failing, or None when unknown."""
     deleted = None
+    stdout = ""  # the script's whole stdout, for markers that the short message would cut off
 
 
 def _deleted_from(stdout):
@@ -498,6 +499,7 @@ class ContainerTransport:
             said = ((done.stdout or "") + (done.stderr or "")).strip().splitlines()
             err = RobotScriptError("robot script exit %s: %s" % (done.returncode, " | ".join(said[-3:])[-400:]))
             err.deleted = _deleted_from(done.stdout)
+            err.stdout = done.stdout or ""  # the whole output, so a marker is found however much noise follows it
             raise err
         return done.stdout
 
@@ -532,9 +534,13 @@ class ContainerTransport:
         try:
             out = self._run("sync", json.dumps(job))
         except RobotScriptError as e:
-            # The script exits 1 here only after set_property was accepted, so the write went out; say so.
-            if "read-back has no value" in str(e):
-                err = WriteRefused(ContainerTransport.UNVERIFIED_MSG)
+            if "read-back has no value" in (e.stdout or ""):  # the whole output, not just its last lines
+                if value is None:  # delete-only job: no schedule was sent, only the deletes ran
+                    gone = e.deleted if e.deleted is not None else list(delete_ids)
+                    err = WriteRefused(ContainerTransport.UNVERIFIED_DELETE_MSG.format(
+                        ", ".join(str(i) for i in gone)))
+                else:  # the script exits 1 here only after set_property was accepted, so the write went out
+                    err = WriteRefused(ContainerTransport.UNVERIFIED_MSG)
                 err.detail = str(e)
                 err.sent = True
                 raise err from e
@@ -543,6 +549,8 @@ class ContainerTransport:
 
     UNVERIFIED_MSG = ("Dora's schedule was sent, but the robot did not show it back, so DoraDeck cannot confirm "
                       "the change. Reload DoraDeck to see what Dora has now before you review again.")
+    UNVERIFIED_DELETE_MSG = ("The delete of task {} was sent, but the robot did not show the schedule back, so DoraDeck "
+                             "cannot confirm it. Reload DoraDeck to see what Dora has now before you review again.")
 
     def read(self):
         """Ground truth: the robot's own stored value (read-only), not the HA attribute, which lags the robot.

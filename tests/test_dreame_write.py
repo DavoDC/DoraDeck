@@ -455,6 +455,47 @@ def test_sync_read_back_with_no_value_says_the_write_was_sent_not_that_nothing_w
     assert "read-back has no value" in ex.value.detail
 
 
+def _no_value_transport(monkeypatch, stdout, stderr=""):
+    monkeypatch.setattr(w.ContainerTransport, "ENABLED", True)
+
+    class Done:
+        returncode = 1
+
+    Done.stdout, Done.stderr = stdout, stderr
+    monkeypatch.setattr(w.subprocess, "run", lambda cmd, **kw: Done())
+    return w.ContainerTransport()
+
+
+def test_no_value_marker_is_found_even_when_the_output_is_noisy(monkeypatch):
+    # Audit defect: only the last 3 lines were kept, so noise after the marker hid it and the user was told nothing was written.
+    noise = "\n".join(f"warning {i}" for i in range(6))
+    stdout = ("read-back has no value for the schedule entry: counted as a mismatch\n"
+              + noise + '\n{"deleted": []}\n')
+    stderr = "stderr warning one\nstderr warning two\n"
+    t = _no_value_transport(monkeypatch, stdout, stderr)
+    with pytest.raises(w.WriteRefused) as ex:
+        t.sync([], NEW)
+    shown = str(ex.value)
+    assert shown == w.ContainerTransport.UNVERIFIED_MSG, shown
+    assert "nothing was written" not in shown.lower()
+
+
+def test_delete_only_no_value_says_the_delete_was_sent_and_keeps_the_ids(monkeypatch):
+    # A job with write null sends no schedule, so the message must not say the schedule was sent.
+    stdout = ("delete 42 returned: {}\ndelete 43 returned: {}\n"
+              "read-back has no value for the schedule entry: counted as a mismatch\n"
+              '{"deleted": [42, 43]}\n')
+    t = _no_value_transport(monkeypatch, stdout)
+    with pytest.raises(w.WriteRefused) as ex:
+        t.sync([42, 43], None)
+    shown = str(ex.value)
+    assert "schedule was sent" not in shown.lower(), shown
+    assert "delete" in shown.lower() and "was sent" in shown, shown
+    assert "42" in shown and "43" in shown, shown
+    assert "reload" in shown.lower() and "nothing was written" not in shown.lower(), shown
+    assert ex.value.sent is True
+
+
 def test_stale_refusal_passes_through_untouched_and_nothing_is_recorded(tmp_path):
     class Stale(FakeTransport2):
         def sync(self, ids, value, expect=None):
