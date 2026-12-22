@@ -68,7 +68,8 @@ def test_launch_replaces_own_instance_spawns_windowless_and_opens_localhost(tmp_
     ok = tmp_path / "config.json"
     ok.write_text("{}")
     rc = launcher.launch(8478, config_path=ok, owner_of=lambda p: 55 if not calls["spawned"] else 56,
-                         info_of=lambda p: {"repo": "DoraDeck", "sha": "abc"}, kill=calls["killed"].append,
+                         info_of=lambda p: {"repo": "DoraDeck", "sha": "abc"},
+                         kill=lambda p: calls["killed"].append(p) or True,
                          spawn=lambda cmd, flags: calls["spawned"].append((cmd, flags)),
                          open_url=calls["opened"].append, sleep=lambda s: None, log=lambda m: None)
     assert rc == 0 and calls["killed"] == [55]
@@ -103,12 +104,12 @@ def test_launch_with_failed_preflight_spawns_nothing(tmp_path):
 def test_stop_kills_only_a_doradeck_owner():
     killed = []
     assert launcher.stop(8478, owner_of=lambda p: 9, info_of=lambda p: {"repo": "DoraDeck"},
-                         kill=killed.append, log=lambda m: None) == 0 and killed == [9]
+                         kill=lambda p: killed.append(p) or True, log=lambda m: None) == 0 and killed == [9]
     killed.clear()
     assert launcher.stop(8478, owner_of=lambda p: 9, info_of=lambda p: None,
-                         kill=killed.append, log=lambda m: None) == 1 and killed == []
+                         kill=lambda p: killed.append(p) or True, log=lambda m: None) == 1 and killed == []
     assert launcher.stop(8478, owner_of=lambda p: None, info_of=lambda p: None,
-                         kill=killed.append, log=lambda m: None) == 0
+                         kill=lambda p: killed.append(p) or True, log=lambda m: None) == 0
 
 
 def console_spawns_without_flag(text):
@@ -169,11 +170,58 @@ def test_log_appends_a_timestamped_line_and_creates_the_folder(tmp_path, capsys)
     assert "hello" in capsys.readouterr().out
 
 
+OTHER_CHECKOUT = r"C:\elsewhere\DoraDeck\src\doradeck_edit.py"
+
+
+def test_is_doradeck_accepts_only_python_running_this_checkouts_script():
+    script = str(launcher.SCRIPT)
+    assert launcher._is_doradeck(f'"C:\\Py\\pythonw.exe" "{script}" --port 8478')
+    assert launcher._is_doradeck(f"pythonw.exe {script.upper()} --no-browser --port 8478")  # Windows paths are case-insensitive
+    assert launcher._is_doradeck(f"python {script}")
+    assert not launcher._is_doradeck(f"pythonw.exe {OTHER_CHECKOUT} --port 8478")  # same file name, another checkout
+    assert not launcher._is_doradeck(f"notepad.exe {script}")  # an editor holding the file
+    assert not launcher._is_doradeck(f"python other.py {script}")  # the file is an argument, not the script
+    assert not launcher._is_doradeck("python doradeck_edit.py --port 8478")  # relative: cannot be proven ours
+    assert not launcher._is_doradeck('python "unclosed')
+    assert not launcher._is_doradeck(None) and not launcher._is_doradeck("")
+
+
+def test_the_start_command_uses_the_full_script_path(tmp_path):
+    calls = {"spawned": []}
+    ok = tmp_path / "config.json"
+    ok.write_text("{}")
+    launcher.launch(8478, config_path=ok, owner_of=lambda p: None, info_of=lambda p: {"repo": "DoraDeck"},
+                    kill=lambda p: True, spawn=lambda cmd, flags: calls["spawned"].append(cmd),
+                    open_url=lambda u: None, sleep=lambda s: None, log=lambda m: None)
+    assert Path(calls["spawned"][0][1]).is_absolute()
+    assert calls["spawned"][0][1] == str(launcher.SCRIPT)
+
+
 def test_kill_uses_taskkill_without_a_console_window(monkeypatch):
     seen = {}
     monkeypatch.setattr(launcher.subprocess, "run", lambda cmd, **k: seen.update(cmd=cmd, **k))
-    launcher._kill(77, cmdline_of=lambda pid: r"pythonw.exe C:\x\src\doradeck_edit.py --port 8478")
+    launcher._kill(77, cmdline_of=lambda pid: f"pythonw.exe {launcher.SCRIPT} --port 8478")
     assert seen["cmd"][:3] == ["taskkill", "/PID", "77"] and seen["creationflags"] == launcher.NO_WINDOW
+
+
+def test_kill_leaves_another_checkouts_server_alone(monkeypatch):
+    seen = []
+    monkeypatch.setattr(launcher.subprocess, "run", lambda cmd, **k: seen.append(cmd))
+    assert launcher._kill(77, cmdline_of=lambda pid: f"pythonw.exe {OTHER_CHECKOUT} --port 8478") is False
+    assert seen == []
+
+
+def test_stop_and_launch_refuse_when_the_owner_cannot_be_killed(tmp_path):
+    logged, shown, spawned = [], [], []
+    assert launcher.stop(8478, owner_of=lambda p: 9, info_of=lambda p: {"repo": "DoraDeck"},
+                         kill=lambda p: False, log=logged.append) == 1
+    assert logged and "stopped" not in logged[0]
+    ok = tmp_path / "config.json"
+    ok.write_text("{}")
+    rc = launcher.launch(8478, config_path=ok, owner_of=lambda p: 55, info_of=lambda p: {"repo": "DoraDeck"},
+                         kill=lambda p: False, spawn=lambda c, f: spawned.append(c), open_url=lambda u: None,
+                         sleep=lambda s: None, log=lambda m: None, message_box=shown.append)
+    assert rc == 1 and spawned == [] and shown
 
 
 def test_kill_refuses_a_pid_that_is_not_running_doradeck(monkeypatch):
@@ -193,8 +241,10 @@ TWO_LISTENERS = """\
 def test_port_owner_prefers_the_listener_running_doradeck(monkeypatch):
     assert launcher.parse_netstat_all(TWO_LISTENERS, 8478) == [111, 222]
     monkeypatch.setattr(launcher.subprocess, "run", lambda *a, **k: type("R", (), {"stdout": TWO_LISTENERS})())
-    cmd = {111: "node.exe other.js", 222: r"pythonw.exe C:\x\doradeck_edit.py --port 8478"}
+    cmd = {111: "node.exe other.js", 222: f"pythonw.exe {launcher.SCRIPT} --port 8478"}
     assert launcher.port_owner(8478, cmdline_of=cmd.get) == 222
+    cmd = {111: f"pythonw.exe {OTHER_CHECKOUT} --port 8478", 222: f"pythonw.exe {launcher.SCRIPT} --port 8478"}
+    assert launcher.port_owner(8478, cmdline_of=cmd.get) == 222  # another checkout's server on the port is not ours
     cmd = {111: "node.exe other.js", 222: "python other.py"}
     assert launcher.port_owner(8478, cmdline_of=cmd.get) == 111  # none is ours: the first, so preflight still reports a foreign holder
 

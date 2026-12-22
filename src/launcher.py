@@ -7,7 +7,9 @@ only an instance that identifies itself as DoraDeck through /api/build is replac
 Every spawn passes CREATE_NO_WINDOW. Nothing here sends anything to the robot.
 """
 import json
+import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -55,8 +57,21 @@ def _cmdline(pid):
     return out or None
 
 
-def _is_doradeck(cmdline):
-    return bool(cmdline) and "doradeck_edit.py" in cmdline
+def _is_doradeck(cmdline, script=SCRIPT):
+    """True only for a Python process whose script is this checkout's doradeck_edit.py, given as a full path.
+
+    A copy in another checkout, an editor holding the file and a relative path do not count.
+    """
+    if not cmdline:
+        return False
+    try:
+        parts = [p.strip('"') for p in shlex.split(cmdline, posix=False)]
+    except ValueError:  # unbalanced quote: not a command line we can read
+        return False
+    if len(parts) < 2 or not re.fullmatch(r"python[w]?(3(\.\d+)?)?(\.exe)?", os.path.basename(parts[0]).lower()):
+        return False
+    first = next((p for p in parts[1:] if not p.startswith("-")), "")  # the script is the first non-flag argument
+    return os.path.isabs(first) and os.path.normcase(os.path.abspath(first)) == os.path.normcase(os.path.abspath(str(script)))
 
 
 def port_owner(port, cmdline_of=_cmdline):
@@ -151,8 +166,11 @@ def launch(port, open_browser=True, config_path=CONFIG_PATH, owner_of=port_owner
         return 1
     old = owner_of(port)
     if old:
+        if not kill(old):  # not this checkout's server: refuse before spawning a second one
+            log(f"start refused: port {port} is held by pid {old}, which is not this checkout's DoraDeck")
+            message_box(f"DoraDeck could not replace the instance on port {port}: it is not from this checkout.\nStop it first.")
+            return 1
         log(f"replacing earlier DoraDeck on port {port} (pid {old}); the open page reloads itself")
-        kill(old)
         for _ in range(30):
             if not owner_of(port):
                 break
@@ -185,6 +203,8 @@ def stop(port, owner_of=port_owner, info_of=build_info, kill=_kill, log=_log):
     if (info_of(port) or {}).get("repo") != "DoraDeck":
         log(f"port {port} is held by pid {pid}, which is not DoraDeck; not touching it")
         return 1
-    kill(pid)
+    if not kill(pid):
+        log(f"port {port} is held by pid {pid}, which is not this checkout's DoraDeck; not touching it")
+        return 1
     log(f"stopped DoraDeck on port {port} (pid {pid})")
     return 0
