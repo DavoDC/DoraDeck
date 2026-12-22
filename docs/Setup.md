@@ -9,9 +9,10 @@ DoraDeck is tested on one setup: a Dreame L40 Plus on current Home Assistant wit
 ## What you need
 
 - A Dreame L40 Plus robot vacuum, set up in the Dreame app and on your Wi-Fi (the robot supports 2.4 GHz only, see [NetworkIsolation.md](NetworkIsolation.md) if that is a problem).
-- A computer that stays on while you use DoraDeck, with [Python 3.11 or newer](https://www.python.org/downloads/). It is developed on the latest Python 3.
+- A computer running Windows 10 or 11 that stays on while you use DoraDeck, with [Python 3.11 or newer](https://www.python.org/downloads/). It is developed on the latest Python 3.
 - A Home Assistant install you can reach from that computer (Home Assistant OS, Container, or Core all work).
 - A few Python packages from `pip install -r requirements.txt`: `numpy` and `pillow` for the map and the weekly planner, and `pystray` for the tray icon (`pytest` is only for the tests).
+- Only if you want to run the tests or the browser check scripts: `pip install -r requirements-dev.txt`, which adds `playwright` (the check scripts drive a real browser through it). The check scripts also need Google Chrome installed. DoraDeck itself needs neither.
 
 ## 1. Install Home Assistant
 

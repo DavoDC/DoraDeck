@@ -1,7 +1,7 @@
 {
   "min_per_m2": 2.0,
   "overhead_min": {
-    "Dining": 6
+    "Zone G": 6
   },
   "min_per_m2_by_room": {},
   "daily_base": [
@@ -9,11 +9,11 @@
     "Hall"
   ],
   "cleans_per_week": {
-    "Lounge": 2,
-    "Dining": 2
+    "Zone C": 2,
+    "Zone G": 2
   },
   "pinned_days": {
-    "Bathroom": [
+    "Zone D": [
       "Mon"
     ]
   },
@@ -29,7 +29,7 @@
       2,
       1
     ],
-    "Dining": [
+    "Zone G": [
       2,
       1
     ]

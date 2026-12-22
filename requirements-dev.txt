@@ -1,0 +1,4 @@
+# Extra packages for the tests and the browser check scripts. DoraDeck itself only needs requirements.txt.
+-r requirements.txt
+# scripts/ui_check.py, scripts/phone_check.py and scripts/gesture_check.py drive a real Chrome through Playwright.
+playwright==1.65.2

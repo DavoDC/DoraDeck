@@ -30,9 +30,9 @@ python src/doradeck_edit.py --preflight   check the config and the port
 python src/doradeck_edit.py --fixture tests/fixtures/ha_state_sample.json   offline demo, never reads or sends to the robot
 ```
 
-The editor listens on the loopback address only (port 8478), so other machines cannot reach it. Set `DORADECK_NO_TRAY=1` or pass `--no-tray` to skip the tray icon. `python scripts/ui_check.py` loads the editor in a real browser against the offline fixture and fails on any console error (needs `playwright` and Chrome).
+The editor listens on the loopback address only (port 8478), so other machines cannot reach it. Set `DORADECK_NO_TRAY=1` or pass `--no-tray` to skip the tray icon. `python scripts/ui_check.py` loads the editor in a real browser against the offline fixture and fails on any console error (needs `playwright` and Chrome, installed with `pip install -r requirements-dev.txt`).
 
-Run the tests with `python -m pytest -q`.
+Install the test packages first with `pip install -r requirements-dev.txt`, then run the tests with `python -m pytest -q`.
 
 ## The tabs
 

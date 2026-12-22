@@ -37,9 +37,9 @@ def test_remembered_cache_that_is_not_a_dict_falls_through_to_the_miss_path(tmp_
 
 def test_floor_memory_cache_that_is_not_a_dict_falls_through(tmp_path):
     fake = SimpleNamespace(cache_dir=tmp_path, fixture=False,
-                           _maps_list=lambda: [{"key": "k1", "name": "Loft", "active": False}])
-    (tmp_path / "floor-loft.json").write_bytes(b"[1]")
-    (tmp_path / "floor-loft.png").write_bytes(b"png")
+                           _maps_list=lambda: [{"key": "k1", "name": "Zone B", "active": False}])
+    (tmp_path / "floor-zone-b.json").write_bytes(b"[1]")
+    (tmp_path / "floor-zone-b.png").write_bytes(b"png")
     cam = {"rooms": {}}
     got = ed.EditHandler._floor_memory(fake, "k1", cam, b"live", None)
     assert got == (cam, b"live", None)
@@ -60,11 +60,11 @@ def test_remembered_cache_with_non_dict_attrs_falls_through_to_the_miss_path(tmp
 
 def test_floor_memory_with_non_dict_attrs_falls_through(tmp_path):
     fake = SimpleNamespace(cache_dir=tmp_path, fixture=False,
-                           _maps_list=lambda: [{"key": "k1", "name": "Loft", "active": False}])
+                           _maps_list=lambda: [{"key": "k1", "name": "Zone B", "active": False}])
     cam = {"rooms": {}}
     for raw in (b'{"attrs": [1], "saved_at": 1}', b'{"attrs": 5, "saved_at": 1}'):
-        (tmp_path / "floor-loft.json").write_bytes(raw)
-        (tmp_path / "floor-loft.png").write_bytes(b"png")
+        (tmp_path / "floor-zone-b.json").write_bytes(raw)
+        (tmp_path / "floor-zone-b.png").write_bytes(b"png")
         got = ed.EditHandler._floor_memory(fake, "k1", cam, b"live", None)
         assert got == (cam, b"live", None), (raw, got)
 

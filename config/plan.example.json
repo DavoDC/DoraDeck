@@ -1,13 +1,13 @@
 {
   "base_rooms": ["Zone A", "Hall"],
   "week_extras": {
-    "Mon": ["Lounge"],
-    "Tue": ["Bathroom", "Study"],
-    "Wed": ["Dining"],
-    "Thu": ["Lounge"],
-    "Fri": ["Study", "Laundry"],
-    "Sat": ["Dining"],
-    "Sun": ["Bedroom"]
+    "Mon": ["Zone C"],
+    "Tue": ["Zone D", "Zone E"],
+    "Wed": ["Zone G"],
+    "Thu": ["Zone C"],
+    "Fri": ["Zone E", "Zone F"],
+    "Sat": ["Zone G"],
+    "Sun": ["Zone H"]
   },
   "settings": {
     "Zone A": [2, 1],

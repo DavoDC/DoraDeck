@@ -639,14 +639,14 @@ def test_room_edit_mode_refused_when_offline_or_passes_unknown(tmp_path, monkeyp
 def test_room_table_rows_carry_area_minutes_plan_settings_and_map_order():
     import edit_core as ec
     cam = {"rooms": {"1": {"name": "Zone A", "order": 3, "visibility": "Visible"},
-                     "2": {"name": "Attic", "order": 0, "visibility": "Hidden"},
-                     "3": {"name": "Bath", "visibility": "Visible"}}}
-    an = {"areas": {"Zone A": {"m2": 8.5, "rough": False}, "Bath": {"m2": 1.5, "rough": True}}, "room_minutes": {"Zone A": 18.3, "Bath": 3.2}}
+                     "2": {"name": "Zone C", "order": 0, "visibility": "Hidden"},
+                     "3": {"name": "Zone B", "visibility": "Visible"}}}
+    an = {"areas": {"Zone A": {"m2": 8.5, "rough": False}, "Zone B": {"m2": 1.5, "rough": True}}, "room_minutes": {"Zone A": 18.3, "Zone B": 3.2}}
     rows = ec.room_table(cam, an, {"Zone A": (2, 1)})
-    assert [r["name"] for r in rows] == ["Bath", "Zone A"]  # hidden room left out, sorted by name
-    k = rows[1]
+    assert [r["name"] for r in rows] == ["Zone A", "Zone B"]  # hidden room left out, sorted by name
+    k = rows[0]
     assert (k["m2"], k["minutes"], k["suction"], k["cycles"], k["order"]) == (8.5, 18.3, "Intense", 1, 3)
-    assert rows[0]["rough"] and rows[0]["suction"] is None and rows[0]["order"] is None
+    assert rows[1]["rough"] and rows[1]["suction"] is None and rows[1]["order"] is None
     assert ec.room_table(cam)[0]["m2"] is None  # no analysis, still a table
 
 
