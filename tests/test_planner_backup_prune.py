@@ -77,3 +77,21 @@ def test_backup_just_written_survives_when_30_others_sort_after_it(tmp_path):
     assert len(kept) <= pl.PLANNER_BACKUPS_KEEP, kept
     new = [n for n in kept if n not in later and n != "planner-keep-00.json"]
     assert len(new) == 1, f"the backup just made was pruned; kept={kept}"
+
+
+def test_set_weekly_keeps_the_backup_it_just_made_when_the_folder_is_full_of_later_names(tmp_path):
+    """Same guard through the weekly-clean path: set_weekly must protect the backup it just wrote."""
+    p = tmp_path / "planner.json"
+    p.write_text('{"room_settings": {}, "cleans_per_week": {}}\n', encoding="utf-8")
+    bk = tmp_path / "backups"
+    bk.mkdir()
+    later = [f"planner-2030{1 + i // 28:02d}{1 + i % 28:02d}-000000-000000.json" for i in range(pl.PLANNER_BACKUPS_KEEP)]
+    for name in later:
+        (bk / name).write_text("{}\n", encoding="utf-8")
+
+    pl.set_weekly("Room A", 2, path=p, backup_dir=bk)
+
+    kept = sorted(f.name for f in bk.glob("planner-*.json"))
+    assert len(kept) == pl.PLANNER_BACKUPS_KEEP, kept
+    new = [n for n in kept if n not in later]
+    assert len(new) == 1, f"the backup set_weekly just made was pruned; kept={kept}"

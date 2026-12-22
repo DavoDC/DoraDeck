@@ -67,8 +67,8 @@ def test_busy_lock_refuses_the_write_with_409_and_sends_nothing(tmp_path, monkey
         srv.server_close()
 
 
-@pytest.mark.parametrize("field,value", [("suction", 3), ("cycles", 2)])
-def test_room_setting_edit_with_the_lock_held_saves_locally_warns_and_sends_nothing(tmp_path, monkeypatch, field, value):
+@pytest.mark.parametrize("field,value,pair", [("suction", 3, (3, 3)), ("cycles", 2, (2, 2))])
+def test_room_setting_edit_with_the_lock_held_saves_locally_warns_and_sends_nothing(tmp_path, monkeypatch, field, value, pair):
     s, saved = start_setting(tmp_path, monkeypatch, (2, 3))  # both values known, so the robot write is the one refused
     sent = []
     s.RequestHandlerClass.order_post = staticmethod(lambda p, b: sent.append((p, b)))
@@ -85,7 +85,9 @@ def test_room_setting_edit_with_the_lock_held_saves_locally_warns_and_sends_noth
                 lock.release()
         body = json.loads(out)
         assert status == 200, (status, out)
-        assert body["robot"] is False
+        assert body["saved"] is True and body["robot"] is False
+        assert saved == {ZONE: pair}, saved  # the local save really happened, with the merged pair
+        assert (body["suction"], body["cycles"]) == pair
         assert "another write is running" in body["warning"].lower(), body
         assert sent == []
     finally:
