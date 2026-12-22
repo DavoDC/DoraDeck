@@ -210,12 +210,20 @@ PLAN_FILE = CONFIG_DIR / "plan.json"           # the owner's real plan, gitignor
 EXAMPLE_PLAN = CONFIG_DIR / "plan.example.json"  # synthetic, tracked
 
 
+def _plan_object(p):
+    """The parsed plan JSON; a top level that is not an object is a ValueError naming the file."""
+    data = json.loads(p.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"{p.name} must be a JSON object, got {type(data).__name__}")
+    return data
+
+
 def load_plan(path=PLAN_FILE, fallback=None):
     """Return (base_rooms, week_extras) from a plan JSON; day keys must be real days, missing days are empty."""
     p = Path(path)
     if not p.exists() and fallback is not None:
         p = Path(fallback)
-    data = json.loads(p.read_text(encoding="utf-8"))
+    data = _plan_object(p)
     base, extras = data.get("base_rooms"), data.get("week_extras", {})
     if not isinstance(base, list) or not isinstance(extras, dict):
         raise ValueError("plan needs base_rooms (list) and week_extras (object)")
@@ -231,7 +239,7 @@ def load_plan_settings(path=PLAN_FILE, fallback=None):
     if not p.exists() and fallback is not None:
         p = Path(fallback)
     out = {}
-    settings = json.loads(p.read_text(encoding="utf-8")).get("settings") or {}
+    settings = _plan_object(p).get("settings") or {}
     if not isinstance(settings, dict):
         raise ValueError(f"{p.name} settings must be an object, got {type(settings).__name__}")
     for name, pair in settings.items():

@@ -1,6 +1,8 @@
 import json
 import re
 
+import pytest
+
 import dreame_sched as d
 
 # Synthetic fixture built from the documented format (NOT a real robot string).
@@ -241,6 +243,16 @@ def test_load_plan_rejects_unknown_day_and_bad_shape(tmp_path):
     p.write_text('{"base_rooms": "A"}', encoding="utf-8")
     with pytest.raises(ValueError):
         d.load_plan(p)
+
+
+@pytest.mark.parametrize("body", ["[]", '"Zone A"', "42", "null"])
+def test_plan_json_that_is_not_an_object_is_a_plain_value_error_naming_the_file(tmp_path, body):
+    p = tmp_path / "plan.json"
+    p.write_text(body, encoding="utf-8")
+    with pytest.raises(ValueError, match="plan.json"):
+        d.load_plan(p)
+    with pytest.raises(ValueError, match="plan.json"):
+        d.load_plan_settings(p)
 
 
 def test_default_plan_falls_back_to_the_example_when_no_real_plan(tmp_path):
