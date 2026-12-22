@@ -61,12 +61,22 @@ REMINDER_PICKS = ("lightest", "first")
 REMINDER_DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 REMINDER_TEXT_MAX = 300
 REMINDERS_CONFIG = ds.CONFIG_PATH  # read on every /api/state request, so an edit shows with no restart
+# Fixture mode reads only the tracked synthetic examples, never the owner's gitignored files (fixture isolation).
+EXAMPLE_CONFIG = ds.CONFIG_PATH.with_name("config.example.json")
+EXAMPLE_TAILNET = tg.CONFIG_FILE.with_name("tailnet.example.json")
+EXAMPLE_PLANNER = planner.EXAMPLE_FILE
+EXAMPLE_PLAN = ds.EXAMPLE_PLAN
 
 
-def load_reminders():
+def startup_settings(fixture):
+    """The Home Assistant settings: the owner's config.json live, the tracked example (or built-in defaults) in fixture mode."""
+    return ds.load_settings(EXAMPLE_CONFIG if fixture else ds.CONFIG_PATH)
+
+
+def load_reminders(fixture=False):
     """The raw "reminders" value from config/config.json, read fresh; [] when the file, key or JSON is missing or broken."""
     try:
-        cfg = json.loads(REMINDERS_CONFIG.read_text("utf-8"))
+        cfg = json.loads((EXAMPLE_CONFIG if fixture else REMINDERS_CONFIG).read_text("utf-8"))
     except (OSError, ValueError):
         return []
     return cfg.get("reminders", []) if isinstance(cfg, dict) else []
@@ -701,7 +711,8 @@ class EditHandler(BaseHTTPRequestHandler):
     def _viewer(self):
         """'local', 'tailnet' or None (refused). The allowlist is read per request, so an edit to config/tailnet.json applies at once."""
         port = self.server.server_address[1]
-        return tg.classify(self.headers, self.client_address[0], tg.load_allowlist(self.tailnet_path), port)
+        return tg.classify(self.headers, self.client_address[0],
+                           tg.load_allowlist(self.tailnet_path or (EXAMPLE_TAILNET if self.fixture else None)), port)
 
     def _origin_ok(self, viewer):
         return tg.origin_ok(self.headers, viewer, self.server.server_address[1])
@@ -749,7 +760,7 @@ class EditHandler(BaseHTTPRequestHandler):
         p["poll_interval"] = POLL_SECONDS
         p["max_tasks"] = ec.MAX_TASKS
         p["build"] = self.build
-        raw_rem = load_reminders()
+        raw_rem = load_reminders(self.fixture)
         runs = self._history_runs() if isinstance(raw_rem, list) and any(isinstance(e, dict) and e.get("from_runs") for e in raw_rem) else []
         p["reminders"] = reminders_view(raw_rem, datetime.now().date(), runs)
         return p
@@ -852,7 +863,7 @@ class EditHandler(BaseHTTPRequestHandler):
         w, h = png_size(shown_png)
         out = dict(shown, available=True, w=w, h=h)
         try:  # the room table is a bonus: a planner or config problem must never hide the map
-            cfg = planner.load_config()
+            cfg = self._planner_config()
             live = self._live_table(cam) if key == CURRENT_KEY and not self.fixture else None  # GET only; the robot's own values
             out["table"] = ec.room_table(cam, analysed_cached(cam, png, cfg), cfg["room_settings"], cfg["cleans_per_week"], cfg["daily_base"], live=live)
         except Exception as e:
@@ -899,18 +910,25 @@ class EditHandler(BaseHTTPRequestHandler):
                 pass
         return cam, png, stale_at
 
+    def _planner_config(self):
+        """The planner values: the owner's planner.json live, the tracked example in fixture mode."""
+        return planner.load_config(path=EXAMPLE_PLANNER if self.fixture else None)
+
     def _plan(self, attrs):
         """The weekly plan draft: balanced by minutes from the robot map, or the plan file when the map cannot be measured."""
         try:
             got = self.map_source()
-            cfg = planner.load_config()
+            cfg = self._planner_config()
             analysis = planner.analyse(got[0], got[1], cfg)
             out = ec.plan_edit(attrs, (analysis["base"], {d["day"]: d["extras"] for d in analysis["days"]}), cfg["room_settings"])
             out["analysis"] = planner.summary(analysis)
             return out
         except Exception as e:  # any map or config problem falls back to the plan file, plainly
             sys.stderr.write(f"{datetime.now():%H:%M:%S} planner unavailable, using the plan file: {type(e).__name__}: {e}\n")
-            out = ec.plan_edit(attrs)
+            if self.fixture:  # the example plan only: dreame_sched's import-time BASE_ROOMS is the owner's real plan
+                out = ec.plan_edit(attrs, ds.load_plan(EXAMPLE_PLAN), ds.load_plan_settings(EXAMPLE_PLAN))
+            else:
+                out = ec.plan_edit(attrs)
             out["analysis"] = None
             return out
 
@@ -1321,7 +1339,7 @@ class EditHandler(BaseHTTPRequestHandler):
             if rooms is None:
                 self._json(409, {"ok": False, "error": "The robot's room map could not be read, so the cleaning order was not changed."})
                 return
-            cfg = planner.load_config()
+            cfg = self._planner_config()
             rows = ec.room_table({"rooms": rooms}, None, cfg["room_settings"], cfg["cleans_per_week"], cfg["daily_base"])
             ids = ec.frequency_sequence(rows)
             previous = {str(k): v.get("order", 0) for k, v in rooms.items()}
@@ -1395,6 +1413,9 @@ class EditHandler(BaseHTTPRequestHandler):
         if rooms is not None and value is not None and name not in {v.get("name") for v in rooms.values()}:
             self._json(400, {"ok": False, "error": "That room is not on the robot map."})  # before any confirm token, write or robot call
             return
+        if self.fixture and field in ("suction", "cycles", "weekly") and d.get("preview") is not True:
+            self._json(403, {"ok": False, "error": "Fixture mode: nothing is saved."})  # a local save would write the owner's planner.json
+            return
         snap_dir = self.snapshot_dir or dw.SNAPSHOT_DIR
         if field == "weekly":
             if d.get("preview") is True:  # a preview saves nothing, as for every other field
@@ -1444,7 +1465,7 @@ class EditHandler(BaseHTTPRequestHandler):
                     self._json(400, {"ok": False, "error": "That room is not on the robot map."})
                     return
                 try:
-                    plan = planner.load_config()["room_settings"].get(name, (None, None))
+                    plan = self._planner_config()["room_settings"].get(name, (None, None))
                     live = self._live_fill(name, (None, None))  # the robot's own values win; the plan only fills a gap
                     su, cy = (live[0] if live[0] is not None else plan[0], live[1] if live[1] is not None else plan[1])
                     if su is None or cy is None:  # the robot needs both every call: never invent one
@@ -1476,7 +1497,7 @@ class EditHandler(BaseHTTPRequestHandler):
             return
         if field != "order":
             try:
-                cur = planner.load_config()["room_settings"].get(name, (None, None))
+                cur = self._planner_config()["room_settings"].get(name, (None, None))
                 if value is None:
                     su = cy = None  # back to the robot default for this room
                 else:
@@ -1908,7 +1929,7 @@ def main(argv):
         log_file.parent.mkdir(parents=True, exist_ok=True)
         rotate_log(log_file)  # before the open below: the file is not yet held, so the replace can succeed
         sys.stdout = sys.stderr = open(log_file, "a", buffering=1, encoding="utf-8")
-    settings = ds.load_settings()
+    settings = startup_settings(bool(args.fixture))
     try:
         srv = make_server("127.0.0.1", args.port, settings, args.fixture,
                           cache_dir=None if args.fixture else CACHE_DIR)

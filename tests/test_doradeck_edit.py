@@ -1035,7 +1035,12 @@ def test_state_carries_reminders_read_fresh_and_never_the_token(tmp_path, monkey
     path = tmp_path / "config.json"
     path.write_text(json.dumps({"ha_token": "SECRET-TOKEN-VALUE", "reminders": [LOFT]}), "utf-8")
     monkeypatch.setattr(ed, "REMINDERS_CONFIG", path)
-    s = start(tmp_path, fixture=str(FIXTURE), transport=FakeTransport(False))
+    monkeypatch.setattr(ed.ds, "ha_get", lambda *a, **k: (_ for _ in ()).throw(OSError("no network in this test")))  # live path, no HA
+    state = json.loads(FIXTURE.read_text("utf-8"))
+    s = ed.make_server("127.0.0.1", 0, SETTINGS, None, transport=FakeTransport(False), snapshot_dir=tmp_path,
+                       loader=lambda: state, log_dir=tmp_path, map_source=lambda: (CAMERA, PNG),
+                       maps_source=lambda: [], saved_source=lambda k: (CAMERA, PNG))
+    threading.Thread(target=s.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
     try:
         status, _, body = call(s, "GET", "/api/state")
         assert status == 200 and "SECRET-TOKEN-VALUE" not in body and SETTINGS["token"] not in body
