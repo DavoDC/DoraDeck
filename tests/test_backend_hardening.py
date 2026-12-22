@@ -1,6 +1,7 @@
 """Backend hardening: odd request bodies, odd cache JSON, and a racing plan confirm. Every test calls the helper directly."""
 import json
 import threading
+import types
 from types import SimpleNamespace
 
 import doradeck_edit as ed
@@ -102,8 +103,10 @@ class RacyPlans(list):
 
 
 def test_two_confirms_with_one_plan_id_send_once_and_the_other_is_a_clean_400():
-    fake = SimpleNamespace(csrf="tok", plans=RacyPlans(), sent=[])
+    fake = SimpleNamespace(csrf="tok", plans=RacyPlans(), plan_at={}, sent=[])
     fake._json = lambda status, body: fake.sent.append((status, body))
+    for helper in ("_plan_add", "_plan_drop_locked", "_plan_expire_locked"):  # the real plan bookkeeping, bound to the fake
+        setattr(fake, helper, types.MethodType(getattr(ed.EditHandler, helper), fake))
     action = ["clear-order"]
     ed.EditHandler._confirm_gate(fake, {"preview": True}, action, "summary")
     pid = fake.sent[-1][1]["plan_id"]
