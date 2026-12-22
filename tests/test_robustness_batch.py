@@ -99,8 +99,8 @@ def test_two_backups_in_the_same_second_do_not_overwrite(tmp_path, monkeypatch):
     shutil.copy(planner.EXAMPLE_FILE, p)
     backups = tmp_path / "bk"
     monkeypatch.setattr(planner, "datetime", SameSecond)
-    planner.set_room_setting("Kitchen", 2, 1, path=p, backup_dir=backups)
-    planner.set_room_setting("Kitchen", 3, 2, path=p, backup_dir=backups)
+    planner.set_room_setting("Bay E", 2, 1, path=p, backup_dir=backups)
+    planner.set_room_setting("Bay E", 3, 2, path=p, backup_dir=backups)
     assert len(list(backups.glob("planner-*.json"))) == 2
 
 

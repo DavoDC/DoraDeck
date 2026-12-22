@@ -302,7 +302,7 @@ def test_per_room_settings_survive_a_rebuild():
     assert d.room_settings(opts) == {2: (3, 2), 11: (0, 1)}
 
 
-def test_cycles_x2_and_quiet_office_confirmed_2026_12_05():
+def test_cycles_x2_and_quiet_room_confirmed_2026_12_05():
     assert d.room_settings(["1124143626"]) == {10: (1, 2)}   # Standard x2
     assert d.room_settings(["1124077831"]) == {7: (0, 1)}    # Quiet x1
     assert d.build_options([10], suction=1, cycles=2) == ["1124143626"]
@@ -388,7 +388,7 @@ def test_loopback_url_rewrites_only_exact_localhost():
     assert d._loopback_url("http://LocalHost:8123/api/states/x?a=1") == "http://127.0.0.1:8123/api/states/x?a=1"
     assert d._loopback_url("http://localhost") == "http://127.0.0.1"
     assert d._loopback_url("http://homeassistant.local:8123") == "http://homeassistant.local:8123"
-    assert d._loopback_url("http://192.168.1.5:8123") == "http://192.168.1.5:8123"
+    assert d._loopback_url("http://192.0.2.6:8123") == "http://192.0.2.6:8123"
     assert d._loopback_url("http://localhost.example.com:8123") == "http://localhost.example.com:8123"
     assert d._loopback_url("") == ""
 

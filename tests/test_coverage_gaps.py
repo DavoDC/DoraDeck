@@ -65,7 +65,7 @@ def test_save_names_rewrites_only_when_content_changes(tmp_path, monkeypatch):
         real_put(folder, name, data)
 
     monkeypatch.setattr(doradeck_edit, "_cache_put", counting_put)
-    store = {"floors": {"Loft": {"3": "Kitchen"}}, "map_ids": {"13": "Loft"}}
+    store = {"floors": {"Loft": {"3": "Bay E"}}, "map_ids": {"13": "Loft"}}
 
     doradeck_edit.save_names(tmp_path, store)
     doradeck_edit.save_names(tmp_path, json.loads(json.dumps(store)))  # same content, new object
@@ -148,11 +148,11 @@ def test_select_map_post_failure_says_floor_not_switched():
 
 def test_learn_attrs_learns_named_rooms_and_selected_map_id():
     store = ec.learn_attrs(ec.empty_store(), {
-        "rooms": {"Loft": [{"id": 3, "name": "Kitchen"}, {"name": "x"}]},
+        "rooms": {"Loft": [{"id": 3, "name": "Bay E"}, {"name": "x"}]},
         "selected_map": "Loft",
         "selected_map_id": 13,
     })
-    assert store["floors"]["Loft"] == {"3": "Kitchen"}
+    assert store["floors"]["Loft"] == {"3": "Bay E"}
     assert store["map_ids"]["13"] == "Loft"
 
 
@@ -190,14 +190,14 @@ def test_cache_is_not_fresh_when_file_missing(tmp_path):
 # 9. probe.mask_value and doradeck_edit.png_size: one happy and one malformed input each.
 
 def test_mask_value_hides_network_keys_and_ipv4_strings():
-    masked = probe.mask_value({"ssid": "home", "rooms": ["Loft"], "nested": {"ip": "10.0.0.5"}})
+    masked = probe.mask_value({"ssid": "home", "rooms": ["Loft"], "nested": {"ip": "192.0.2.5"}})
     assert masked == {"ssid": probe.HIDDEN, "rooms": ["Loft"], "nested": {"ip": probe.HIDDEN}}
 
 
 def test_mask_value_passes_non_string_leaves_and_hides_ip_in_text():
     assert probe.mask_value(None) is None
     assert probe.mask_value(42) == 42
-    assert probe.mask_value({"note": "reach 192.168.1.5 now"}) == {"note": probe.HIDDEN}
+    assert probe.mask_value({"note": "reach 192.0.2.6 now"}) == {"note": probe.HIDDEN}
 
 
 def _png_header(width, height):

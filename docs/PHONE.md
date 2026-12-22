@@ -1,6 +1,6 @@
 # Phone layout
 
-DoraDeck is viewed on a phone over the tailnet, so the phone layout is a first-class design, checked in DevTools iPhone 16 emulation (393x852). The general rules and numbers live in the workspace mobile standard (`web-standard-notes/mobile.md`); this page records how DoraDeck applies them.
+DoraDeck is viewed on a phone over the tailnet, so the phone layout is a first-class design, checked in DevTools iPhone 16 emulation (393x852). The general rules and numbers live in a private mobile design standard kept outside this repo; this page records how DoraDeck applies them.
 
 ## Layout (width 700 px and below)
 

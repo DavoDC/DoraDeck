@@ -60,8 +60,8 @@ def test_refused_post_is_logged(tmp_path):
 
 def test_client_ip_is_forwarded_client_only_from_loopback_peer():
     from access_log import client_ip
-    assert client_ip("127.0.0.1", "198.51.100.1, 203.0.113.9") == "203.0.113.9"
-    assert client_ip("198.51.100.4", "1.2.3.4") == "198.51.100.4"
+    assert client_ip("127.0.0.1", "192.0.2.2, 192.0.2.3") == "192.0.2.3"
+    assert client_ip("192.0.2.4", "1.2.3.4") == "192.0.2.4"
 
 
 def test_rotation_keeps_three_backups(tmp_path):

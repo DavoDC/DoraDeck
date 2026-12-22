@@ -15,7 +15,7 @@ import tailnet_guard as tg
 from test_doradeck_edit import FIXTURE, SETTINGS, FakeTransport
 
 OWNER = "you@example.com"
-TAIL_IP = "100.64.0.1"
+TAIL_IP = "100.64.0.2"
 SERVE_HOST = "dora.example.ts.net"
 
 
@@ -99,9 +99,9 @@ SHAPES = [
                                               ("Tailscale-User-Login", OWNER)], 403, None),
     ("forged-login-non-tailnet-host", lambda p: serve_headers(p, host=f"evil.example:{p}"), 403, None),
     ("rebinding-host-evil", lambda p: [("Host", f"evil.example:{p}")], 403, None),
-    ("non-tailnet-xff", lambda p: serve_headers(p, xff="203.0.113.9"), 403, None),
+    ("non-tailnet-xff", lambda p: serve_headers(p, xff="192.0.2.3"), 403, None),
     ("two-xff-values", lambda p: serve_headers(p, extra=[("X-Forwarded-For", TAIL_IP)]), 403, None),
-    ("forwarded-header", lambda p: serve_headers(p, extra=[("Forwarded", "for=100.64.0.5")]), 403, None),
+    ("forwarded-header", lambda p: serve_headers(p, extra=[("Forwarded", "for=100.64.0.3")]), 403, None),
     ("x-real-ip", lambda p: serve_headers(p, extra=[("X-Real-IP", TAIL_IP)]), 403, None),
     ("via-header", lambda p: serve_headers(p, extra=[("Via", "1.1 tailscale")]), 403, None),
     ("x-forwarded-host-differs", lambda p: serve_headers(p, extra=[("X-Forwarded-Host", "evil.example")]), 403, None),
@@ -251,11 +251,11 @@ def test_classify_tailnet_needs_a_loopback_peer():
     h = {"Host": f"{SERVE_HOST}:8478", "X-Forwarded-For": TAIL_IP, "Tailscale-User-Login": OWNER}
     assert tg.classify(h, "127.0.0.1", [OWNER], 8478) == "tailnet"
     assert tg.classify(h, "::1", [OWNER], 8478) == "tailnet"
-    assert tg.classify(h, "192.168.1.20", [OWNER], 8478) is None
+    assert tg.classify(h, "192.0.2.9", [OWNER], 8478) is None
 
 
 def test_classify_accepts_the_fd7a_tailnet_v6_address():
-    h = {"Host": f"{SERVE_HOST}:8478", "X-Forwarded-For": "fd7a:115c:a1e0::5", "Tailscale-User-Login": OWNER}
+    h = {"Host": f"{SERVE_HOST}:8478", "X-Forwarded-For": "fd7a:115c:a1e0::2", "Tailscale-User-Login": OWNER}
     assert tg.classify(h, "127.0.0.1", [OWNER], 8478) == "tailnet"
 
 

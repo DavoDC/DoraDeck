@@ -1,5 +1,5 @@
 {
-  "min_per_m2": 2.15,
+  "min_per_m2": 2.0,
   "overhead_min": {
     "Dining": 6
   },
@@ -14,12 +14,12 @@
   },
   "pinned_days": {
     "Bathroom": [
-      "Tue"
+      "Mon"
     ]
   },
   "forbidden_days": {},
   "skip_rooms": [],
-  "day_cap_min": 75,
+  "day_cap_min": 60,
   "double_gaps": [
     3,
     4

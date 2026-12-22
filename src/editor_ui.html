@@ -535,7 +535,7 @@ function roomName(id, floor) {
   return 'Room ' + id;
 }
 function mapRoomName(id) { return (S.mapNames && S.mapNames[id]) || roomName(id); }  // the Map page labels: the floor on screen, as drawn
-function blockedText(list, floor) {  // a run's 'Room N: reason' strings, shown as 'Kitchen (door)'; the run's floor names the room
+function blockedText(list, floor) {  // a run's 'Room N: reason' strings, shown as 'Bay E (door)'; the run's floor names the room
   return (Array.isArray(list) ? list : []).map(function (b) {
     var m = /^Room (\w+): (?:Blocked by )?(?:detected )?(.*)$/i.exec(b);
     return m ? roomName(Number(m[1]), floor) + ' (' + m[2].toLowerCase() + ')' : b;

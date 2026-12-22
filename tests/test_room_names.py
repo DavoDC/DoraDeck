@@ -7,7 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_doradeck_edit as t  # noqa: E402
 
-FIRST = {"2": "Kitchen", "3": "TV Room", "4": "Wash house", "6": "Hallway", "10": "Dining Table", "11": "Entrance"}
+FIRST = {"2": "Bay E", "3": "Bay J", "4": "Bay L", "6": "Bay C", "10": "Bay A", "11": "Bay B"}
 SECOND = {"1": "Room 1", "2": "Room 2", "3": "Room 3", "4": "Room 4"}
 
 
@@ -56,8 +56,8 @@ def _tasks(tmp_path, state):
 def test_tasks_name_rooms_from_their_own_floor_not_the_active_one(tmp_path):
     _seed(tmp_path)
     got = _tasks(tmp_path, _state("SecondFloor"))
-    assert got[31] == ["Hallway", "Kitchen", "Entrance"]
-    assert got[32] == ["TV Room", "Wash house", "Dining Table"]
+    assert got[31] == ["Bay C", "Bay E", "Bay B"]
+    assert got[32] == ["Bay J", "Bay L", "Bay A"]
     assert got[40] == ["Room 1", "Room 2", "Room 4"]  # the second floor's own names
 
 
@@ -65,18 +65,18 @@ def test_names_survive_a_state_with_no_rooms_offline(tmp_path):
     _seed(tmp_path)
     online = _tasks(tmp_path, _state("SecondFloor"))
     off = _tasks(tmp_path, _state(None, state="unavailable", with_rooms=False))
-    assert off[31] == online[31] == ["Hallway", "Kitchen", "Entrance"]
-    assert off[32] == online[32] == ["TV Room", "Wash house", "Dining Table"]
+    assert off[31] == online[31] == ["Bay C", "Bay E", "Bay B"]
+    assert off[32] == online[32] == ["Bay J", "Bay L", "Bay A"]
 
 
 def test_unknown_floor_prefers_a_real_name_over_a_default(tmp_path):
     state = _state("SecondFloor")
     state["attributes"]["schedule"] = [_task(50, 99, [2, 3, 4])]
     got = _tasks(tmp_path, state)
-    assert got[50] == ["Kitchen", "TV Room", "Wash house"]
+    assert got[50] == ["Bay E", "Bay J", "Bay L"]
 
 
 def test_preview_names_a_deleted_task_rooms_per_floor():
     import edit_core as ec
     pv = ec.preview(_state("SecondFloor")["attributes"], [], [31], names_store={"floors": {"FirstFloor": FIRST, "SecondFloor": SECOND}, "map_ids": {"1": "FirstFloor", "6": "SecondFloor"}})
-    assert pv["deletes"][0]["room_names"] == ["Hallway", "Kitchen", "Entrance"]
+    assert pv["deletes"][0]["room_names"] == ["Bay C", "Bay E", "Bay B"]

@@ -26,7 +26,7 @@ def run_blocked(tmp_path, cases):
         pytest.skip("node not installed")
     script = tmp_path / "blocked.js"
     script.write_text(
-        "var S = {data: {floor_names: {'UpperMap': {5: 'Study Sample', 12: 'Kitchen Sample'},"
+        "var S = {data: {floor_names: {'UpperMap': {5: 'Study Sample', 12: 'Bay E Sample'},"
         " 'LowerMap': {12: 'Hall Sample'}, 'Upper map': {20: 'Loft Sample'}},"
         " rooms: [{id: 7, name: 'Garden Sample'}]}, mapNames: {}};\n"
         + js_function("floorKey") + js_function("roomName") + js_function("blockedText")
@@ -39,12 +39,12 @@ def run_blocked(tmp_path, cases):
 
 def test_blocked_rooms_show_their_real_names(tmp_path):
     out = run_blocked(tmp_path, [[["Room 12: blocked by door", "Room 5: detected Door"], "Upper"]])
-    assert out == ["Kitchen Sample (door), Study Sample (door)"]
+    assert out == ["Bay E Sample (door), Study Sample (door)"]
 
 
 def test_the_row_floor_picks_the_room_when_ids_repeat(tmp_path):
     out = run_blocked(tmp_path, [[["Room 12: cliff"], "Lower"], [["Room 12: cliff"], "Upper"]])
-    assert out == ["Hall Sample (cliff)", "Kitchen Sample (cliff)"]
+    assert out == ["Hall Sample (cliff)", "Bay E Sample (cliff)"]
 
 
 def test_a_row_short_floor_resolves_to_the_full_map_key(tmp_path):

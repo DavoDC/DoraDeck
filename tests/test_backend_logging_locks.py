@@ -85,12 +85,12 @@ def test_ha_outage_lines_are_throttled_to_one_per_message_per_minute(monkeypatch
     def boom(path, settings):
         raise ConnectionError("down")
     monkeypatch.setattr(ed.ds, "ha_get", boom)
-    h = SimpleNamespace(settings={"entity": "vacuum.x"}, _saved_rooms=lambda: {"1": {"name": "Kitchen"}})
+    h = SimpleNamespace(settings={"entity": "vacuum.x"}, _saved_rooms=lambda: {"1": {"name": "Bay E"}})
     lines = lambda: [ln for ln in capsys.readouterr().err.splitlines() if "_live_" in ln]
     for t in (1000.0, 1030.0):
         clock["t"] = t
         ed.EditHandler._live_table(h, {"rooms": {}})
-        ed.EditHandler._live_fill(h, "Kitchen", (None, None))
+        ed.EditHandler._live_fill(h, "Bay E", (None, None))
     assert len(lines()) == 2, "one _live_table line and one _live_fill line in the first minute"
     clock["t"] = 1061.0
     ed.EditHandler._live_table(h, {"rooms": {}})
@@ -102,8 +102,8 @@ def test_live_fill_per_entity_read_failure_logs_exception_type_only(monkeypatch,
     def boom(path, settings):
         raise ConnectionError("https://secret.example/token")
     monkeypatch.setattr(ed.ds, "ha_get", boom)
-    h = SimpleNamespace(settings={"entity": "vacuum.x"}, _saved_rooms=lambda: {"1": {"name": "Kitchen"}})
-    got = ed.EditHandler._live_fill(h, "Kitchen", (None, None))
+    h = SimpleNamespace(settings={"entity": "vacuum.x"}, _saved_rooms=lambda: {"1": {"name": "Bay E"}})
+    got = ed.EditHandler._live_fill(h, "Bay E", (None, None))
     assert got == (None, None)
     err = capsys.readouterr().err
     assert "ConnectionError" in err
