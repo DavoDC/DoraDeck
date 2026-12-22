@@ -197,6 +197,24 @@ def test_the_start_command_uses_the_full_script_path(tmp_path):
     assert calls["spawned"][0][1] == str(launcher.SCRIPT)
 
 
+STARTERS = ("scripts/run.bat", "scripts/DoraDeck.bat")
+
+
+def test_tracked_starters_start_the_server_by_full_path():
+    """A relative server command line is refused by stop and hot reload, so every starter must pass the full path."""
+    root = Path(__file__).parent.parent
+    for name in STARTERS:
+        text = (root / name).read_text(encoding="utf-8", errors="replace")
+        calls = [line for line in text.splitlines()
+                 if "doradeck_edit.py" in line and not line.lstrip().lower().startswith("rem")]
+        assert calls, f"{name}: no line starts the server"
+        for line in calls:
+            expanded = line.replace("%~dp0", str(root / "scripts") + "\\")  # what cmd.exe passes to Windows
+            quoted = re.search(r'"([^"]*doradeck_edit\.py)"', expanded)
+            assert quoted, f"{name}: server path is not quoted via %~dp0: {line.strip()}"
+            assert launcher._is_doradeck(f'python "{quoted.group(1)}" --port 8478'), f"{name}: {line.strip()}"
+
+
 def test_kill_uses_taskkill_without_a_console_window(monkeypatch):
     seen = {}
     monkeypatch.setattr(launcher.subprocess, "run", lambda cmd, **k: seen.update(cmd=cmd, **k))
