@@ -1152,7 +1152,7 @@ def test_editor_script_has_no_syntax_error(tmp_path):
     js = max(re.findall(r"<script[^>]*>(.*?)</script>", ui, re.S), key=len)
     f = tmp_path / "ui.js"
     f.write_text(js, encoding="utf-8")
-    r = subprocess.run([node, "--check", str(f)], capture_output=True, text=True, timeout=30)
+    r = subprocess.run([node, "--check", str(f)], capture_output=True, text=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     assert r.returncode == 0, r.stderr
 
 

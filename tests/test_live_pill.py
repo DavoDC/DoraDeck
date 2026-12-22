@@ -36,7 +36,7 @@ def run_js(calls, tmp_path):
                       "JSON.parse(process.argv[2]).forEach(function (raw) {\n"
                       "  prev = liveSmoothArea(prev, raw); out.push([prev, liveAreaText(prev)]);\n"
                       "});\nconsole.log(JSON.stringify(out));\n", encoding="utf-8")
-    res = subprocess.run([node, str(script), json.dumps(calls)], capture_output=True, text=True, timeout=30)
+    res = subprocess.run([node, str(script), json.dumps(calls)], capture_output=True, text=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     assert res.returncode == 0, res.stderr
     return json.loads(res.stdout)
 
@@ -86,7 +86,7 @@ def test_shown_minutes_tick_on_between_reads(tmp_path):
         pytest.skip("node not installed")
     script = tmp_path / "min.js"
     script.write_text(js_function("liveShownMin") + "\nconsole.log(JSON.stringify(JSON.parse(process.argv[2]).map(function (c) { return liveShownMin(c[0], c[1]); })));\n", encoding="utf-8")
-    res = subprocess.run([node, str(script), json.dumps([[12, 0], [12, 59000], [12, 60000], [12, 600000], [None, 5000]])], capture_output=True, text=True, timeout=30)
+    res = subprocess.run([node, str(script), json.dumps([[12, 0], [12, 59000], [12, 60000], [12, 600000], [None, 5000]])], capture_output=True, text=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     assert res.returncode == 0, res.stderr
     assert json.loads(res.stdout) == [12, 12, 13, 13, None]  # whole minutes from HA, +1 once a minute passed with no new value; never more than +1
 
@@ -97,6 +97,6 @@ def test_long_durations_read_as_days_and_hours(tmp_path):
         pytest.skip("node not installed")
     script = tmp_path / "dur.js"
     script.write_text(js_function("durText") + "\nconsole.log(JSON.stringify(JSON.parse(process.argv[2]).map(durText)));\n", encoding="utf-8")
-    res = subprocess.run([node, str(script), json.dumps([0, 27, 59.6, 60, 121, 1046, 1440, 1740, 2880.4])], capture_output=True, text=True, timeout=30)
+    res = subprocess.run([node, str(script), json.dumps([0, 27, 59.6, 60, 121, 1046, 1440, 1740, 2880.4])], capture_output=True, text=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     assert res.returncode == 0, res.stderr
     assert json.loads(res.stdout) == ["0 min", "27 min", "1h", "1h", "2h 1m", "17h 26m", "1d", "1d 5h", "2d"]

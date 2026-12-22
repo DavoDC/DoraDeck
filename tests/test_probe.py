@@ -314,7 +314,7 @@ def test_dreame_sched_probe_verb_dispatches_to_probe(dirs, capsys):
 
 def test_probe_runs_standalone_on_the_fixture():
     proc = subprocess.run([sys.executable, str(SRC / "probe.py"), "--json", "--fixture", str(FIXTURE)],
-                          capture_output=True, text=True, timeout=60)
+                          capture_output=True, text=True, timeout=60, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     assert proc.returncode == 0, proc.stderr
     assert json.loads(proc.stdout)["source"] == "fixture"
 
@@ -508,14 +508,14 @@ def test_audit_doctored_model_exits_one_and_names_each_gap(dirs, monkeypatch, ca
 
 def test_audit_runs_from_another_directory(tmp_path):
     proc = subprocess.run([sys.executable, str(SRC / "probe.py"), "--audit", "--fixture", str(FIXTURE)],
-                          cwd=tmp_path, capture_output=True, text=True, timeout=60)
+                          cwd=tmp_path, capture_output=True, text=True, timeout=60, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert proc.stdout.strip() == "audit ok"
 
 
 def test_json_runs_from_another_directory(tmp_path):
     proc = subprocess.run([sys.executable, str(SRC / "probe.py"), "--json", "--fixture", str(FIXTURE)],
-                          cwd=tmp_path, capture_output=True, text=True, timeout=60)
+                          cwd=tmp_path, capture_output=True, text=True, timeout=60, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     assert proc.returncode == 0, proc.stderr
     assert json.loads(proc.stdout)["source"] == "fixture"
 
