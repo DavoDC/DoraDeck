@@ -59,3 +59,36 @@ def test_hue_211_76_degrees_is_classified_as_light_blue():
     px = np.asarray(Image.new("HSV", (1, 1), (150, 255, 255)).convert("RGBA"))
     out = pl._classify(px)
     assert out[0, 0] == 3   # 1 + index 2 of HUE_CLASSES = lightblue
+
+
+BAD_PLANNER_FILES = {
+    "empty": "",
+    "truncated": '{"min_per_m2": 2.1, "room_settings": {"A": [1,',
+    "top_list": "[1, 2]",
+    "top_string": '"planner"',
+    "top_number": "42",
+    "room_settings_list": '{"room_settings": [["A", 1, 1]]}',
+    "room_settings_string": '{"room_settings": "AB"}',
+    "room_settings_number": '{"room_settings": 7}',
+    "weekly_list": '{"cleans_per_week": ["A"]}',
+    "weekly_string": '{"cleans_per_week": "AB"}',
+    "weekly_number": '{"cleans_per_week": 3}',
+}
+
+PLANNER_OPS = {
+    "load": lambda p: pl.load_config(path=p),
+    "set_room_setting": lambda p: pl.set_room_setting("A", 1, 1, path=p),
+    "set_room_setting_suction_only": lambda p: pl.set_room_setting("A", 2, None, path=p, only="suction"),
+    "set_weekly": lambda p: pl.set_weekly("A", 2, path=p),
+}
+
+
+@pytest.mark.parametrize("op", list(PLANNER_OPS))
+@pytest.mark.parametrize("kind", list(BAD_PLANNER_FILES))
+def test_wrong_shape_planner_file_is_a_planner_error_and_never_overwritten(tmp_path, op, kind):
+    p = tmp_path / "planner.json"
+    p.write_text(BAD_PLANNER_FILES[kind], encoding="utf-8")
+    before = p.read_bytes()
+    with pytest.raises(pl.PlannerError):
+        PLANNER_OPS[op](p)
+    assert p.read_bytes() == before

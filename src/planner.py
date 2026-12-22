@@ -176,11 +176,27 @@ def measure_areas(attrs, png):
 
 # ---------------------------------------------------------------- planning
 
+def _read_planner(src):
+    """The one read of a planner file, used by every load and setter. Empty, truncated or non-UTF-8 text, a top level
+    that is not an object, and a room_settings or cleans_per_week that is not an object are PlannerError, so no
+    caller merges a shape it cannot read and a setter never overwrites such a file."""
+    try:
+        raw = json.loads(src.read_text(encoding="utf-8"))
+    except ValueError as e:  # JSONDecodeError and UnicodeDecodeError are both ValueError
+        raise PlannerError(f"planner file is not valid JSON: {e}") from None
+    if not isinstance(raw, dict):
+        raise PlannerError(f"planner file must be a JSON object, got {type(raw).__name__}")
+    for key in ("room_settings", "cleans_per_week"):
+        if raw.get(key) is not None and not isinstance(raw[key], dict):
+            raise PlannerError(f"{key} must be an object, got {type(raw[key]).__name__}")
+    return raw
+
+
 def load_config(path=None, fallback=None):
     p = Path(path or PLANNER_FILE)    # looked up at call time so tests can point it at a synthetic file
     if not p.exists():
         p = Path(fallback or EXAMPLE_FILE)
-    cfg = json.loads(p.read_text(encoding="utf-8"))
+    cfg = _read_planner(p)
     return validate_config(cfg)
 
 
@@ -195,7 +211,7 @@ def set_room_setting(name, suction, cycles, path=None, fallback=None, backup_dir
     p = Path(path or PLANNER_FILE)
     with _PLAN_LOCK:
         src = p if p.exists() else Path(fallback or EXAMPLE_FILE)
-        raw = json.loads(src.read_text(encoding="utf-8"))
+        raw = _read_planner(src)
         settings = dict(raw.get("room_settings") or {})
         if only in ("suction", "cycles") and name in settings:
             held = settings[name]
@@ -222,7 +238,7 @@ def set_weekly(name, times, path=None, fallback=None, backup_dir=None):
     p = Path(path or PLANNER_FILE)
     with _PLAN_LOCK:
         src = p if p.exists() else Path(fallback or EXAMPLE_FILE)
-        raw = json.loads(src.read_text(encoding="utf-8"))
+        raw = _read_planner(src)
         weekly = dict(raw.get("cleans_per_week") or {})
         if times is None:
             weekly.pop(name, None)
