@@ -324,7 +324,7 @@ def fixture_map():
 def test_the_plan_endpoint_balances_from_the_map(tmp_path, monkeypatch):
     c = tmp_path / "planner.json"
     c.write_text(json.dumps({"daily_base": ["Zone A", "Zone D"], "cleans_per_week": {"Zone B": 2}}))
-    monkeypatch.setattr(pl, "PLANNER_FILE", c)
+    monkeypatch.setattr(ed, "EXAMPLE_PLANNER", c)  # fixture mode reads only the example constant, so feed the config through it
     attrs, png = fixture_map()
     s = serve(tmp_path, lambda: (attrs, png))
     try:
@@ -341,14 +341,14 @@ def test_the_plan_carries_the_configured_room_suction(tmp_path, monkeypatch):
     c = tmp_path / "planner.json"
     c.write_text(json.dumps({"daily_base": ["Zone A", "Zone D"], "room_settings": {"Zone A": [2, 1], "Zone C": [2, 1]},
                              "cleans_per_week": {"Zone B": 1}}))
-    monkeypatch.setattr(pl, "PLANNER_FILE", c)
+    monkeypatch.setattr(ed, "EXAMPLE_PLANNER", c)  # fixture mode reads only the example constant, so feed the config through it
     attrs, png = fixture_map()
     s = serve(tmp_path, lambda: (attrs, png))
     try:
         d = get_plan(s)
     finally:
         s.shutdown(), s.server_close()
-    zone_a = [a for a in d["adds"] if 2 in a["rooms"]]                 # Zone A is room id 2 in the state fixture
+    zone_a =[a for a in d["adds"] if 2 in a["rooms"]]                 # Zone A is room id 2 in the state fixture
     assert len(zone_a) == 1 and zone_a[0]["days"] == list(ed.ec.DISPLAY_DAYS) and zone_a[0]["settings"]["2"] == [2, 1]
     assert all("11" not in a.get("settings", {}) for a in d["adds"])   # Zone D is not listed: robot default
 
