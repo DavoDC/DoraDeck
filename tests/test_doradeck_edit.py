@@ -794,6 +794,45 @@ def test_a_listed_saved_floor_gives_its_rooms_and_its_own_png(tmp_path):
         s.server_close()
 
 
+DOCK = {"x": 1200, "y": 3400}
+OLD_PNG = PNG[:-4] + b"oldx"
+
+
+def _seed_loft(cache, pic, hashed_from, dock=DOCK):
+    """A saved Loft floor: its json carries the hash of hashed_from, and the picture on disk is pic."""
+    cache.mkdir(exist_ok=True)
+    meta = {"saved_at": "2026-11-01T09:00:00", "attrs": dict(CAMERA, charger_position=dock),
+            "png_sha256": ed.planner.png_sha256(hashed_from)}
+    (cache / "floor-loft.json").write_text(json.dumps(meta), encoding="utf-8")
+    (cache / "floor-loft.png").write_bytes(pic)
+
+
+def test_a_saved_floor_pair_with_another_picture_gives_no_dock(tmp_path):
+    cache = tmp_path / "cache"
+    _seed_loft(cache, pic=OLD_PNG, hashed_from=PNG)  # the json belongs to PNG, the picture on disk is OLD_PNG
+    s = start_maps(tmp_path, lambda: MAPS, lambda k: (CAMERA, PNG), cache_dir=cache)  # the live floor has boxes, no dock
+    try:
+        assert call(s, "GET", "/api/map?map=" + SAVED_KEY)[0] == 200
+        saved = json.loads((cache / "floor-loft.json").read_text(encoding="utf-8"))
+        assert "charger_position" not in saved["attrs"]  # the dock came from another picture: never reused
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_a_saved_floor_pair_with_its_own_picture_keeps_its_dock(tmp_path):
+    cache = tmp_path / "cache"
+    _seed_loft(cache, pic=PNG, hashed_from=PNG)
+    s = start_maps(tmp_path, lambda: MAPS, lambda k: (CAMERA, PNG), cache_dir=cache)
+    try:
+        assert call(s, "GET", "/api/map?map=" + SAVED_KEY)[0] == 200
+        saved = json.loads((cache / "floor-loft.json").read_text(encoding="utf-8"))
+        assert saved["attrs"]["charger_position"] == DOCK
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
 def test_a_saved_floor_that_fails_reads_plain_and_names_the_floor(tmp_path):
     def boom(k):
         raise OSError("connection refused")

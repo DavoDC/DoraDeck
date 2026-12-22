@@ -876,9 +876,10 @@ class EditHandler(BaseHTTPRequestHandler):
         slug = "floor-" + re.sub(r"[^a-z0-9]+", "-", name.casefold()).strip("-")
         if ec.map_layout(cam)["rooms"] and not stale_at:
             if not (cam or {}).get("charger_position"):  # the robot's camera drops the dock while cleaning: keep the saved one
-                saved_meta = _cache_get(self.cache_dir, slug + ".json")
-                try:
-                    dock = json.loads(saved_meta)["attrs"].get("charger_position") if saved_meta else None
+                saved_meta, saved_pic = _cache_get(self.cache_dir, slug + ".json"), _cache_get(self.cache_dir, slug + ".png")
+                try:  # the dock only from a saved pair whose json belongs to its own picture (planner.pair_ok)
+                    d = json.loads(saved_meta) if saved_meta else None
+                    dock = d["attrs"].get("charger_position") if saved_pic and planner.pair_ok(d, saved_pic) else None
                 except (ValueError, KeyError, AttributeError, TypeError):
                     dock = None
                 if dock:
