@@ -137,8 +137,12 @@ def apply_task(task, existing_raw, transport, approval_file=APPROVAL_FILE, snaps
 
 
 def _norm(raw):
-    """Order-free view of a schedule value: {id: task string}."""
-    return {t["id"]: _raw(t) for t in ds.parse_schedule(raw)}
+    """Order-free view of a schedule value: {id: the stored piece, byte for byte}. A piece the parser rejects is skipped."""
+    out = {}
+    for piece in (raw or "").split(";"):
+        for t in ds.parse_schedule(piece):
+            out[t["id"]] = piece  # untouched tasks go back exactly as stored (states 2 and 3 are not rewritten)
+    return out
 
 
 def apply_changes(new_tasks, delete_ids, existing_raw, transport, snapshot_dir=SNAPSHOT_DIR,

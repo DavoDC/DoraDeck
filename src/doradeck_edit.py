@@ -1156,8 +1156,8 @@ class EditHandler(BaseHTTPRequestHandler):
         pv = ec.preview(attrs, adds, deletes, edits=edits, reasons=rs if isinstance(rs, dict) else None,
                         names_store=load_names(None if self.fixture else self.cache_dir))
         pv["source"] = "ha" if robot_raw is None or self.read_source == "ha" else "robot"
-        tasks = ds.tasks_from_attribute(attrs.get("schedule"))
-        existing_raw = ";".join(dw._raw(t) for t in tasks)
+        sched = attrs.get("schedule")  # the robot's own string when the read worked: sent and reviewed verbatim
+        existing_raw = sched if isinstance(sched, str) else ";".join(dw._raw(t) for t in ds.tasks_from_attribute(sched))
         if path == "/api/preview":
             if pv["ok"]:
                 pv["plan_id"] = plan_id(self.csrf, existing_raw, pv)

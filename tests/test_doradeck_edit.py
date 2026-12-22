@@ -1330,6 +1330,47 @@ def test_apply_writes_exactly_the_existing_schedule_plus_the_previewed_task(tmp_
         s.server_close()
 
 
+ROBOT4 = ("5-0-13:00-1111111-1-1-0-0-1124208898;6-1-13:10-0100000-1-1-0-0-1124143370;"
+          "7-2-13:20-0010000-1-1-0-0-1124143369;8-3-13:30-0001000-1-1-0-0-1124143369")
+
+
+def test_apply_sends_untouched_robot_tasks_exactly_as_stored(tmp_path):
+    """Through the editor's own preview and confirm: the robot's stored strings (states 0 to 3) go out verbatim."""
+    t = FakeTransport(True)
+    t.live = ROBOT4
+    s = start(tmp_path, transport=t)
+    try:
+        tok = csrf_of(s)
+        pv = json.loads(call(s, "POST", "/api/preview", DRAFT, {"X-CSRF": tok})[2])
+        assert pv["ok"]
+        status, _, _ = call(s, "POST", "/api/apply", dict(DRAFT, confirm=True, plan_id=pv["plan_id"]), {"X-CSRF": tok})
+        assert status == 200
+        assert t.sent == [ROBOT4 + ";" + pv["new_tasks"][0]["string"]]
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_plan_id_changes_when_only_a_stored_task_state_changes(tmp_path, monkeypatch):
+    """plan_id names the robot schedule it was reviewed against, so a state change on the robot needs a new review.
+    One server (one CSRF salt) and no robot-read cache, so only the stored state differs between the two previews."""
+    monkeypatch.setattr(ed, "READ_TTL", 0)
+    t = FakeTransport(True)
+    t.live = ROBOT4
+    s = start(tmp_path, transport=t)
+    try:
+        tok = csrf_of(s)
+        ids = []
+        for live in (ROBOT4, ROBOT4.replace("7-2-", "7-1-")):
+            t.live = live
+            pv = json.loads(call(s, "POST", "/api/preview", DRAFT, {"X-CSRF": tok})[2])
+            ids.append(pv["plan_id"])
+    finally:
+        s.shutdown()
+        s.server_close()
+    assert ids[0] != ids[1]
+
+
 @pytest.mark.parametrize("path", ["/api/preview", "/api/apply", "/api/clear-order", "/api/room-edit", "/api/map-switch", "/__log"])
 def test_every_post_route_refuses_without_csrf_or_from_a_foreign_origin_and_sends_nothing(tmp_path, path):
     """BL-155: one gate covers every POST route, so no route can be added that skips it."""

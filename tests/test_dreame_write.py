@@ -124,6 +124,26 @@ class FakeTransport2(FakeTransport):
         self.deleted.append(task_id)
 
 
+MIXED = ("5-0-13:00-1111111-1-1-0-0-1124208898;6-1-13:10-0100000-1-1-0-0-1124143370;"
+         "7-2-13:20-0010000-1-1-0-0-1124143369;8-3-13:30-0001000-1-1-0-0-1124143369")
+
+
+def test_untouched_tasks_are_sent_exactly_as_stored_states_0_to_3(tmp_path):
+    """An add must not rewrite the tasks the user did not touch: states 2 and 3 went out as 1 and 0 before."""
+    t = FakeTransport2(MIXED + ";" + NEW)
+    r = w.apply_changes([NEW], [], MIXED, t, snapshot_dir=tmp_path, delete_mode="omit")
+    assert t.sent == [MIXED + ";" + NEW]
+    assert r["verified"] is True
+
+
+def test_an_edited_task_is_rebuilt_and_the_rest_stay_verbatim(tmp_path):
+    old6 = "6-1-13:10-0100000-1-1-0-0-1124143370"
+    edited = "6-1-14:00-0100000-1-1-0-0-1124143370"
+    t = FakeTransport2(MIXED.replace(old6, edited))
+    w.apply_changes([], [], MIXED, t, snapshot_dir=tmp_path, replace_tasks=[edited], delete_mode="omit")
+    assert t.sent == [MIXED.replace(old6, edited)]
+
+
 def test_apply_changes_adds_then_deletes_snapshots_and_verifies(tmp_path):
     expected_after = "12-1-14:00-1000000-1-1-0-0-1124143370" + ";" + NEW
     t = FakeTransport2(expected_after)
