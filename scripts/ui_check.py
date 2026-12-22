@@ -71,6 +71,8 @@ def edit_flow(page, out):
     page.screenshot(path=str(out / "edit-review.png"))
     send = page.get_by_role("button", name="Send to robot")
     expect(send.is_disabled(), "Send to robot is enabled but writes are off or the source is a fixture")
+    page.get_by_role("button", name="Back to editing").click()  # close the review so the grid shot below shows the grid
+    page.wait_for_selector("[role=dialog] h3:has-text('Review changes')", state="detached", timeout=5000)
     return fails
 
 
@@ -471,7 +473,15 @@ def watch(page, problems, console_urls):
     return page
 
 
+def configure_console():
+    """Print any character: a cp1252 console (no PYTHONIOENCODING) shows '?' for what it cannot encode instead of crashing."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
+
+
 def main(argv):
+    configure_console()
     t0 = time.time()
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("page", nargs="?", choices=("edit", "web", "map", "settings"), default="edit")
@@ -525,6 +535,8 @@ def main(argv):
             problems.extend(settings_flow(page, out))
         if args.page == "edit":
             problems.extend(history_flow(page, out))
+            page.get_by_role("tab", name="Schedule").click()  # the shots below are of the schedule grid
+            page.wait_for_selector(".rooms .chip", timeout=8000)
         for name, width in WIDTHS.items():
             page.set_viewport_size({"width": width, "height": 900})
             page.wait_for_timeout(300)
