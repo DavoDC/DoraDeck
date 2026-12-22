@@ -162,6 +162,7 @@ def reminders_view(raw, today, runs=None):
         })
     return out
 MAX_PLANS = 200  # a batch fires one preview per room before any send; 20 evicted the early plans
+PLAN_TTL = 600  # seconds: an unconfirmed preview id expires after ten minutes (time.monotonic)
 _PLANS_LOCK = threading.Lock()  # guards the plan list: a check and its remove must not interleave with a racing request
 
 
@@ -664,7 +665,8 @@ class EditHandler(BaseHTTPRequestHandler):
     tailnet_path = None  # None = config/tailnet.json
     log_dir = None
     build = None
-    plans = None
+    plans = None  # preview ids, one copy each (see _plan_add)
+    plan_at = None  # preview id -> time.monotonic() of its latest preview
     write_lock = None
     server_version = "DoraDeckEdit"
 
@@ -1227,9 +1229,7 @@ class EditHandler(BaseHTTPRequestHandler):
         if path == "/api/preview":
             if pv["ok"]:
                 pv["plan_id"] = plan_id(self.csrf, existing_raw, pv)
-                with _PLANS_LOCK:
-                    self.plans.append(pv["plan_id"])
-                    del self.plans[:-MAX_PLANS]
+                self._plan_add(pv["plan_id"])
             self._json(200, pv)
             return
         block = write_block(self)
@@ -1240,6 +1240,8 @@ class EditHandler(BaseHTTPRequestHandler):
             self._json(400, {"ok": False, "error": "confirm is required"})
             return
         pid = d.get("plan_id")
+        with _PLANS_LOCK:
+            self._plan_expire_locked(time.monotonic())
         if not isinstance(pid, str) or pid not in self.plans:
             self._json(400, {"ok": False, "error": "Review the change first (Review changes), then send."})
             return
@@ -1281,9 +1283,7 @@ class EditHandler(BaseHTTPRequestHandler):
             except dw.WriteRefused as e:
                 self._send_log(e, pv)
                 if e.sent is False:  # refused before any send: the reviewed plan stays valid for a retry
-                    with _PLANS_LOCK:
-                        self.plans.append(pid)
-                        del self.plans[:-MAX_PLANS]
+                    self._plan_add(pid)
                 self._json(409, {"ok": False, "error": str(e)})
                 return
             r["seconds"] = round(time.monotonic() - started, 1)
@@ -1407,22 +1407,42 @@ class EditHandler(BaseHTTPRequestHandler):
         finally:
             self.write_lock.release()
 
+    def _plan_add(self, pid):
+        """Record a preview id once, stamped now. A repeated preview refreshes the stamp and never adds a second copy."""
+        with _PLANS_LOCK:
+            self._plan_expire_locked(time.monotonic())
+            self._plan_drop_locked(pid)
+            self.plans.append(pid)
+            self.plan_at[pid] = time.monotonic()
+            for old in self.plans[:-MAX_PLANS]:  # evict the oldest past the cap
+                self.plan_at.pop(old, None)
+            del self.plans[:-MAX_PLANS]
+
+    def _plan_drop_locked(self, pid):
+        """Remove every copy of one id. Caller holds _PLANS_LOCK."""
+        self.plans[:] = [x for x in self.plans if x != pid]
+        self.plan_at.pop(pid, None)
+
+    def _plan_expire_locked(self, now):
+        """Drop every preview id older than PLAN_TTL. Caller holds _PLANS_LOCK."""
+        for pid in [p for p in self.plans if now - self.plan_at.get(p, now) > PLAN_TTL]:
+            self._plan_drop_locked(pid)
+
     def _confirm_gate(self, d, action, summary):
         """Two-step confirm for a change that reaches the robot. A body with preview:true only returns a plan_id
         (tied to this page's CSRF token and exactly these inputs) and a plain summary; nothing is written.
         The real call must carry that plan_id. Returns True when the caller may go on, False when it already answered."""
         pid = hashlib.sha256("|".join([self.csrf, "edit", json.dumps(action, sort_keys=True, default=str)]).encode("utf-8")).hexdigest()[:32]
         if d.get("preview") is True:
-            with _PLANS_LOCK:
-                self.plans.append(pid)
-                del self.plans[:-MAX_PLANS]
+            self._plan_add(pid)
             self._json(200, {"ok": True, "preview": True, "plan_id": pid, "summary": summary})
             return False
         given = d.get("plan_id")
         with _PLANS_LOCK:
+            self._plan_expire_locked(time.monotonic())
             ok = isinstance(given, str) and given == pid and pid in self.plans
             if ok:
-                self.plans.remove(pid)  # single use, even if the write then fails
+                self._plan_drop_locked(pid)  # single use: every copy goes, even if the write then fails
         if not ok:
             self._json(400, {"ok": False, "error": "Confirm the change first, then it is sent. Nothing was changed."})
             return False
@@ -1909,7 +1929,7 @@ def make_server(host, port, settings, fixture, transport=None, snapshot_dir=None
         "cache_dir": cache_dir,
         "loader": staticmethod(loader) if loader else None,  # a bare function would bind as a method
         "transport": transport if transport is not None else (OfflineTransport() if fixture else dw.ContainerTransport()),
-        "read_cache": {"raw": None, "at": 0.0}, "csrf": secrets.token_urlsafe(24), "log_dir": log_dir, "build": build, "plans": [],
+        "read_cache": {"raw": None, "at": 0.0}, "csrf": secrets.token_urlsafe(24), "log_dir": log_dir, "build": build, "plans": [], "plan_at": {},
         "tailnet_path": tailnet_path,
         "write_lock": threading.Lock()})
     return QuietServer((host, port), handler)

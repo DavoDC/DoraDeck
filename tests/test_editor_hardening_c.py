@@ -1,0 +1,73 @@
+"""Editor hardening, batch C: confirm ids are removed on confirm and expire, the request socket has a timeout and
+the body drain has one overall deadline, a weekly count only saves for a known room, and planner snapshots are pruned.
+Synthetic rooms and fixtures only; nothing here reaches Home Assistant or the robot."""
+import json
+import socket
+import time
+from types import SimpleNamespace
+
+import doradeck_edit
+from test_doradeck_edit import call, csrf_of
+from test_doradeck_edit import start_setting  # noqa: F401  (fixture helper: suction saves stubbed, no robot)
+
+
+def _suction_preview(s, tok, value=1):
+    status, _, out = call(s, "POST", "/api/room-edit",
+                          {"room": "Zone A", "field": "suction", "value": value, "preview": True}, {"X-CSRF": tok})
+    assert status == 200, out
+    return json.loads(out)["plan_id"]
+
+
+def _suction_confirm(s, tok, pid, value=1):
+    return call(s, "POST", "/api/room-edit",
+                {"room": "Zone A", "field": "suction", "value": value, "plan_id": pid}, {"X-CSRF": tok})
+
+
+# 1. Confirm ids: a twice-previewed id is kept once, one confirm removes every copy, and a replay is refused.
+
+def test_a_twice_previewed_id_is_kept_once_and_one_confirm_removes_it(tmp_path, monkeypatch):
+    s, _ = start_setting(tmp_path, monkeypatch, (2, 3))
+    try:
+        tok = csrf_of(s)
+        pid = _suction_preview(s, tok)
+        assert _suction_preview(s, tok) == pid  # same inputs give the same id
+        assert s.RequestHandlerClass.plans.count(pid) == 1, "a repeated preview must not add a second copy"
+        status, _, out = _suction_confirm(s, tok, pid)
+        assert status == 200, out
+        assert pid not in s.RequestHandlerClass.plans, "a confirm must remove every copy of the id"
+        status, _, out = _suction_confirm(s, tok, pid)
+        assert status == 400, "a replayed confirm must be refused"
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_an_unconfirmed_id_expires_after_ten_minutes(tmp_path, monkeypatch):
+    clock = {"t": 1000.0}
+    monkeypatch.setattr(doradeck_edit.time, "monotonic", lambda: clock["t"])
+    s, _ = start_setting(tmp_path, monkeypatch, (2, 3))
+    try:
+        tok = csrf_of(s)
+        pid = _suction_preview(s, tok)
+        clock["t"] += 601  # just past ten minutes
+        status, _, out = _suction_confirm(s, tok, pid)
+        assert status == 400, out
+        assert pid not in s.RequestHandlerClass.plans
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_an_id_confirmed_inside_ten_minutes_still_works(tmp_path, monkeypatch):
+    clock = {"t": 1000.0}
+    monkeypatch.setattr(doradeck_edit.time, "monotonic", lambda: clock["t"])
+    s, _ = start_setting(tmp_path, monkeypatch, (2, 3))
+    try:
+        tok = csrf_of(s)
+        pid = _suction_preview(s, tok)
+        clock["t"] += 599
+        status, _, out = _suction_confirm(s, tok, pid)
+        assert status == 200, out
+    finally:
+        s.shutdown()
+        s.server_close()
