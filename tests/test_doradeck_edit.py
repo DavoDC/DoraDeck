@@ -1065,6 +1065,59 @@ def test_room_edit_suction_cycles_and_order_refuse_a_saved_floor(tmp_path, monke
         s.server_close()
 
 
+def test_room_edit_refuses_a_room_not_on_the_map_for_every_field_before_any_write(tmp_path, monkeypatch):
+    import planner
+    weekly = []
+    monkeypatch.setattr(planner, "set_weekly", lambda name, value, **k: weekly.append((name, value)) or {})
+    s, saved = start_setting(tmp_path, monkeypatch, (2, 1))
+    posted = []
+    s.RequestHandlerClass.order_post = staticmethod(lambda p, b: posted.append((p, b)))
+    try:
+        tok = csrf_of(s)
+        for field, value in (("suction", 3), ("cycles", 2), ("order", 1), ("weekly", 2), ("mode", 0)):
+            status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Zone Z", "field": field, "value": value}, {"X-CSRF": tok})
+            assert status == 400 and json.loads(out)["error"] == "That room is not on the robot map.", field
+        status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Zone Z", "field": "suction", "value": 3, "preview": True}, {"X-CSRF": tok})
+        assert status == 400, "a preview is refused too, before any confirm token is issued"
+    finally:
+        s.shutdown()
+        s.server_close()
+    assert saved == {} and weekly == [] and posted == []
+
+
+def test_room_edit_removal_of_a_stored_key_no_longer_on_the_map_still_works(tmp_path, monkeypatch):
+    import planner
+    s = start_mode(tmp_path, monkeypatch, settings_pair=(2, 1))
+    saved = {}
+    monkeypatch.setattr(planner, "load_config", lambda *a, **k: {"room_settings": {"Old Room": (2, 1)}})
+    monkeypatch.setattr(planner, "set_room_setting", lambda name, su, cy, **k: saved.update({name: (su, cy)}) or saved)
+    s.RequestHandlerClass.order_post = staticmethod(lambda p, b: None)
+    try:
+        tok = csrf_of(s)
+        status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Old Room", "field": "suction", "value": None}, {"X-CSRF": tok})
+        assert status == 200 and "Old Room" in saved
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_room_edit_keeps_today_behaviour_when_the_map_cannot_be_read(tmp_path, monkeypatch):
+    import planner
+    s, saved = start_setting(tmp_path, monkeypatch, (2, 1))
+
+    def unreadable():
+        raise OSError("camera down")
+    s.RequestHandlerClass.map_source = staticmethod(unreadable)
+    s.RequestHandlerClass.order_post = staticmethod(lambda p, b: None)
+    try:
+        tok = csrf_of(s)
+        status, _, out = rcall(s, "POST", "/api/room-edit", {"room": "Zone Z", "field": "cycles", "value": 2}, {"X-CSRF": tok})
+        assert status == 200 and "Zone Z" in saved
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
 def test_room_edit_fills_the_unknown_other_value_from_the_robot_itself(tmp_path, monkeypatch):
     s, _ = start_setting(tmp_path, monkeypatch, None)
     live = {"/api/states/select.dora_l40_room_2_suction_level": {"state": "turbo"},

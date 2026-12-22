@@ -1377,6 +1377,10 @@ class EditHandler(BaseHTTPRequestHandler):
         if value is not None and (isinstance(value, bool) or not isinstance(value, int)):
             self._json(400, {"ok": False, "error": "value must be a whole number or null"})
             return
+        rooms = self._saved_rooms(strict=True)  # None when the map cannot be read: then nothing is refused here
+        if rooms is not None and value is not None and name not in {v.get("name") for v in rooms.values()}:
+            self._json(400, {"ok": False, "error": "That room is not on the robot map."})  # before any confirm token, write or robot call
+            return
         snap_dir = self.snapshot_dir or dw.SNAPSHOT_DIR
         if field == "weekly":
             if d.get("preview") is True:  # a preview saves nothing, as for every other field
