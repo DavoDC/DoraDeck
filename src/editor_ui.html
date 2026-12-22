@@ -514,7 +514,7 @@ function logError(msg) {
 window.addEventListener('error', function (ev) { logError(String(ev.message || 'script error')); });
 window.addEventListener('unhandledrejection', function (ev) { logError(String(ev.reason || 'request failed')); });
 
-function floorKey(floor, id) {  // a row's short floor ('Upper') to its floor_names key ('UpperMap'); null when no key matches
+function historyFloorKey(floor, id) {  // a row's short floor ('Upper') to its floor_names key ('UpperMap'); null when no key matches
   var fn = (S.data && S.data.floor_names) || {};
   var keys = Object.keys(fn).filter(function (k) { return k === floor || k.replace(/\s*map$/i, '').trim() === floor; });
   for (var i = 0; i < keys.length; i++) if (fn[keys[i]][id] && !/^Room \d+$/.test(fn[keys[i]][id])) return keys[i];  // several keys for one short name: the one with the name
@@ -522,7 +522,7 @@ function floorKey(floor, id) {  // a row's short floor ('Upper') to its floor_na
 }
 function roomName(id, floor) {
   var fn = (S.data && S.data.floor_names) || {};
-  var key = floorKey(floor, id);
+  var key = historyFloorKey(floor, id);
   if (key) return fn[key][id] || 'Room ' + id;  // the task's own floor: the same id is a different room on another floor; a known floor with no name stays Room N
   if (!floor || !key) {  // floor unknown: the screen's floor, then a real name from any floor, before a default
     if (S.mapNames && S.mapNames[id] && !/^Room \d+$/.test(S.mapNames[id])) return S.mapNames[id];
