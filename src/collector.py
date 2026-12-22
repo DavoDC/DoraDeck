@@ -17,6 +17,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import activity_merge
 import atomic_io
 import floor_stamps
 
@@ -58,6 +59,7 @@ class Collector:
         self.entity = entity
         self.last = {}
         self.run = None  # the open run record
+        self.down_since = None  # when the current unavailable reading began
 
     def _write_run(self):
         r = self.run
@@ -88,6 +90,11 @@ class Collector:
         if (o["state"], o["floor"], o["error"]) != (self.last.get("state"), self.last.get("floor"), self.last.get("error")) and o["state"] is not None:
             self._event(now, o)
         working = o["state"] in WORKING
+        if o["state"] == "unavailable":
+            if self.down_since is None:
+                self.down_since = now
+        elif o["state"] is not None:
+            self.down_since = None
         if working and self.run is None:
             self.run = {"start": now, "floor": o["floor"], "rooms": [], "path": [], "battery_start": o["battery"], "battery_end": o["battery"], "end": None}
         if self.run is not None:
@@ -101,8 +108,10 @@ class Collector:
                 r["path"].append([int(now)] + o["pos"]); del r["path"][:-PATH_KEEP]; dirty = True
             if o["battery"] is not None and o["battery"] != r["battery_end"]:
                 r["battery_end"], dirty = o["battery"], True
-            if not working and o["state"] is not None:  # back on the dock (or any resting state): the run is over
-                r["end"], dirty = now, True
+            # back on the dock or any resting state ends the run; unavailable ends it only once it outlasts a blip,
+            # and then at the outage start (the end it always had)
+            if not working and o["state"] is not None and (o["state"] != "unavailable" or now - self.down_since >= activity_merge.BLIP_SECONDS):
+                r["end"], dirty = (self.down_since if o["state"] == "unavailable" else now), True
                 self._write_run()
                 self.run, dirty = None, False
                 self._prune()
