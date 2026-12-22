@@ -52,6 +52,8 @@ def load_settings(path=CONFIG_PATH):
             data = json.loads(p.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:  # one plain line and a fix, never a traceback
             raise SystemExit(f"{p.name} is not valid JSON (line {exc.lineno}): restore config.example.json over it, or delete it to use the defaults.")
+        if not isinstance(data, dict):  # valid JSON of another shape (a list, a number) has no keys to read
+            raise SystemExit(f"{p.name} must be a JSON object, got {type(data).__name__}: restore config.example.json over it, or delete it to use the defaults.")
         s["url"] = data.get("ha_url", s["url"])
         s["token"] = data.get("ha_token", s["token"])
         s["entity"] = data.get("entity_id", s["entity"])
@@ -229,12 +231,17 @@ def load_plan_settings(path=PLAN_FILE, fallback=None):
     if not p.exists() and fallback is not None:
         p = Path(fallback)
     out = {}
-    for name, pair in (json.loads(p.read_text(encoding="utf-8")).get("settings") or {}).items():
+    settings = json.loads(p.read_text(encoding="utf-8")).get("settings") or {}
+    if not isinstance(settings, dict):
+        raise ValueError(f"{p.name} settings must be an object, got {type(settings).__name__}")
+    for name, pair in settings.items():
+        if not isinstance(pair, list) or len(pair) != 2:
+            raise ValueError(f"{p.name} settings for {name} must be [suction, cycles], got {pair!r}")
         su, cy = pair
         if su not in range(4):
-            raise ValueError(f"plan settings for {name}: suction must be 0 to 3, got {su!r}")
+            raise ValueError(f"{p.name} settings for {name}: suction must be 0 to 3, got {su!r}")
         if cy not in range(1, 4):
-            raise ValueError(f"plan settings for {name}: cycles must be 1 to 3, got {cy!r}")
+            raise ValueError(f"{p.name} settings for {name}: cycles must be 1 to 3, got {cy!r}")
         out[name] = (su, cy)
     return out
 
@@ -244,6 +251,10 @@ try:
     PLAN_SETTINGS = load_plan_settings(fallback=EXAMPLE_PLAN)
 except json.JSONDecodeError as exc:  # a broken owner plan must not stop the import: one line, then the example plan
     print(f"dreame_sched: {PLAN_FILE.name} is not valid JSON ({exc}); using {EXAMPLE_PLAN.name}", file=sys.stderr)
+    BASE_ROOMS, WEEK_EXTRAS = load_plan(EXAMPLE_PLAN)
+    PLAN_SETTINGS = load_plan_settings(EXAMPLE_PLAN)
+except ValueError as exc:  # wrong-shape owner plan (JSONDecodeError is caught above): same one line, then the example plan
+    print(f"dreame_sched: {exc}; using {EXAMPLE_PLAN.name}", file=sys.stderr)
     BASE_ROOMS, WEEK_EXTRAS = load_plan(EXAMPLE_PLAN)
     PLAN_SETTINGS = load_plan_settings(EXAMPLE_PLAN)
 

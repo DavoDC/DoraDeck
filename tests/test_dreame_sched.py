@@ -376,3 +376,32 @@ def test_ha_get_requests_ipv4_loopback_with_auth_header(monkeypatch):
     assert d.ha_get("/api/states/x", settings) == {}
     assert seen["url"] == "http://127.0.0.1:8123/api/states/x"
     assert seen["auth"] == "Bearer tok123"
+
+
+def test_config_that_is_valid_json_but_not_an_object_exits_plainly(tmp_path):
+    import pytest
+    cfg = tmp_path / "config.json"
+    cfg.write_text("[1, 2]", encoding="utf-8")
+    with pytest.raises(SystemExit) as exc:
+        d.load_settings(cfg)
+    msg = str(exc.value)
+    assert "config.json" in msg and "object" in msg and "Traceback" not in msg
+
+
+def test_plan_settings_pair_of_wrong_type_is_a_plain_value_error(tmp_path):
+    import pytest
+    p = tmp_path / "plan.json"
+    p.write_text('{"base_rooms": ["Zone A"], "week_extras": {}, "settings": {"Zone A": null}}', encoding="utf-8")
+    with pytest.raises(ValueError, match="plan.json.*Zone A"):
+        d.load_plan_settings(p)
+    p.write_text('{"base_rooms": ["Zone A"], "week_extras": {}, "settings": {"Zone A": 5}}', encoding="utf-8")
+    with pytest.raises(ValueError, match="plan.json.*Zone A"):
+        d.load_plan_settings(p)
+
+
+def test_plan_settings_must_be_an_object(tmp_path):
+    import pytest
+    p = tmp_path / "plan.json"
+    p.write_text('{"base_rooms": ["Zone A"], "week_extras": {}, "settings": [2, 1]}', encoding="utf-8")
+    with pytest.raises(ValueError, match="plan.json.*settings"):
+        d.load_plan_settings(p)
