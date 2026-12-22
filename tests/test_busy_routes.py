@@ -14,7 +14,7 @@ import pytest
 
 import collector as co
 import dreame_write as dw
-from test_doradeck_edit import CAMERA, FakeTransport, PNG, call, csrf_of, start, start_mode
+from test_doradeck_edit import CAMERA, FakeTransport, PNG, call, csrf_of, start, start_mode, start_setting
 from test_write_guard_gaps import _apply, _map_switch, _ordinary, _plan
 
 EXISTING = "5-1-13:00-1111111-1-1-0-0-1124208898,1124208907;12-1-14:00-1000000-1-1-0-0-1124143370"
@@ -65,6 +65,32 @@ def test_busy_lock_refuses_the_write_with_409_and_sends_nothing(tmp_path, monkey
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+@pytest.mark.parametrize("field,value", [("suction", 3), ("cycles", 2)])
+def test_room_setting_edit_with_the_lock_held_saves_locally_warns_and_sends_nothing(tmp_path, monkeypatch, field, value):
+    s, saved = start_setting(tmp_path, monkeypatch, (2, 3))  # both values known, so the robot write is the one refused
+    sent = []
+    s.RequestHandlerClass.order_post = staticmethod(lambda p, b: sent.append((p, b)))
+    tok = csrf_of(s)
+    body = {"room": ZONE, "field": field, "value": value}
+    try:
+        plan_id = _plan(s, tok, "/api/room-edit", body)  # the preview step; the lock is not taken yet
+        lock = s.RequestHandlerClass.write_lock
+        assert lock.acquire(blocking=False)
+        try:
+            status, _, out = call(s, "POST", "/api/room-edit", dict(body, plan_id=plan_id), {"X-CSRF": tok})
+        finally:
+            if lock.locked():  # a handler that wrongly took and freed the lock must fail on its assertions, not here
+                lock.release()
+        body = json.loads(out)
+        assert status == 200, (status, out)
+        assert body["robot"] is False
+        assert "another write is running" in body["warning"].lower(), body
+        assert sent == []
+    finally:
+        s.shutdown()
+        s.server_close()
 
 
 # ---- 2. an id already on the robot ------------------------------------------------------------
