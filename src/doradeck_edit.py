@@ -55,7 +55,7 @@ UI_FILE = Path(__file__).resolve().parent / "editor_ui.html"
 LOG_DIR = Path(__file__).resolve().parent.parent / "data" / "logs"
 CACHE_DIR = Path(__file__).resolve().parent.parent / "data" / "cache"
 MAX_BODY = 64 * 1024
-DRAIN_LIMIT = MAX_BODY + 4096  # a refused POST body is read and dropped up to this before the reply
+DRAIN_LIMIT = 256 * 1024  # a refused POST body is read and dropped up to this before the reply (covers a 200 KB body)
 DRAIN_TIMEOUT = 2.0  # seconds: a client that stops sending cannot hold the server
 LOG_MAX_BYTES = 512 * 1024  # editor.log is rotated once at startup; a live file cannot be replaced on Windows
 SCHEMA = 1
@@ -684,11 +684,14 @@ class EditHandler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args):
         # shortcut: two polled routes skip their success line, upgrade when another route is polled
-        if (self.command == "GET" and self.path.split("?")[0] in ("/api/state", "/api/live")
+        # command and path are unset when a connection times out before its request line (stdlib log_error), so read them with getattr
+        command = getattr(self, "command", None) or "-"
+        path = (getattr(self, "path", None) or "-").split("?")[0]
+        if (command == "GET" and path in ("/api/state", "/api/live")
                 and len(args) > 1 and str(args[1]) in ("200", "204", "304")):
             return
         took = time.monotonic() - getattr(self, "_t0", time.monotonic())
-        sys.stderr.write(f"{datetime.now():%H:%M:%S} {self.command} {self.path.split('?')[0]} "
+        sys.stderr.write(f"{datetime.now():%H:%M:%S} {command} {path} "
                          f"{args[1] if len(args) > 1 else ''} took {took:.2f}s\n")
 
     def _send(self, status, ctype, body, nonce="-"):
