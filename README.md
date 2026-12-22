@@ -4,6 +4,10 @@
 
 Your Dreame robot vacuum on one clear page. DoraDeck is a free, local dashboard for the Dreame L40 Plus (nicknamed Dora) running through Home Assistant: status, map, per-room settings, cleaning history and the weekly schedule together, on a bigger and calmer screen than the phone app. When you change the schedule, it shows exactly what will change before anything is sent.
 
+Status: Active development
+
+Warning: saving in the editor changes the schedule on the real robot. Make the first write a small supervised test, and read the schedule back afterwards.
+
 ![DoraDeck week view showing the robot's schedule](assets/schedule.png)
 
 ## Why you will want it
@@ -12,7 +16,7 @@ Your Dreame robot vacuum on one clear page. DoraDeck is a free, local dashboard 
 - **See the real schedule.** The robot keeps its schedule as one cryptic string. DoraDeck decodes it into a week with room names, times and next run.
 - **Edit with a safety net.** Add, change or delete tasks in a draft, review the exact difference, then send. If the robot's list changed after you reviewed, nothing is sent.
 - **Plan the week for you.** It measures each room on the robot's map and balances the week by minutes.
-- **Nothing happens by surprise.** It cannot change your robot until you switch writing on yourself, and every action asks first.
+- **Nothing happens by surprise.** Every robot action asks for a preview and a confirm first, and a saved schedule change goes to the real robot.
 - **Free, light and local.** It runs on your own computer and talks only to your own Home Assistant.
 
 ## A closer look
@@ -45,7 +49,7 @@ To look around without a robot, run the offline demo: `python src/doradeck_edit.
 
 ## Safety
 
-Nothing is sent to your robot unless you turn sending on. Schedule writes stay refused until you create `config/WRITE_APPROVED` yourself, and every other robot action (rooms, floor, start, dock) asks for a preview and a confirm first. Read-only use (`parse`, `read`, `check`, `probe`) never writes. Try the first write as a supervised test, and read the result back before relying on it. The full list of safeguards is in [docs/Usage.md](docs/Usage.md).
+Saving in the editor changes the schedule on the real robot. Fixture (demo) mode never sends. The file `config/WRITE_APPROVED` gates only `apply_task`, a single-task function that no screen or command calls; editor saves do not check it. Every other robot action (rooms, floor, start, dock) asks for a preview and a confirm first. Read-only use (`parse`, `read`, `check`, `probe`) never writes. Make the first write a small supervised test, and read the result back before relying on it. The full list of safeguards is in [docs/Usage.md](docs/Usage.md).
 
 For phone access use only HTTPS `tailscale serve`, never a raw TCP forwarder (a port proxy, `ssh -g -L`, `tailscale serve --tcp`) or Funnel. The server treats a Host of localhost as local, so a forwarded client skips the allowlist and could control the robot.
 
