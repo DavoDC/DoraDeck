@@ -12,6 +12,7 @@ import doradeck_edit as ed  # noqa: E402
 
 def test_apply_writes_a_send_log_line_with_read_back_missing_and_unexpected(tmp_path):
     transport = t.FakeTransport(True)
+    transport.live = t.ROBOT4  # the robot read works: the apply really sends
     s = t.start(tmp_path, transport=transport)
     try:
         tok, pid = t.reviewed(s)

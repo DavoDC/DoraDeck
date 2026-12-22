@@ -76,6 +76,7 @@ def test_apply_builds_the_payload_once(tmp_path, monkeypatch):
         return real_payload(self, state)
 
     t = tde.FakeTransport(True)
+    t.live = tde.ROBOT4  # the robot read works: the apply really sends
     s = tde.start(tmp_path, transport=t)
     try:
         tok = tde.csrf_of(s)

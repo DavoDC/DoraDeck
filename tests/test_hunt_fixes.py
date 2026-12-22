@@ -4,7 +4,7 @@ import json
 import threading
 
 import doradeck_edit as ed
-from test_doradeck_edit import DRAFT, FIXTURE, SETTINGS, FakeTransport, call, csrf_of, start
+from test_doradeck_edit import DRAFT, FIXTURE, ROBOT4, SETTINGS, FakeTransport, call, csrf_of, start
 
 
 def start_with_map(tmp_path, map_source, transport):
@@ -39,6 +39,7 @@ def test_clear_order_stops_with_409_when_the_map_read_fails(tmp_path):
 
 def test_twenty_five_previews_keep_the_first_plan_applicable(tmp_path):
     t = FakeTransport(True)
+    t.live = ROBOT4  # the robot read works: the first plan's apply really sends
     s = start(tmp_path, transport=t)
     try:
         tok = csrf_of(s)

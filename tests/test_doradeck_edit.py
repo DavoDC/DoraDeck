@@ -1383,6 +1383,12 @@ def test_apply_refuses_when_the_robot_read_fails_and_sends_nothing(tmp_path):
         assert status == 409
         assert "could not be read from the robot" in out and "nothing was sent" in out
         assert t.sent == []
+        assert pid in s.RequestHandlerClass.plans  # the refusal did not spend the one-time plan id
+        t.live = ROBOT4  # the robot read recovers; the old plan was reviewed against the lossy copy, so review again
+        tok, pid2 = reviewed(s, tok=tok)
+        status, _, out = call(s, "POST", "/api/apply", dict(DRAFT, confirm=True, plan_id=pid2), {"X-CSRF": tok})
+        assert status == 200, out
+        assert len(t.sent) == 1
     finally:
         s.shutdown()
         s.server_close()

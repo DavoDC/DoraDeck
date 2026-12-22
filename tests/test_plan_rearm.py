@@ -9,12 +9,13 @@ from pathlib import Path
 import pytest
 
 import dreame_write as w
-from test_doradeck_edit import DRAFT, FakeTransport, call, reviewed, start
+from test_doradeck_edit import DRAFT, ROBOT4, FakeTransport, call, reviewed, start
 from test_snapshot_failure import EXISTING, NEW, _Recorder, _snapshot_write_fails
 
 
 def test_snapshot_refusal_rearms_the_plan_id_for_a_retry(tmp_path, monkeypatch):
     t = FakeTransport(True)
+    t.live = ROBOT4  # the robot read works: the refusal comes from the snapshot, not the read
     s = start(tmp_path, transport=t)
     try:
         tok, pid = reviewed(s)
