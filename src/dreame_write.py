@@ -75,12 +75,29 @@ def _http_reply(e):
         return ""
 
 
+UNKNOWN_RESULT_MSG = ("Dora did not confirm the change in time, so the result is unknown: it may or may not have reached "
+                      "the robot. Reload DoraDeck to see what Dora has now before you review again.")
+
+
+def _is_timeout(e):
+    return isinstance(e, (TimeoutError, subprocess.TimeoutExpired))
+
+
+def _describe(e):
+    """str(e), except a timeout: a TimeoutExpired's argv holds the whole container script, so only the limit is kept."""
+    if isinstance(e, subprocess.TimeoutExpired):
+        return f"timed out after {e.timeout}s"
+    return str(e)
+
+
 def friendly(e):
     """Plain-language reason for a failed send. Technical text goes to the log, never the popup."""
+    if _is_timeout(e):  # a timeout means the write may have landed: never "nothing was written"
+        return UNKNOWN_RESULT_MSG
     s = (str(e) + " " + type(e).__name__).lower()
     if "connect failed" in s or "cloud" in s or "unreachable" in s:
         why = "DoraDeck could not reach Dora through the Dreame cloud. Check that Dora is online in the Dreame app."
-    elif "docker" in s or "filenotfound" in s or "timeoutexpired" in s:
+    elif "docker" in s or "filenotfound" in s:
         why = "DoraDeck could not run its helper inside Home Assistant. Check that Docker and Home Assistant are running."
     elif "set_property" in s:
         why = "Dora did not accept the change."
@@ -186,6 +203,7 @@ def apply_changes(new_tasks, delete_ids, existing_raw, transport, snapshot_dir=S
         raise _snapshot_refusal(e) from e
     _prune(snap, "snapshot-*.txt")
     after = None
+    failure = None  # the send's error, raised once the except block has ended
     synced = False  # True once the one sync call ran: it already wrote, so it is never followed by a resend
     try:
         if delete_mode == "action" and hasattr(transport, "sync"):  # one login does delete, write and read-back
@@ -221,12 +239,16 @@ def apply_changes(new_tasks, delete_ids, existing_raw, transport, snapshot_dir=S
                                    f"deleted from Dora (task {names}). Reload DoraDeck to see what Dora has now, then review and try again.")
                 raws = "; ".join(current[d] for d in delete_ids)
                 what = "Tasks that may be deleted"
-            err.detail = (f"send failed after the snapshot: {type(e).__name__}: {e}. {what}, "
+            err.detail = (f"send failed after the snapshot: {type(e).__name__}: {_describe(e)}. {what}, "
                           f"raw strings to re-enter if needed: {raws}")
         else:
             err = WriteRefused(friendly(e))
-            err.detail = f"send failed after the snapshot: {type(e).__name__}: {e}"
-        raise err from e
+            err.detail = f"send failed after the snapshot: {type(e).__name__}: {_describe(e)}"
+        # raised after the except block: a timeout's own argv (the script) must not sit in the implicit context chain
+        err.__cause__ = None if _is_timeout(e) else e
+        failure = err
+    if failure is not None:
+        raise failure
     expected = dict(final)
     unknown = False
     if after is None and synced:  # the sync wrote but gave no read-back: unverified, and not resent or re-read
@@ -497,8 +519,16 @@ class ContainerTransport:
         # stdin stays free for the value (-i keeps it open).
         script = self.SCRIPT.read_text(encoding="utf-8")
         cmd = ["docker", "exec", "-i", self.CONTAINER, "python", "-I", "-c", script, mode]
-        done = subprocess.run(cmd, input=value, text=True, capture_output=True, timeout=60,
-                              creationflags=NO_WINDOW)
+        timed_out = None
+        try:
+            done = subprocess.run(cmd, input=value, text=True, capture_output=True, timeout=60,
+                                  creationflags=NO_WINDOW)
+        except subprocess.TimeoutExpired as e:  # its argv holds the whole script: keep only the limit
+            timed_out = e.timeout
+        if timed_out is not None:  # the write may have landed: unknown, and raised outside the except block
+            err = WriteRefused(UNKNOWN_RESULT_MSG)
+            err.detail = f"robot script timed out after {timed_out}s (mode {mode}): the result is unknown"
+            raise err
         if done.returncode != 0:  # surface the script's own words, not just "exit status 1"
             said = ((done.stdout or "") + (done.stderr or "")).strip().splitlines()
             err = RobotScriptError("robot script exit %s: %s" % (done.returncode, " | ".join(said[-3:])[-400:]))
