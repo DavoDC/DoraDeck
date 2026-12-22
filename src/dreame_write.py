@@ -56,6 +56,10 @@ class WriteRefused(Exception):
     sent = None  # False only where the refusal came before any send (the caller may re-arm the plan); None = not proven
 
 
+class WriteUnknown(WriteRefused):
+    """A write timed out: it may or may not have reached the robot. Still a WriteRefused for callers, with the same delete detail."""
+
+
 def _snapshot_refusal(e):
     """The safety snapshot could not be written: refused before any send, so the same plan may be retried."""
     err = WriteRefused("Could not save the safety snapshot, nothing was sent to the robot.")  # no path in the answer
@@ -81,6 +85,14 @@ UNKNOWN_RESULT_MSG = ("Dora did not confirm the change in time, so the result is
 
 def _is_timeout(e):
     return isinstance(e, (TimeoutError, subprocess.TimeoutExpired))
+
+
+HA_UNKNOWN_MSG = "Dora did not confirm it in time, so the result is unknown. Check the robot before you retry."
+
+
+def _ha_timed_out(e):
+    """A Home Assistant call that timed out, including a connect timeout urllib wraps in URLError."""
+    return _is_timeout(e) or isinstance(getattr(e, "reason", None), TimeoutError)
 
 
 def _describe(e):
@@ -162,6 +174,34 @@ def _norm(raw):
     return out
 
 
+def _send_failure(e, delete_mode, delete_ids, current):
+    """The WriteRefused for a send that failed after the snapshot. Deletes that may have run keep their raw strings in .detail.
+    A timeout (WriteUnknown) keeps the unknown wording; every other failure keeps its own message."""
+    unknown = isinstance(e, WriteUnknown)
+    cause = e.detail if unknown else _describe(e)
+    known = getattr(e, "deleted", None)  # the container's own list of what it deleted before failing
+    gone = [d for d in delete_ids if d in known] if known is not None else None
+    if delete_mode == "action" and delete_ids and gone != []:  # deletes may have run: never claim nothing was written
+        if gone is not None:
+            names = ", ".join(str(d) for d in gone)
+            message = ("Something went wrong part way through. These tasks were already deleted from Dora "
+                       f"(task {names}). Reload DoraDeck to see what Dora has now, then review and try again.")
+            raws = "; ".join(current[d] for d in gone)
+            what = "Tasks deleted"
+        else:
+            names = ", ".join(str(d) for d in delete_ids)
+            message = ("Something went wrong part way through. Some of the tasks you chose to delete may already be "
+                       f"deleted from Dora (task {names}). Reload DoraDeck to see what Dora has now, then review and try again.")
+            raws = "; ".join(current[d] for d in delete_ids)
+            what = "Tasks that may be deleted"
+        err = WriteUnknown(UNKNOWN_RESULT_MSG) if unknown else WriteRefused(message)
+        err.detail = f"send failed after the snapshot: {type(e).__name__}: {cause}. {what}, raw strings to re-enter if needed: {raws}"
+    else:
+        err = WriteUnknown(UNKNOWN_RESULT_MSG) if unknown else WriteRefused(friendly(e))
+        err.detail = f"send failed after the snapshot: {type(e).__name__}: {cause}"
+    return err
+
+
 def apply_changes(new_tasks, delete_ids, existing_raw, transport, snapshot_dir=SNAPSHOT_DIR,
                   replace_tasks=(), delete_mode="omit"):
     """Add, edit in place (same id) and delete tasks in one reviewed batch (the UI click is the approval).
@@ -221,31 +261,12 @@ def apply_changes(new_tasks, delete_ids, existing_raw, transport, snapshot_dir=S
                     transport.delete(d)
         if not synced and after is None and (new_tasks or replace_tasks or delete_mode == "omit"):
             transport.send(value)
-    except WriteRefused:  # a gate inside the transport (stale list): it already says exactly what happened
-        raise
     except Exception as e:  # report where it stopped; the snapshot is the way back
-        known = getattr(e, "deleted", None)  # the container's own list of what it deleted before failing
-        gone = [d for d in delete_ids if d in known] if known is not None else None
-        if delete_mode == "action" and delete_ids and gone != []:  # deletes may have run: never claim nothing was written
-            if gone is not None:
-                names = ", ".join(str(d) for d in gone)
-                err = WriteRefused("Something went wrong part way through. These tasks were already deleted from Dora "
-                                   f"(task {names}). Reload DoraDeck to see what Dora has now, then review and try again.")
-                raws = "; ".join(current[d] for d in gone)
-                what = "Tasks deleted"
-            else:
-                names = ", ".join(str(d) for d in delete_ids)
-                err = WriteRefused("Something went wrong part way through. Some of the tasks you chose to delete may already be "
-                                   f"deleted from Dora (task {names}). Reload DoraDeck to see what Dora has now, then review and try again.")
-                raws = "; ".join(current[d] for d in delete_ids)
-                what = "Tasks that may be deleted"
-            err.detail = (f"send failed after the snapshot: {type(e).__name__}: {_describe(e)}. {what}, "
-                          f"raw strings to re-enter if needed: {raws}")
-        else:
-            err = WriteRefused(friendly(e))
-            err.detail = f"send failed after the snapshot: {type(e).__name__}: {_describe(e)}"
+        if isinstance(e, WriteRefused) and not isinstance(e, WriteUnknown):  # a gate inside the transport (stale list): it already says exactly what happened
+            raise
+        err = _send_failure(e, delete_mode, delete_ids, current)
         # raised after the except block: a timeout's own argv (the script) must not sit in the implicit context chain
-        err.__cause__ = None if _is_timeout(e) else e
+        err.__cause__ = None if (_is_timeout(e) or isinstance(e, WriteUnknown)) else e
         failure = err
     if failure is not None:
         raise failure
@@ -369,7 +390,10 @@ def set_room_cleaning(settings, room_id, suction=None, cycles=None, post=None, c
         status = (post or real_post)(ROOM_SERVICE, body)
     except Exception as e:
         resp = _http_reply(e)[:300]  # HA's reply text, for the log only
-        if getattr(e, "code", None) == 500:  # HA 500 = the integration has no saved settings for the room (KeyError in set_segment_suction_level, 2026-12-06)
+        if _ha_timed_out(e):
+            err = WriteUnknown("Saved in DoraDeck, but Dora did not confirm the change in time, so the result is unknown. "
+                               "Check the robot before you retry.")
+        elif getattr(e, "code", None) == 500:  # HA 500 = the integration has no saved settings for the room (KeyError in set_segment_suction_level, 2026-12-06)
             err = WriteRefused("Saved in DoraDeck, but Dora has no stored settings for this room yet. Open the room once in the Dreame app, then try again.")
         else:
             err = WriteRefused("Saved in DoraDeck, but the robot did not accept it. See the log for details.")
@@ -400,7 +424,10 @@ def select_map(settings, map_id, post=None):
         status = (post or real_post)(SELECT_MAP_SERVICE, body)
     except Exception as e:
         resp = _http_reply(e)[:300]
-        err = WriteRefused("Dora did not switch floors. Make sure she is docked and not mapping, then try again.")
+        if _ha_timed_out(e):
+            err = WriteUnknown(f"Dora did not switch floors in time, so the result is unknown. {HA_UNKNOWN_MSG}")
+        else:
+            err = WriteRefused("Dora did not switch floors. Make sure she is docked and not mapping, then try again.")
         err.detail = f"floor switch failed: {type(e).__name__}: {e} | http: {getattr(e, 'code', None)} | reply: {resp or 'none'} | sent: {body}"
         raise err from e
     return {"sent": True, "status": status, "body": body}
@@ -429,7 +456,10 @@ def clean_segments(settings, ids, post=None):
         status = (post or real_post)(CLEAN_SEGMENT_SERVICE, body)
     except Exception as e:
         resp = _http_reply(e)[:300]
-        err = WriteRefused("Dora did not start. Check she is docked and not in an error, then try again.")
+        if _ha_timed_out(e):
+            err = WriteUnknown(f"Dora did not start in time, so the result is unknown. {HA_UNKNOWN_MSG}")
+        else:
+            err = WriteRefused("Dora did not start. Check she is docked and not in an error, then try again.")
         err.detail = f"start clean failed: {type(e).__name__}: {e} | http: {getattr(e, 'code', None)} | reply: {resp or 'none'} | sent: {body}"
         raise err from e
     return {"sent": True, "status": status, "body": body}
@@ -467,7 +497,7 @@ def robot_action(settings, action, post=None):
     try:
         status = (post or real_post)(path, body)
     except Exception as e:
-        err = WriteRefused(failure)
+        err = WriteUnknown(f"The command was not confirmed in time, so the result is unknown. {HA_UNKNOWN_MSG}") if _ha_timed_out(e) else WriteRefused(failure)
         err.detail = f"{action} failed: {type(e).__name__}: {e} | http: {getattr(e, 'code', None)} | reply: {_http_reply(e)[:300] or 'none'} | sent: {body}"
         raise err from e
     return {"sent": True, "status": status, "body": body}
@@ -525,8 +555,10 @@ class ContainerTransport:
                                   creationflags=NO_WINDOW)
         except subprocess.TimeoutExpired as e:  # its argv holds the whole script: keep only the limit
             timed_out = e.timeout
-        if timed_out is not None:  # the write may have landed: unknown, and raised outside the except block
-            err = WriteRefused(UNKNOWN_RESULT_MSG)
+        if timed_out is not None:
+            if mode == "read":  # a read changes nothing: a plain timeout, so read_with_source falls back to Home Assistant
+                raise TimeoutError(f"robot read timed out after {timed_out}s")
+            err = WriteUnknown(UNKNOWN_RESULT_MSG)  # the write may have landed: unknown, and raised outside the except block
             err.detail = f"robot script timed out after {timed_out}s (mode {mode}): the result is unknown"
             raise err
         if done.returncode != 0:  # surface the script's own words, not just "exit status 1"
