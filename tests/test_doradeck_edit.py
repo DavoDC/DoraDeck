@@ -1,6 +1,7 @@
 """The editor server: separate from the read-only viewer. Writes only through a faked transport here."""
 import json
 import re
+import socket
 import threading
 import time
 import types
@@ -1048,6 +1049,65 @@ def test_state_carries_reminders_read_fresh_and_never_the_token(tmp_path, monkey
         assert [r["id"] for r in d["reminders"]] == ["loft"]
         path.write_text(json.dumps({"reminders": []}), "utf-8")  # a hot edit shows on the next request
         assert json.loads(call(s, "GET", "/api/state")[2])["reminders"] == []
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def _raw_post(port, path, csrf, length, body=b"", delay=0.3):
+    """Headers first, the body `delay` seconds later, the way a slow client sends it. Returns every byte the server sent."""
+    s = socket.create_connection(("127.0.0.1", port), timeout=5)
+    try:
+        s.sendall((f"POST {path} HTTP/1.1\r\nHost: localhost:{port}\r\nContent-Type: application/json\r\n"
+                   f"Content-Length: {length}\r\nX-CSRF: {csrf}\r\n\r\n").encode("ascii"))
+        time.sleep(delay)
+        if body:
+            s.sendall(body)
+        data = b""
+        while True:
+            chunk = s.recv(65536)
+            if not chunk:
+                return data
+            data += chunk
+    finally:
+        s.close()
+
+
+def _status(data):
+    """The status code of the first reply line (the server answers HTTP/1.0, so the version is not compared)."""
+    return int(data.split(b"\r\n", 1)[0].split()[1]) if data else None
+
+
+def test_refused_post_reads_its_body_so_the_403_arrives(tmp_path):
+    s = start(tmp_path, fixture=str(FIXTURE), transport=FakeTransport(False))
+    try:
+        for _ in range(3):  # the old code closed with the body unread: the client saw a reset, not the 403
+            data = _raw_post(s.server_address[1], "/api/preview", "wrong-token", 200_000, body=b"x" * 200_000)
+            assert _status(data) == 403 and b'"refused": "csrf"' in data
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_oversize_post_reads_its_body_so_the_413_arrives(tmp_path):
+    s = start(tmp_path, fixture=str(FIXTURE), transport=FakeTransport(False))
+    try:
+        tok = csrf_of(s)
+        body = b"x" * (ed.MAX_BODY + 1000)
+        for _ in range(3):
+            data = _raw_post(s.server_address[1], "/api/preview", tok, len(body), body=body)
+            assert _status(data) == 413
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_bad_or_huge_content_length_still_gets_a_reply(tmp_path):
+    s = start(tmp_path, fixture=str(FIXTURE), transport=FakeTransport(False))
+    try:
+        for length in ("abc", str(10 ** 12)):  # neither may hang the server: a reply comes within the drain timeout
+            data = _raw_post(s.server_address[1], "/api/preview", "wrong-token", length, delay=0)
+            assert _status(data) == 403, length
     finally:
         s.shutdown()
         s.server_close()

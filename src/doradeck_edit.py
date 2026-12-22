@@ -54,6 +54,8 @@ UI_FILE = Path(__file__).resolve().parent / "editor_ui.html"
 LOG_DIR = Path(__file__).resolve().parent.parent / "data" / "logs"
 CACHE_DIR = Path(__file__).resolve().parent.parent / "data" / "cache"
 MAX_BODY = 64 * 1024
+DRAIN_LIMIT = MAX_BODY + 4096  # a refused POST body is read and dropped up to this before the reply
+DRAIN_TIMEOUT = 2.0  # seconds: a client that stops sending cannot hold the server
 LOG_MAX_BYTES = 512 * 1024  # editor.log is rotated once at startup; a live file cannot be replaced on Windows
 SCHEMA = 1
 POLL_SECONDS = 30
@@ -696,11 +698,41 @@ class EditHandler(BaseHTTPRequestHandler):
     def _json(self, status, obj):
         self._send(status, "application/json; charset=utf-8", json.dumps(obj, default=str))
 
+    def _drain_body(self):
+        """Read and drop the request body before any reply. Replying with the body unread makes Windows reset the
+        socket (WinError 10053), so the client never sees the 403 or 413. A bad or oversize Content-Length reads what
+        it can within DRAIN_TIMEOUT, then closes the connection."""
+        try:
+            n = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self.close_connection = True
+            return
+        if n > DRAIN_LIMIT:
+            self.close_connection = True
+            n = DRAIN_LIMIT
+        if n <= 0:
+            return
+        prev = self.connection.gettimeout()
+        self.connection.settimeout(DRAIN_TIMEOUT)
+        try:
+            left = n
+            while left > 0:
+                chunk = self.rfile.read(min(left, 65536))
+                if not chunk:
+                    self.close_connection = True
+                    break
+                left -= len(chunk)
+        except OSError:  # timeout or reset: nothing more to read, reply and close
+            self.close_connection = True
+        finally:
+            self.connection.settimeout(prev)
+
     def _refuse_post(self, check, error):
         """A refused POST: JSON the page can show, and one stderr line naming the check. Never the login or the CSRF token."""
         path = self.path.split("?")[0]
         sys.stderr.write(f"{datetime.now():%H:%M:%S} refused POST {path}: {check} "
                          f"(origin={self.headers.get('Origin') or '-'} host={self.headers.get('Host') or '-'})\n")
+        self._drain_body()
         self._json(403, {"ok": False, "error": error, "refused": check})
 
     def _snapshot_failed(self, e):
@@ -1131,6 +1163,7 @@ class EditHandler(BaseHTTPRequestHandler):
             self._send(404, "text/plain; charset=utf-8", "not found\n")
             return
         if self._too_big():
+            self._drain_body()
             self._json(413, {"ok": False, "error": "send a JSON object under 64 KB"})
             return
         d = self._body()
