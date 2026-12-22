@@ -419,6 +419,46 @@ def test_map_falls_back_to_the_last_saved_map_when_the_robot_gives_no_layout(tmp
         s.server_close()
 
 
+def _offline():
+    raise OSError("offline")
+
+
+def test_a_crash_between_the_map_writes_never_shows_new_boxes_over_an_old_image(tmp_path, monkeypatch):
+    cache = tmp_path / "cache"
+    new_png = PNG[:-4] + b"newx"
+    new_cam = json.loads(json.dumps(CAMERA))
+    new_cam["rooms"]["2"]["name"] = "Zone B"
+    ed.remembered(lambda: (CAMERA, PNG), cache)()  # the old pair is saved
+    real_put = ed._cache_put
+
+    def fail_on_png(folder, name, data):
+        if name == "map.png":
+            raise PermissionError("map.png is locked")
+        real_put(folder, name, data)
+    monkeypatch.setattr(ed, "_cache_put", fail_on_png)
+    with pytest.raises(PermissionError):
+        ed.remembered(lambda: (new_cam, new_png), cache)()  # map.json is new, map.png is still old
+    monkeypatch.undo()
+    with pytest.raises(OSError):  # the mismatched pair is refused, as when no cache exists
+        ed.remembered(_offline, cache)()
+
+
+def test_a_pair_saved_before_the_hash_still_loads(tmp_path):
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    (cache / "map.json").write_text(json.dumps({"saved_at": "2026-12-01T10:00:00", "attrs": CAMERA}), encoding="utf-8")
+    (cache / "map.png").write_bytes(PNG)
+    attrs, png, saved_at = ed.remembered(_offline, cache)()
+    assert attrs == CAMERA and png == PNG and saved_at == "2026-12-01T10:00:00"
+
+
+def test_a_pair_with_a_matching_hash_still_loads_when_the_robot_is_quiet(tmp_path):
+    cache = tmp_path / "cache"
+    ed.remembered(lambda: (CAMERA, PNG), cache)()
+    attrs, png = ed.remembered(_offline, cache)()[:2]
+    assert attrs == CAMERA and png == PNG
+
+
 def test_clear_order_is_refused_while_writes_are_disabled_and_needs_csrf(tmp_path):
     s = start(tmp_path, transport=FakeTransport(False))
     try:

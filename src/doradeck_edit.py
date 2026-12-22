@@ -555,6 +555,21 @@ def _saved_attrs_same(folder, name, attrs):
     return 0 <= age < LAST_SEEN_REFRESH  # a stamp from the future (clock moved back) is not recent: rewrite it
 
 
+def _save_pair(folder, json_name, png_name, attrs, png):
+    """Save a map as two files that must agree: the json carries the PNG's SHA-256 and the PNG is written second.
+    A crash between the writes leaves a pair that planner.pair_ok refuses, never new boxes over an old image."""
+    digest = planner.png_sha256(png)
+    try:
+        old = json.loads(_cache_get(folder, json_name) or b"null")
+    except ValueError:
+        old = None
+    if not (isinstance(old, dict) and old.get("png_sha256") == digest and _saved_attrs_same(folder, json_name, attrs)):
+        _cache_put(folder, json_name, json.dumps({"saved_at": datetime.now().isoformat(timespec="seconds"),
+                                                  "attrs": attrs, "png_sha256": digest}).encode("utf-8"))
+    if _cache_get(folder, png_name) != png:
+        _cache_put(folder, png_name, png)
+
+
 def saved_state(folder):
     """(raw state, saved_at) from the last good read, or None."""
     raw = _cache_get(folder, "state.json") if folder else None
@@ -574,17 +589,13 @@ def remembered(source, folder):
         except Exception as e:
             sys.stderr.write(f"{datetime.now():%H:%M:%S} live map failed: {type(e).__name__}: {e}\n")
         if got is not None and ec.map_layout(got[0])["rooms"]:
-            if not _saved_attrs_same(folder, "map.json", got[0]):  # rewrite only when the map changed
-                _cache_put(folder, "map.json", json.dumps({"saved_at": datetime.now().isoformat(timespec="seconds"),
-                                                           "attrs": got[0]}).encode("utf-8"))
-            if _cache_get(folder, "map.png") != got[1]:
-                _cache_put(folder, "map.png", got[1])
+            _save_pair(folder, "map.json", "map.png", got[0], got[1])  # rewrites only what changed
             return got[0], got[1]
         meta, png = _cache_get(folder, "map.json"), _cache_get(folder, "map.png")
         if meta and png:
             try:
                 d = json.loads(meta)
-                if isinstance(d, dict) and isinstance(d.get("attrs"), dict):
+                if isinstance(d, dict) and isinstance(d.get("attrs"), dict) and planner.pair_ok(d, png):
                     return d["attrs"], png, d["saved_at"]
             except (ValueError, KeyError, TypeError):
                 pass
@@ -875,17 +886,13 @@ class EditHandler(BaseHTTPRequestHandler):
             store = load_names(self.cache_dir)
             ec.learn_floor(store, name, _cam_names(cam), (cam or {}).get("map_id"))
             save_names(self.cache_dir, store)  # writes only when the names changed
-            if not _saved_attrs_same(self.cache_dir, slug + ".json", cam):  # writes only when the floor changed
-                _cache_put(self.cache_dir, slug + ".json", json.dumps({"saved_at": datetime.now().isoformat(timespec="seconds"),
-                                                                        "attrs": cam}).encode("utf-8"))
-            if _cache_get(self.cache_dir, slug + ".png") != png:
-                _cache_put(self.cache_dir, slug + ".png", png)
+            _save_pair(self.cache_dir, slug + ".json", slug + ".png", cam, png)  # rewrites only what changed
             return cam, png, stale_at
         meta, pic = _cache_get(self.cache_dir, slug + ".json"), _cache_get(self.cache_dir, slug + ".png")
         if meta and pic:
             try:
                 d = json.loads(meta)
-                if isinstance(d, dict) and isinstance(d.get("attrs"), dict):
+                if isinstance(d, dict) and isinstance(d.get("attrs"), dict) and planner.pair_ok(d, pic):
                     return d["attrs"], pic, d["saved_at"]
             except (ValueError, KeyError, TypeError):
                 pass

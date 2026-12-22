@@ -54,6 +54,23 @@ def test_main_reports_type_and_zero_division_errors_as_failure(tmp_path, monkeyp
     assert pl.main(["areas", "--cache", str(tmp_path)]) == 1
 
 
+def test_pair_ok_accepts_a_matching_or_hashless_json_and_refuses_a_mismatch():
+    png = b"picture"
+    assert pl.pair_ok({"attrs": {}}, png)  # written before the hash: still loads
+    assert pl.pair_ok({"attrs": {}, "png_sha256": pl.png_sha256(png)}, png)
+    assert not pl.pair_ok({"attrs": {}, "png_sha256": pl.png_sha256(b"other")}, png)
+
+
+def test_main_refuses_a_map_json_from_another_picture_before_reading_config(tmp_path, monkeypatch):
+    (tmp_path / "map.json").write_text(json.dumps({"attrs": {}, "png_sha256": pl.png_sha256(b"old")}), encoding="utf-8")
+    (tmp_path / "map.png").write_bytes(b"new")
+
+    def reached(*a, **k):
+        raise RuntimeError("config read: the pair check was skipped")
+    monkeypatch.setattr(pl, "load_config", reached)
+    assert pl.main(["areas", "--cache", str(tmp_path)]) == 1
+
+
 def test_hue_211_76_degrees_is_classified_as_light_blue():
     # PIL hue byte 150 = 211.76 deg, which fell between light blue (<=211) and blue (>=212): classed as not floor
     px = np.asarray(Image.new("HSV", (1, 1), (150, 255, 255)).convert("RGBA"))

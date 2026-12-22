@@ -11,6 +11,7 @@ Reference values (minutes per m2, chair overhead, cap, pins) live in config/plan
 CLI: python src/planner.py areas|plan [--cache data/cache]
 """
 import argparse
+import hashlib
 import io
 import json
 import math
@@ -451,6 +452,19 @@ def summary(plan):
             "rough": sorted(n for n, v in plan["areas"].items() if v.get("rough"))}
 
 
+def png_sha256(png):
+    """SHA-256 hex of the map PNG bytes: stored as png_sha256 in the map.json saved with that picture."""
+    return hashlib.sha256(png).hexdigest()
+
+
+def pair_ok(meta, png):
+    """True when a saved map.json belongs to this PNG: its png_sha256 matches, or it has none (saved before the check, still loads)."""
+    if not isinstance(meta, dict):
+        return False
+    want = meta.get("png_sha256")
+    return want is None or want == png_sha256(png)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("cmd", choices=("areas", "plan"))
@@ -458,8 +472,11 @@ def main(argv=None):
     a = ap.parse_args(argv)
     folder = Path(a.cache)
     try:
-        attrs = json.loads((folder / "map.json").read_text(encoding="utf-8"))["attrs"]
+        meta = json.loads((folder / "map.json").read_text(encoding="utf-8"))
         png = (folder / "map.png").read_bytes()
+        if not pair_ok(meta, png):
+            raise ValueError("map.json does not belong to map.png")
+        attrs = meta["attrs"]
         cfg = load_config()
         if a.cmd == "areas":
             for n, v in sorted(measure_areas(attrs, png).items(), key=lambda kv: -kv[1]["m2"]):
