@@ -124,14 +124,14 @@ def test_an_identical_repeat_reuses_the_analyse_cache(counted_analyse):
 
 def _save_floor(cache):
     handler = SimpleNamespace(cache_dir=cache, fixture=False,
-                              _maps_list=lambda: [{"key": "k1", "name": "Loft", "active": False}])
+                              _maps_list=lambda: [{"key": "k1", "name": "Zone M", "active": False}])
     ed.EditHandler._floor_memory(handler, "k1", CAMERA, PNG_HEADER, None)
 
 
 def test_a_corrupt_floor_cache_file_is_rewritten(tmp_path):
     cache = tmp_path / "cache"
     _save_floor(cache)
-    meta = cache / "floor-loft.json"
+    meta = cache / "floor-zone-m.json"
     meta.write_bytes(b"\x00\xff not json {")
     _save_floor(cache)
     assert json.loads(meta.read_bytes())["attrs"] == CAMERA  # parses again, holds the camera
@@ -140,15 +140,15 @@ def test_a_corrupt_floor_cache_file_is_rewritten(tmp_path):
 def test_a_deleted_floor_cache_file_is_rewritten(tmp_path):
     cache = tmp_path / "cache"
     _save_floor(cache)
-    (cache / "floor-loft.json").unlink()
+    (cache / "floor-zone-m.json").unlink()
     _save_floor(cache)
-    assert json.loads((cache / "floor-loft.json").read_bytes())["attrs"] == CAMERA
+    assert json.loads((cache / "floor-zone-m.json").read_bytes())["attrs"] == CAMERA
 
 
 def test_a_floor_cache_with_a_future_saved_at_is_rewritten(tmp_path):
     cache = tmp_path / "cache"
     _save_floor(cache)
-    meta = cache / "floor-loft.json"
+    meta = cache / "floor-zone-m.json"
     d = json.loads(meta.read_bytes())
     d["saved_at"] = (datetime.now() + timedelta(days=1)).isoformat(timespec="seconds")  # a clock that ran ahead
     meta.write_bytes(json.dumps(d).encode("utf-8"))
@@ -160,7 +160,7 @@ def test_a_floor_cache_with_a_future_saved_at_is_rewritten(tmp_path):
 def test_a_floor_cache_whose_attrs_are_not_an_object_is_rewritten(tmp_path):
     cache = tmp_path / "cache"
     _save_floor(cache)
-    meta = cache / "floor-loft.json"
+    meta = cache / "floor-zone-m.json"
     d = json.loads(meta.read_bytes())
     d["attrs"] = [1, 2, 3]  # attrs that are a list, not a camera object
     meta.write_bytes(json.dumps(d).encode("utf-8"))
@@ -171,9 +171,9 @@ def test_a_floor_cache_whose_attrs_are_not_an_object_is_rewritten(tmp_path):
 def test_a_corrupt_or_deleted_floor_picture_is_rewritten(tmp_path):
     cache = tmp_path / "cache"
     _save_floor(cache)
-    (cache / "floor-loft.png").write_bytes(b"garbage")
+    (cache / "floor-zone-m.png").write_bytes(b"garbage")
     _save_floor(cache)
-    assert (cache / "floor-loft.png").read_bytes() == PNG_HEADER
-    (cache / "floor-loft.png").unlink()
+    assert (cache / "floor-zone-m.png").read_bytes() == PNG_HEADER
+    (cache / "floor-zone-m.png").unlink()
     _save_floor(cache)
-    assert (cache / "floor-loft.png").read_bytes() == PNG_HEADER
+    assert (cache / "floor-zone-m.png").read_bytes() == PNG_HEADER

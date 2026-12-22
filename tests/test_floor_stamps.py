@@ -56,9 +56,9 @@ def test_tag_survives_odd_runs(tmp_path):
 
 
 def test_a_guessed_room_list_that_fits_one_floor_names_it_and_is_marked_a_guess():
-    floors = {"UpperMap": {"1": "Room 1", "2": "Zone P"}, "LowerMap": {"1": "Bay E", "2": "Bay B", "3": "Zone P"}}
+    floors = {"UpperMap": {"1": "Room 1", "2": "Zone P"}, "LowerMap": {"1": "Zone N E", "2": "Zone N B", "3": "Zone P"}}
     rooms = lambda *n: {"global": False, "rooms": [{"name": x} for x in n]}
-    runs = [{"guess": rooms("Bay E", "Bay B")}, {"guess": rooms("Zone P")}, {"guess": rooms("Nowhere")},
-            {"guess": {"global": True, "rooms": []}}, {"floor": "Upper", "guess": rooms("Bay E")}, {}]
+    runs = [{"guess": rooms("Zone N E", "Zone N B")}, {"guess": rooms("Zone P")}, {"guess": rooms("Nowhere")},
+            {"guess": {"global": True, "rooms": []}}, {"floor": "Upper", "guess": rooms("Zone N E")}, {}]
     fs.infer_from_rooms(runs, floors)
     assert [(r.get("floor"), r["floor_guess"]) for r in runs] == [("Lower", True), (None, False), (None, False), (None, False), ("Upper", False), (None, False)]

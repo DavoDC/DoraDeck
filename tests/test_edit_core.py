@@ -593,14 +593,14 @@ def test_room_table_rows_carry_weekly_and_daily():
 
 
 def test_a_saved_per_week_wins_over_the_daily_set():
-    cam = {"rooms": {"1": {"room_id": 1, "name": "Bay B"}}}
-    two = ec.room_table(cam, None, {}, {"Bay B": 2}, ["Bay B"])[0]
+    cam = {"rooms": {"1": {"room_id": 1, "name": "Zone N B"}}}
+    two = ec.room_table(cam, None, {}, {"Zone N B": 2}, ["Zone N B"])[0]
     assert two["weekly"] == 2 and two["daily"] is False
-    seven = ec.room_table(cam, None, {}, {"Bay B": 7}, ["Bay B"])[0]
+    seven = ec.room_table(cam, None, {}, {"Zone N B": 7}, ["Zone N B"])[0]
     assert seven["weekly"] == 7 and seven["daily"] is True
-    seven_only = ec.room_table(cam, None, {}, {"Bay B": 7}, [])[0]
+    seven_only = ec.room_table(cam, None, {}, {"Zone N B": 7}, [])[0]
     assert seven_only["weekly"] == 7 and seven_only["daily"] is True
-    none = ec.room_table(cam, None, {}, {}, ["Bay B"])[0]
+    none = ec.room_table(cam, None, {}, {}, ["Zone N B"])[0]
     assert none["weekly"] == 7 and none["daily"] is True
 
 

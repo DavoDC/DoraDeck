@@ -65,13 +65,13 @@ def test_save_names_rewrites_only_when_content_changes(tmp_path, monkeypatch):
         real_put(folder, name, data)
 
     monkeypatch.setattr(doradeck_edit, "_cache_put", counting_put)
-    store = {"floors": {"Loft": {"3": "Bay E"}}, "map_ids": {"13": "Loft"}}
+    store = {"floors": {"Zone M": {"3": "Zone N E"}}, "map_ids": {"13": "Zone M"}}
 
     doradeck_edit.save_names(tmp_path, store)
     doradeck_edit.save_names(tmp_path, json.loads(json.dumps(store)))  # same content, new object
     assert writes == [doradeck_edit.NAMES_FILE]
 
-    changed = {"floors": {"Loft": {"3": "Zone L"}}, "map_ids": {"13": "Loft"}}
+    changed = {"floors": {"Zone M": {"3": "Zone L"}}, "map_ids": {"13": "Zone M"}}
     doradeck_edit.save_names(tmp_path, changed)
     assert writes == [doradeck_edit.NAMES_FILE, doradeck_edit.NAMES_FILE]
     assert json.loads((tmp_path / doradeck_edit.NAMES_FILE).read_text(encoding="utf-8")) == changed
@@ -148,12 +148,12 @@ def test_select_map_post_failure_says_floor_not_switched():
 
 def test_learn_attrs_learns_named_rooms_and_selected_map_id():
     store = ec.learn_attrs(ec.empty_store(), {
-        "rooms": {"Loft": [{"id": 3, "name": "Bay E"}, {"name": "x"}]},
-        "selected_map": "Loft",
+        "rooms": {"Zone M": [{"id": 3, "name": "Zone N E"}, {"name": "x"}]},
+        "selected_map": "Zone M",
         "selected_map_id": 13,
     })
-    assert store["floors"]["Loft"] == {"3": "Bay E"}
-    assert store["map_ids"]["13"] == "Loft"
+    assert store["floors"]["Zone M"] == {"3": "Zone N E"}
+    assert store["map_ids"]["13"] == "Zone M"
 
 
 # 8. probe.cache_is_fresh: fresh only for 0 to CACHE_WINDOW_S seconds before now.
@@ -190,8 +190,8 @@ def test_cache_is_not_fresh_when_file_missing(tmp_path):
 # 9. probe.mask_value and doradeck_edit.png_size: one happy and one malformed input each.
 
 def test_mask_value_hides_network_keys_and_ipv4_strings():
-    masked = probe.mask_value({"ssid": "home", "rooms": ["Loft"], "nested": {"ip": "192.0.2.5"}})
-    assert masked == {"ssid": probe.HIDDEN, "rooms": ["Loft"], "nested": {"ip": probe.HIDDEN}}
+    masked = probe.mask_value({"ssid": "home", "rooms": ["Zone M"], "nested": {"ip": "192.0.2.5"}})
+    assert masked == {"ssid": probe.HIDDEN, "rooms": ["Zone M"], "nested": {"ip": probe.HIDDEN}}
 
 
 def test_mask_value_passes_non_string_leaves_and_hides_ip_in_text():

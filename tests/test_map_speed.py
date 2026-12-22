@@ -92,12 +92,12 @@ def test_identical_api_map_requests_do_no_repeat_work(tmp_path, monkeypatch):
 
 
 def _floor_with_saved_at(tmp_path, age_minutes):
-    """Save the Loft floor once, then age its saved_at to `age_minutes` ago; the camera and picture are unchanged."""
+    """Save the Zone M floor once, then age its saved_at to `age_minutes` ago; the camera and picture are unchanged."""
     cache = tmp_path / "cache"
     fake = SimpleNamespace(cache_dir=cache, fixture=False,
-                           _maps_list=lambda: [{"key": "k1", "name": "Loft", "active": False}])
+                           _maps_list=lambda: [{"key": "k1", "name": "Zone M", "active": False}])
     ed.EditHandler._floor_memory(fake, "k1", CAMERA, PNG, None)
-    meta = cache / "floor-loft.json"
+    meta = cache / "floor-zone-m.json"
     d = json.loads(meta.read_bytes())
     d["saved_at"] = (datetime.now() - timedelta(minutes=age_minutes)).isoformat(timespec="seconds")
     meta.write_bytes(json.dumps(d).encode("utf-8"))
@@ -120,11 +120,11 @@ def test_floor_switch_during_live_fetch_writes_nothing_into_either_floors_files(
     monkeypatch.setattr(ed.planner, "analyse", lambda *a, **k: {"areas": {}, "room_minutes": {}, "base": {}, "days": []})
     cache = tmp_path / "cache"
     seed = SimpleNamespace(cache_dir=cache, fixture=False,
-                           _maps_list=lambda: [{"key": "current", "name": "Loft", "active": True}])
-    ed.EditHandler._floor_memory(seed, "current", CAMERA, PNG, None)  # Loft's files as saved before the switch
-    loft_before = {n: (cache / n).read_bytes() for n in ("floor-loft.json", "floor-loft.png")}
+                           _maps_list=lambda: [{"key": "current", "name": "Zone M", "active": True}])
+    ed.EditHandler._floor_memory(seed, "current", CAMERA, PNG, None)  # Zone M's files as saved before the switch
+    loft_before = {n: (cache / n).read_bytes() for n in ("floor-zone-m.json", "floor-zone-m.png")}
 
-    floors = {"name": "Loft"}
+    floors = {"name": "Zone M"}
     attic_cam = dict(CAMERA, rooms={"5": {"room_id": 5, "name": "Attic", "x0": 0, "y0": 0, "x1": 100, "y1": 100}})
 
     def switching_map():
@@ -142,7 +142,7 @@ def test_floor_switch_during_live_fetch_writes_nothing_into_either_floors_files(
         problems = []
         for n, before in loft_before.items():
             if (cache / n).read_bytes() != before:
-                problems.append(f"{n} (Loft) was overwritten by the camera fetched across a floor switch")
+                problems.append(f"{n} (Zone M) was overwritten by the camera fetched across a floor switch")
         if (cache / "floor-attic.json").exists() or (cache / "floor-attic.png").exists():
             problems.append("floor-attic files written from a camera fetched before the switch")
         assert not problems, "\n".join(problems)

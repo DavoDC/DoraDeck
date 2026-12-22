@@ -6,7 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_doradeck_edit as t  # noqa: E402
 
-OFFLINE = {"friendly_name": "Saved Map Loft"}  # what the integration serves offline: no rooms, no calibration
+OFFLINE = {"friendly_name": "Saved Map Zone M"}  # what the integration serves offline: no rooms, no calibration
 
 
 def rooms_of(s, key):
@@ -28,8 +28,8 @@ def test_saved_floor_keeps_its_rooms_when_the_robot_goes_offline(tmp_path):
 
 def test_one_floors_cache_never_paints_the_other_floor(tmp_path):
     other = json.loads(json.dumps(t.CAMERA))
-    other["rooms"] = {"9": dict(t.CAMERA["rooms"]["2"], room_id=9, name="Loft room")}
+    other["rooms"] = {"9": dict(t.CAMERA["rooms"]["2"], room_id=9, name="Zone M room")}
     s = t.start_maps(tmp_path, lambda: t.MAPS, lambda k: (other, t.PNG), map_source=lambda: (t.CAMERA, t.PNG),
                      cache_dir=tmp_path / "cache")
     assert [r["name"] for r in rooms_of(s, "current")["rooms"]] == ["Zone A"]
-    assert [r["name"] for r in rooms_of(s, t.SAVED_KEY)["rooms"]] == ["Loft room"]
+    assert [r["name"] for r in rooms_of(s, t.SAVED_KEY)["rooms"]] == ["Zone M room"]

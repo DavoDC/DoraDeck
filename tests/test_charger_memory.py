@@ -11,14 +11,14 @@ import doradeck_edit as ed  # noqa: E402
 import edit_core as ec  # noqa: E402
 
 KEY = t.SAVED_KEY
-SLUG_JSON = "floor-loft.json"
+SLUG_JSON = "floor-zone-m.json"
 DOCK = {"x": 1200, "y": -300, "a": 0}
 
 
 def floor_memory(cache_dir, cam, png=t.PNG):
     """Runs EditHandler._floor_memory against a stand-in server that only has the attributes it reads."""
     fake = SimpleNamespace(cache_dir=cache_dir, fixture=False,
-                           _maps_list=lambda: [{"key": KEY, "name": "Loft", "active": False}])
+                           _maps_list=lambda: [{"key": KEY, "name": "Zone M", "active": False}])
     return ed.EditHandler._floor_memory(fake, KEY, cam, png, None)
 
 

@@ -79,7 +79,7 @@ def test_battery_falls_back_to_its_own_sensor():
 
 
 def test_rooms_seen_lists_each_room_once_in_first_seen_order():
-    recs = [{"start": 1000, "floor": "UpperMap", "rooms": ["Zone N", "Bay E", "Zone N", "Zone O", "Zone N", "Zone O", "Bay B"]}]
+    recs = [{"start": 1000, "floor": "UpperMap", "rooms": ["Zone N", "Zone Q E", "Zone N", "Zone O", "Zone N", "Zone O", "Zone Q B"]}]
     runs = [{"timestamp": 1000}]
     co.apply_records(runs, recs)
-    assert runs[0]["rooms_seen"] == ["Zone N", "Bay E", "Zone O", "Bay B"]
+    assert runs[0]["rooms_seen"] == ["Zone N", "Zone Q E", "Zone O", "Zone Q B"]
