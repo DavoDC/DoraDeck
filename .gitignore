@@ -23,3 +23,4 @@ venv/
 Thumbs.db
 .coverage
 htmlcov/
+config/*.tmp
