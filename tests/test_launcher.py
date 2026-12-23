@@ -272,3 +272,14 @@ def test_tailnet_listener_on_the_same_port_is_not_a_clash():
            "  TCP    [fd7a:115c:a1e0::1]:8478  [::]:0       LISTENING       20448\n")
     assert launcher.parse_netstat_all(out, 8478) == []
     assert launcher.parse_netstat_all(out + "  TCP    127.0.0.1:8478         0.0.0.0:0              LISTENING       5\n", 8478) == [5]
+
+
+def test_autostart_writes_and_removes_a_hidden_logon_script(tmp_path):
+    import launcher as lc
+    assert lc.autostart(True, 8478, startup_dir=tmp_path, log=lambda _m: None) == 0
+    text = (tmp_path / "DoraDeck.vbs").read_text(encoding="utf-8")
+    assert "--launch --no-browser --port 8478" in text and str(lc.SCRIPT) in text
+    assert text.rstrip().endswith(", 0, False")  # hidden window, logon does not wait
+    assert lc.autostart(False, 8478, startup_dir=tmp_path, log=lambda _m: None) == 0
+    assert not (tmp_path / "DoraDeck.vbs").exists()
+    assert lc.autostart(False, 8478, startup_dir=tmp_path, log=lambda _m: None) == 0

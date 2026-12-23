@@ -2015,7 +2015,10 @@ def main(argv):
     verbs.add_argument("--stop", action="store_true", help="stop the DoraDeck editor on the port")
     verbs.add_argument("--check", action="store_true", help="print url, pid, boot id and sha, exit 1 if not running")
     verbs.add_argument("--preflight", action="store_true", help="check config and port, print problems, exit 1 if any")
+    verbs.add_argument("--autostart", choices=("on", "off"), help="start the editor at logon (hidden), or stop doing that")
     args = ap.parse_args(argv[1:])
+    if args.autostart:
+        return launcher.autostart(args.autostart == "on", args.port)
     if args.launch:
         return launcher.launch(args.port, open_browser=not args.no_browser)
     if args.stop:

@@ -208,3 +208,17 @@ def stop(port, owner_of=port_owner, info_of=build_info, kill=_kill, log=_log):
         return 1
     log(f"stopped DoraDeck on port {port} (pid {pid})")
     return 0
+
+
+def autostart(on, port, startup_dir=None, log=_log):
+    """Add or remove the logon script that runs --launch hidden, with no browser tab."""
+    folder = Path(startup_dir or Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Startup")
+    script = folder / "DoraDeck.vbs"
+    if not on:
+        script.unlink(missing_ok=True)
+        log("autostart off")
+        return 0
+    cmd = f'""{_pythonw()}"" ""{SCRIPT}"" --launch --no-browser --port {int(port)}'
+    script.write_text(f'CreateObject("WScript.Shell").Run "{cmd}", 0, False\n', encoding="utf-8")
+    log(f"autostart on: {script}")
+    return 0
