@@ -184,12 +184,17 @@ def plan_id(salt, existing_raw, pv):
     return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()[:32]
 
 
+ROBOT_ONLY_ROUTES = ("/api/apply", "/api/clear-order", "/api/map-switch", "/api/start-clean", "/api/robot-action")
+
+
 def write_block(handler):
     """Why Send is unavailable right now, or None when it would go through."""
     if handler.fixture:
         return "Showing saved data (fixture mode), so nothing can be sent."
     if not handler.transport.ENABLED:
         return "Sending is switched off in this build. Edit and review work; Send waits for the supervised test."
+    if handler.settings.get("allow_writes") is False:
+        return 'Sending is off. To let DoraDeck change the robot, set "allow_writes": true in config/config.json and restart.'
     return None
 
 
@@ -1199,6 +1204,10 @@ class EditHandler(BaseHTTPRequestHandler):
                 self._refuse_post("loopback-only", "This action is only allowed from the PC itself.")
                 return
             self._ui_log(d)
+            return
+        # one door for the opt-in: these routes only exist to reach the robot, so refuse before reading anything
+        if self.settings.get("allow_writes") is False and path in ROBOT_ONLY_ROUTES:
+            self._json(403, {"ok": False, "error": write_block(self)})
             return
         try:
             state = self._state()

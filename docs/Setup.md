@@ -68,7 +68,7 @@ Double-click `scripts/DoraDeck.bat`, or run `python src/doradeck_edit.py --launc
 
 ## 8. Turning sending on (optional, supervised)
 
-Saving in the editor changes the schedule on your real robot. Fixture (demo) mode never sends. The file `config/WRITE_APPROVED` gates only `apply_task`, a single-task function that no screen or command calls; editor saves do not check it. Every other action (rooms, floor, start, dock) asks for a preview and a confirm first. See [Usage.md](Usage.md) and the safety section in the [README](../README.md).
+Saving in the editor changes the schedule on your real robot. Fixture (demo) mode never sends. Sending is off until you set `"allow_writes": true` in `config/config.json`; without it the editor shows and reviews changes but sends nothing. Every other action (rooms, floor, start, dock) asks for a preview and a confirm first. See [Usage.md](Usage.md) and the safety section in the [README](../README.md).
 
 Do the first write as a supervised test: watch the robot, then read the schedule back and check it before relying on it.
 

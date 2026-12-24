@@ -46,6 +46,7 @@ def load_settings(path=CONFIG_PATH):
     """Settings from the JSON config file, with DORA_HA_* env vars taking precedence."""
     s = dict(DEFAULTS)
     s["allowed_cleaning_modes"] = list(DEFAULT_ALLOWED_MODES)
+    s["allow_writes"] = False  # nothing is sent to the robot unless the owner opts in
     p = Path(path)
     if p.exists():
         try:
@@ -58,6 +59,7 @@ def load_settings(path=CONFIG_PATH):
         s["token"] = data.get("ha_token", s["token"])
         s["entity"] = data.get("entity_id", s["entity"])
         s["allowed_cleaning_modes"] = _allowed_modes(data.get("allowed_cleaning_modes"))
+        s["allow_writes"] = data.get("allow_writes") is True  # only a real true, never "true" or 1
         if data.get("ha_device_id"):
             s["device_id"] = data["ha_device_id"]
     s["url"] = os.environ.get("DORA_HA_URL", s["url"]).rstrip("/").replace("//localhost", "//127.0.0.1", 1)  # "localhost" costs about 2 s per call on Windows (IPv6 tried first)

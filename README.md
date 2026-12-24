@@ -6,7 +6,7 @@ Your Dreame robot vacuum on one clear page. DoraDeck is a free, local dashboard 
 
 Status: Active development
 
-Warning: saving in the editor changes the schedule on the real robot. Make the first write a small supervised test, and read the schedule back afterwards.
+Warning: once sending is switched on, saving in the editor changes the schedule on the real robot. Make the first write a small supervised test, and read the schedule back afterwards.
 
 ![DoraDeck week view showing the robot's schedule](assets/schedule.png)
 
@@ -49,7 +49,7 @@ To look around without a robot, run the offline demo: `python src/doradeck_edit.
 
 ## Safety
 
-Saving in the editor changes the schedule on the real robot. Fixture (demo) mode never sends. The file `config/WRITE_APPROVED` gates only `apply_task`, a single-task function that no screen or command calls; editor saves do not check it. Every other robot action (rooms, floor, start, dock) asks for a preview and a confirm first. Read-only use (`parse`, `read`, `check`, `probe`) never writes. Make the first write a small supervised test, and read the result back before relying on it. The full list of safeguards is in [docs/Usage.md](docs/Usage.md).
+Saving in the editor changes the schedule on the real robot. Fixture (demo) mode never sends. Sending is off until you set `"allow_writes": true` in `config/config.json`; without it the editor shows and reviews changes but sends nothing. Every other robot action (rooms, floor, start, dock) asks for a preview and a confirm first. Read-only use (`parse`, `read`, `check`, `probe`) never writes. Make the first write a small supervised test, and read the result back before relying on it. The full list of safeguards is in [docs/Usage.md](docs/Usage.md).
 
 For phone access use only HTTPS `tailscale serve`, never a raw TCP forwarder (a port proxy, `ssh -g -L`, `tailscale serve --tcp`) or Funnel. The server treats a Host of localhost as local, so a forwarded client skips the allowlist and could control the robot.
 
