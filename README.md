@@ -31,16 +31,6 @@ All screenshots here are the built-in demo with made-up rooms, not a real home.
 
 DoraDeck does not talk to the robot or the Dreame cloud itself. It talks to your Home Assistant, and Home Assistant talks to the robot through the community [Tasshack Dreame Vacuum integration](https://github.com/Tasshack/dreame-vacuum). Double-click `scripts/DoraDeck.bat` and the page opens at `http://localhost:8478`, reachable from your own computer only. There is also a read-only command line for quick looks, and an offline demo mode that never touches a robot.
 
-## What makes this difficult
-
-**The schedule is one opaque value.** The robot stores every task in a single string, and a write replaces the whole list. DoraDeck decodes the string field by field, and always rebuilds the full list from the robot's current state before sending, so one edit can never silently drop another task.
-
-**A write could go wrong on real hardware.** Sending is gated in code: a per-launch token, a single-use reviewed plan the server rebuilds itself, a check that the robot's list has not changed since you reviewed it, and a read-back afterwards. Room, floor and start actions need their own single-use confirm.
-
-**The map is not a picture, it is data.** Rooms, areas and the live robot position come from the map the integration exposes. DoraDeck crops and fits it, labels rooms, measures their areas, and uses those to balance the weekly plan by minutes.
-
-**Offline testing has to be real.** Every screen runs against saved fixtures with made-up rooms, and a real browser check fails on any console error, so the UI is exercised without a robot.
-
 ## Get started
 
 You need Python, Home Assistant, and the Tasshack Dreame Vacuum integration installed first. The full walkthrough from nothing to a working page is in [docs/Setup.md](docs/Setup.md). Commands, tabs and reminders are in [docs/Usage.md](docs/Usage.md).
