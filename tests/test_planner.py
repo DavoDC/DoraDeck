@@ -443,3 +443,44 @@ def test_set_room_setting_only_changes_the_named_field_under_the_lock(tmp_path):
     assert tuple(out["Merge room"]) == (0, 2)
     out = pl.set_room_setting("New room", 2, 1, path=path, fallback=pl.EXAMPLE_FILE, only="suction")  # no entry: other stays 1
     assert tuple(out["New room"]) == (2, 1)
+
+
+# ---------------------------------------------------------------- a map drawn mid-clean (other rooms grey)
+
+GREY = (200, 200, 200, 255)
+
+
+def mid_clean():
+    """Room A coloured (being cleaned), room B grey."""
+    def draw(d, im):
+        d.rectangle((50, 50, 150, 200), fill=YELLOW)
+        d.rectangle((160, 50, 300, 200), fill=GREY)
+    return box_attrs(room(1, "A", (48, 48, 152, 202), 1), room(2, "B", (158, 48, 302, 202), 3)), make_png(draw)
+
+
+def test_a_grey_room_is_never_planned_as_zero_square_metres():
+    attrs, png = mid_clean()
+    with pytest.raises(pl.UnmeasuredError, match="B"):
+        pl.analyse(attrs, png, cfg(daily_base=["A"], cleans_per_week={"B": 1}))
+
+
+def test_a_grey_room_takes_its_last_measured_size():
+    attrs, png = mid_clean()
+    out = pl.analyse(attrs, png, cfg(daily_base=["A"], cleans_per_week={"B": 1}), last={"B": 3.2})
+    assert out["areas"]["B"]["m2"] == 3.2
+    assert out["areas"]["B"]["source"] == "last"
+    assert out["areas"]["A"]["source"] == "map"
+
+
+def test_the_editor_saves_full_sizes_and_reuses_them_mid_clean(tmp_path):
+    import doradeck_edit as ed
+    c = cfg(daily_base=["A"], cleans_per_week={"B": 1})
+
+    def full(d, im):
+        d.rectangle((50, 50, 150, 200), fill=YELLOW)
+        d.rectangle((160, 50, 300, 200), fill=GREEN)
+    attrs, grey_png = mid_clean()
+    first = ed.analysed_cached(attrs, make_png(full), c, tmp_path)
+    later = ed.analysed_cached(attrs, grey_png, c, tmp_path)
+    assert later["areas"]["B"]["m2"] == first["areas"]["B"]["m2"]
+    assert later["areas"]["B"]["source"] == "last"

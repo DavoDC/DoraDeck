@@ -414,13 +414,22 @@ def crop_cached(png, layout):
     return got
 
 
-def analysed_cached(cam, png, cfg):
+def analysed_cached(cam, png, cfg, folder=None):
     """planner.analyse, remembered by the image bytes, camera and config so a repeat map request does no measuring."""
-    key = (hashlib.sha1(png).digest(), json.dumps(cam, sort_keys=True, default=str), json.dumps(cfg, sort_keys=True, default=str))
+    try:
+        store = json.loads((folder and _cache_get(folder, "areas.json")) or b"{}")
+    except ValueError:
+        store = {}
+    floor = str((cam or {}).get("map_id"))
+    last = store.get(floor) or {}  # sizes from the last full map of this floor
+    key = (hashlib.sha1(png).digest(), json.dumps(cam, sort_keys=True, default=str), json.dumps(cfg, sort_keys=True, default=str), json.dumps(last, sort_keys=True))
     with _image_cache_lock:
         got = _analyse_cache.get(key)
     if got is None:
-        got = planner.analyse(cam, png, cfg)  # raises when the map cannot be measured: nothing is stored then
+        got = planner.analyse(cam, png, cfg, last=last)  # raises when the map cannot be measured: nothing is stored then
+        fresh = {n: v["m2"] for n, v in got["areas"].items() if v["source"] == "map"}
+        if folder and {**last, **fresh} != last:
+            _cache_put(folder, "areas.json", json.dumps({**store, floor: {**last, **fresh}}).encode("utf-8"))
         with _image_cache_lock:
             if len(_analyse_cache) >= 4:
                 _analyse_cache.clear()
@@ -925,7 +934,7 @@ class EditHandler(BaseHTTPRequestHandler):
         try:  # the room table is a bonus: a planner or config problem must never hide the map
             cfg = self._planner_config()
             live = self._live_table(cam) if key == CURRENT_KEY and not self.fixture else None  # GET only; the robot's own values
-            out["table"] = ec.room_table(cam, analysed_cached(cam, png, cfg), cfg["room_settings"], cfg["cleans_per_week"], cfg["daily_base"], live=live)
+            out["table"] = ec.room_table(cam, analysed_cached(cam, png, cfg, None if self.fixture else self.cache_dir), cfg["room_settings"], cfg["cleans_per_week"], cfg["daily_base"], live=live)
         except Exception as e:
             sys.stderr.write(f"{datetime.now():%H:%M:%S} room table without areas: {type(e).__name__}: {e}\n")
             out["table"] = ec.room_table(cam)
@@ -979,10 +988,12 @@ class EditHandler(BaseHTTPRequestHandler):
         try:
             got = self.map_source()
             cfg = self._planner_config()
-            analysis = planner.analyse(got[0], got[1], cfg)
+            analysis = analysed_cached(got[0], got[1], cfg, None if self.fixture else self.cache_dir)
             out = ec.plan_edit(attrs, (analysis["base"], {d["day"]: d["extras"] for d in analysis["days"]}), cfg["room_settings"])
             out["analysis"] = planner.summary(analysis)
             return out
+        except planner.UnmeasuredError as e:  # no draft at all: the plan file would delete and replace tasks too
+            return {"ok": False, "error": f"No plan made: {e}"}
         except Exception as e:  # any map or config problem falls back to the plan file, plainly
             sys.stderr.write(f"{datetime.now():%H:%M:%S} planner unavailable, using the plan file: {type(e).__name__}: {e}\n")
             if self.fixture:  # the example plan only: dreame_sched's import-time BASE_ROOMS is the owner's real plan
@@ -1059,7 +1070,8 @@ class EditHandler(BaseHTTPRequestHandler):
                 p["stale"] = False
                 self._json(200, p)
             else:
-                self._json(200, self._plan(state.get("attributes", {}) or {}))
+                plan = self._plan(state.get("attributes", {}) or {})
+                self._json(503 if plan.get("ok") is False else 200, plan)
         else:
             self._send(404, "text/plain; charset=utf-8", "not found\n")
 

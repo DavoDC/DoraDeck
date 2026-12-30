@@ -43,6 +43,10 @@ class PlannerError(ValueError):
     pass
 
 
+class UnmeasuredError(PlannerError):
+    """Rooms with a box but no coloured floor: the map is drawn mid-clean, so their size is unknown, not zero."""
+
+
 def _calibration(attrs):
     """(origin, axis x, axis y, units per px x, units per px y): vacuum units to map pixels."""
     try:
@@ -458,8 +462,9 @@ def plan_week(areas, cfg):
             "over_cap": over, "room_minutes": minutes, "exact": not budget["stopped"]}
 
 
-def analyse(attrs, png, cfg):
-    """Areas from the map, then the balanced week. Raises PlannerError when the map cannot be measured."""
+def analyse(attrs, png, cfg, last=None):
+    """Areas from the map, then the balanced week. Raises PlannerError when the map cannot be measured.
+    last = {room name: m2} from an earlier full measurement, used for rooms the map shows grey."""
     measured = measure_areas(attrs, png)
     if not measured:
         raise PlannerError("no rooms could be measured on the map")
@@ -468,6 +473,11 @@ def analyse(attrs, png, cfg):
         v["rough"] = v["px"] and v["seen_m2"] < 0.5 * v["m2"]   # more than half hidden behind map labels
         if n in cfg["area_override_m2"]:
             v["m2"], v["source"] = cfg["area_override_m2"][n], "config"
+        elif v["m2"] < 0.05 * v["bbox_m2"] and n in (last or {}):
+            v["m2"], v["source"], v["rough"] = last[n], "last", False
+    grey = sorted(n for n, v in measured.items() if v["source"] == "map" and v["m2"] < 0.05 * v["bbox_m2"])
+    if grey:
+        raise UnmeasuredError("the map does not show the size of: " + ", ".join(grey) + ". Try again when the robot has finished cleaning.")
     areas = {n: v["m2"] for n, v in measured.items()}
     plan = plan_week(areas, cfg)
     plan["areas"] = measured

@@ -92,7 +92,7 @@ def test_a_zero_unit_camera_on_the_map_path_answers_json_not_500(tmp_path):
 def counted_analyse(monkeypatch):
     calls = []
 
-    def fake(attrs, png, cfg):
+    def fake(attrs, png, cfg, last=None):
         calls.append(1)
         return {"areas": {}}
     monkeypatch.setattr(ed.planner, "analyse", fake)
