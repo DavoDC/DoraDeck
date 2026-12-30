@@ -740,3 +740,24 @@ def test_http_500_history_is_not_cached(dirs, monkeypatch, capsys):
         rc, out, err = run_main(["--json"], capsys)
         assert rc == 0, err
     assert transport.history_gets == 2, transport.methods  # an error is retried on the next run
+
+
+def test_missed_run_warns_when_latest_due_task_has_no_run():
+    got = probe.missed_run([task("13:00", ("Tue",))], [{"start": "2026-12-28 14:00"}], datetime(2026, 12, 29, 13, 45))
+    assert got == "2026-12-29 13:00"
+
+
+def test_missed_run_quiet_when_the_run_is_logged():
+    runs = [{"start": "2026-12-29 13:00"}]
+    assert probe.missed_run([task("13:00", ("Tue",))], runs, datetime(2026, 12, 29, 13, 45)) is None
+
+
+def test_missed_run_waits_out_the_grace_time():
+    runs = [{"start": "2026-12-22 13:00"}]
+    assert probe.missed_run([task("13:00", ("Tue",))], runs, datetime(2026, 12, 29, 13, 10)) is None
+
+
+def test_missed_run_quiet_without_history_or_enabled_tasks():
+    now = datetime(2026, 12, 29, 13, 45)
+    assert probe.missed_run([task("13:00", ("Tue",))], [], now) is None
+    assert probe.missed_run([task(enabled=False)], [{"start": "2026-12-01 13:00"}], now) is None

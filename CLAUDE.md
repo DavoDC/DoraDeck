@@ -37,6 +37,7 @@ A Python CLI plus ONE local web page (port 8478) for a Dreame L40 Plus robot vac
 - A missing action or setting is built into the app (pure function in `edit_core.py`, gated endpoint in `doradeck_edit.py`, UI control in `editor_ui.html`, tests), not a throwaway script.
 - Nothing on the page may show stale values after a write: apply the server's reply at once. Home Assistant lags the robot, so a re-read sooner than 9 s draws old values back. See `docs/DESIGN.md` "Freshness rule".
 - Before calling a number on the page a defect, grep the source for what it counts. "Robot holds N of 10 tasks" is N tasks against the robot's capacity of 10, not a sync gap.
+- A question about the robot's behaviour: run `probe` and read its WARNING line before giving advice.
 
 ## Safety rules
 

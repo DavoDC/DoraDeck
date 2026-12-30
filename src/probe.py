@@ -206,6 +206,28 @@ def next_fire(task, now):
     return None
 
 
+def missed_run(tasks, runs, now, grace=timedelta(minutes=30)):
+    """"YYYY-MM-DD HH:MM" of the latest due task when the history holds no run since, else None.
+
+    A hit means the run failed on the robot, or Home Assistant stopped receiving data."""
+    if not runs:
+        return None
+    since = now - grace - timedelta(days=7)
+    due = []
+    for t in tasks:
+        fire = next_fire(t, since)
+        while fire and fire <= now - grace:
+            due.append(fire)
+            fire = next_fire(t, fire)
+    if not due:
+        return None
+    latest = max(due)
+    newest = max(r["start"] for r in runs)
+    if newest >= (latest - timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M"):
+        return None
+    return latest.strftime("%Y-%m-%d %H:%M")
+
+
 def last_sends(path):
     """{task id: "YYYY-MM-DD HH:MM"} of the latest send that wrote the task, from send-log.log. Missing or garbled lines are skipped."""
     try:
@@ -532,6 +554,9 @@ def render_text(m, raw=False):
     for label in m["not_exposed"]:
         lines.append(f"{label}: not exposed by the integration")
     lines.extend(_history_lines(m))
+    missed = missed_run(m["tasks"], m["last_runs"], datetime.fromisoformat(m["generated_at"]))
+    if missed:
+        lines.append(f"WARNING: no run logged for the {missed} task (robot error, or Home Assistant data is stale)")
     lines.append(f"tasks ({len(m['tasks'])}); s = suction code, c = cycles, per room")
     lines.append("  id  time   days                     state    next fire         last send         rooms")
     for t in m["tasks"]:
