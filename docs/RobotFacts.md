@@ -70,3 +70,13 @@ These facts come from the manufacturer's user manual for the L40 Plus (robot mod
 - `blocked_rooms` is `{room id: reason}`; ids, not names.
 - `cleanup_method` was "Customized cleaning" for all 29 runs, so it tells nothing; `water_tank` was always "Not installed" and `pet` always false.
 - There is no per-run route, room list, suction or water setting, so the app's path view cannot be built from this sensor.
+
+## "Mop detached" with no pads fitted (observed 2026-12-30)
+
+Robot: L40 Plus, firmware 4.3.9_1178 (the app called it the latest). Mop pads had been off since new. All schedules were vacuum only.
+
+- Observed: a 13:00 scheduled run stopped with "Mop detached. Please install it before resuming cleaning." (app log, 2 days). The 14:00 run on the same days went ahead.
+- Observed: Home Assistant's mop pad sensor read "installed" again some hours after a run, then "not installed" at the next run start. On one day this raised `mop_removed`; on another day the same change raised nothing.
+- Not found: a cause, or a setting that turns the check off. A schedule mode change does not apply, as the tasks were already vacuum only.
+- Unverified fixes: fit both pads, leave the robot docked a few minutes, then remove them; restart the robot.
+- Separate issue the same day: Home Assistant had stopped receiving data. Restarting it brought the data back; the integration was also updated from v2.0.3 to v2.0.5.
