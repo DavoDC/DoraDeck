@@ -15,7 +15,7 @@ Warning: once sending is switched on, saving in the editor changes the schedule 
 - **One page for the whole robot.** Status, battery, map, per-room settings, cleaning history and schedule in one local page and a tray icon, instead of hopping between app screens and Home Assistant cards.
 - **See the real schedule.** The robot keeps its schedule as one cryptic string. DoraDeck decodes it into a week with room names, times and next run.
 - **Edit with a safety net.** Add, change or delete tasks in a draft, review the exact difference, then send. If the robot's list changed after you reviewed, nothing is sent.
-- **Plan the week for you.** It measures each room on the robot's map and balances the week by minutes.
+- **Plan the week for you.** It measures each room on the robot's map and balances the week by minutes, with each room set to 1 to 7 cleans a week (Daily included).
 - **Nothing happens by surprise.** Every robot action asks for a preview and a confirm first, and a saved schedule change goes to the real robot.
 - **Free, light and local.** It runs on your own computer and talks only to your own Home Assistant.
 

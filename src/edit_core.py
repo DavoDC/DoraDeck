@@ -335,13 +335,17 @@ def erase_discs(png, discs, pad=2):
 
 
 def plan_edit(attrs, week=None, settings=None):
-    """The weekly plan as a draft: one daily task for the base rooms (13:00, every day) plus one 14:00 task per day that has extra rooms, and deleting every task now on the robot.
-    week = (base rooms, {day: extra rooms}) from the planner; None uses the plan file.
-    settings = {room name: (suction, cycles)}; None uses the plan file's settings. Rooms not listed stay at the robot default."""
+    """The weekly plan as a draft: one 13:00 task per distinct set of early rooms (days that share a set share one task), one 14:00 task per day that has extra rooms, and deleting every task now on the robot.
+    week = (early {day: [rooms]}, extras {day: [rooms]}) from the planner; None uses the plan file (the base rooms every day).
+    settings = {room name: (suction, cycles)}; None uses the plan file's settings. Rooms not listed stay at the robot default.
+    A plan that would leave more than MAX_TASKS tasks on the robot is refused: the result has no adds or deletes, only an error sentence."""
     settings = ds.PLAN_SETTINGS if settings is None else settings
-    base, extras = week if week else (ds.BASE_ROOMS, ds.WEEK_EXTRAS)
+    if week:
+        early, extras = week
+    else:
+        early, extras = {day: list(ds.BASE_ROOMS) for day in DISPLAY_DAYS}, ds.WEEK_EXTRAS
     by_name = {r["name"]: r["id"] for r in rooms_list(attrs)}
-    needed = set(base) | {n for ex in extras.values() for n in ex}
+    needed = {n for names in early.values() for n in names} | {n for ex in extras.values() for n in ex}
     missing = sorted(needed - set(by_name))
     if missing:
         return {"adds": [], "deletes": [], "missing": missing}
@@ -354,9 +358,15 @@ def plan_edit(attrs, week=None, settings=None):
             add["settings"] = planned
         adds.append(add)
 
-    if base:
-        add_task(DISPLAY_DAYS, ds.PLAN_TIME, base)
-        adds[-1]["reason"] = f"plan cleans the base rooms every day at {ds.PLAN_TIME}"
+    early_sets = {}   # sorted room names -> (rooms in their first order, days that clean exactly these rooms at PLAN_TIME)
+    for day in DISPLAY_DAYS:
+        names = list(early.get(day) or [])
+        if names:
+            early_sets.setdefault(tuple(sorted(names)), (names, []))[1].append(day)
+    for names, days in early_sets.values():
+        add_task(days, ds.PLAN_TIME, names)
+        when = "every day" if len(days) == len(DISPLAY_DAYS) else ", ".join(days)
+        adds[-1]["reason"] = f"plan cleans these rooms on {when} at {ds.PLAN_TIME}"
     for day in DISPLAY_DAYS:
         if extras.get(day):
             add_task([day], ds.EXTRA_TIME, list(extras[day]))
@@ -390,6 +400,10 @@ def plan_edit(attrs, week=None, settings=None):
             unknown.append({"id": t["id"], "time": t["time"], "days": _days(t),
                             "global": t["options"] is None, "room_names": _task_room_names(t, names_for_map(learn_attrs(empty_store(), attrs), t["map_id"]) or names),
                             "reason": "not in the plan"})
+    total = len(adds) + len(unknown)   # every planned task, plus the tasks the plan does not know and keeps
+    if total > MAX_TASKS:
+        return {"adds": [], "deletes": [], "missing": [],
+                "error": f"The plan needs {total} tasks on the robot, and the robot holds at most {MAX_TASKS}. Remove {total - MAX_TASKS} of your other tasks first."}
     return {"adds": fresh, "deletes": sorted(deletes), "delete_reasons": reasons, "unknown": unknown, "missing": []}
 
 

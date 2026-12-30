@@ -4,6 +4,7 @@ import io
 import itertools
 import json
 import threading
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -140,15 +141,15 @@ def test_the_example_config_loads():
     assert c["daily_base"] and c["min_per_m2"] > 0
 
 
-def test_weekly_accepts_daily_seven_and_the_two_real_counts_only():
-    for ok in (1, 2, 7):
+def test_weekly_accepts_one_to_seven_and_nothing_else():
+    for ok in (1, 2, 3, 4, 5, 6, 7):
         assert pl.validate_config({"cleans_per_week": {"A": ok}})["cleans_per_week"]["A"] == ok
-    for bad in (0, 3, True, "2"):
+    for bad in (0, 8, True, "2", 2.0):
         with pytest.raises(pl.PlannerError):
             pl.validate_config({"cleans_per_week": {"A": bad}})
 
 
-@pytest.mark.parametrize("bad", [{"min_per_m2": 0}, {"cleans_per_week": {"A": 3}}, {"pinned_days": {"A": ["Funday"]}},
+@pytest.mark.parametrize("bad", [{"min_per_m2": 0}, {"cleans_per_week": {"A": 8}}, {"pinned_days": {"A": ["Funday"]}},
                                  {"double_gaps": [9]}, {"area_override_m2": {"A": -1}}])
 def test_bad_config_is_refused(bad):
     with pytest.raises(pl.PlannerError):
@@ -205,13 +206,13 @@ def test_a_daily_seven_room_lands_on_every_allowed_day_and_two_and_one_stay_put(
     p = pl.plan_week(AREAS, c)
     day_of = {}
     for d in p["days"]:
-        for r in d["extras"]:
+        for r in d["early"] + d["extras"]:
             day_of.setdefault(r, []).append(d["day"])
     assert day_of["Zone Q"] == list(pl.DAYS)
     assert len(day_of["Zone O"]) == 2 and len(day_of["Zone I"]) == 1
     c2 = cfg(daily_base=["Zone A"], cleans_per_week={"Zone Q": 7}, forbidden_days={"Zone Q": ["Sun"]})
     p2 = pl.plan_week(AREAS, c2)
-    lounge = [d["day"] for d in p2["days"] if "Zone Q" in d["extras"]]
+    lounge = [d["day"] for d in p2["days"] if "Zone Q" in d["early"] + d["extras"]]
     assert lounge == [d for d in pl.DAYS if d != "Sun"]
 
 
@@ -267,6 +268,84 @@ def test_a_room_that_can_go_nowhere_is_a_clear_error():
 def test_the_plan_is_deterministic():
     c = cfg(daily_base=["Zone A"], cleans_per_week={"Zone Q": 2})
     assert pl.plan_week(AREAS, c) == pl.plan_week(AREAS, c)
+
+
+def test_a_plan_over_the_robot_limit_is_a_503_with_the_count(tmp_path, monkeypatch):
+    import edit_core as ec
+    c = tmp_path / "planner.json"
+    c.write_text(json.dumps({"daily_base": ["Zone A", "Zone D"]}))
+    monkeypatch.setattr(ed, "EXAMPLE_PLANNER", c)
+    over = {"error": "The robot holds at most 10 tasks and this plan needs 12. Remove 2 first.", "adds": [], "deletes": [], "missing": []}
+    monkeypatch.setattr(ec, "plan_edit", lambda *a, **k: over)
+    attrs, png = fixture_map()
+    s = serve(tmp_path, lambda: (attrs, png))
+    port = s.server_address[1]
+    try:
+        try:
+            urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/api/plan", headers={"Host": f"localhost:{port}"}), timeout=5)
+            status, body = 200, {}
+        except urllib.error.HTTPError as e:
+            status, body = e.code, json.loads(e.read())
+    finally:
+        s.shutdown(), s.server_close()
+    assert status == 503 and body["ok"] is False and "12" in body["error"]
+
+
+def _adjacent(days):
+    """Circularly adjacent pairs among a set of day indexes (Sun and Mon count as adjacent)."""
+    s = set(days)
+    return sum(1 for a in s if (a + 1) % 7 in s)
+
+
+def _early_days(p, room):
+    return [d["day"] for d in p["days"] if room in d["early"]]
+
+
+def test_day_options_for_three_to_six_have_the_fewest_adjacent_pairs():
+    c = cfg()
+    assert all(_adjacent(o) == 0 for o in pl._day_options("X", c, 3)) and pl._day_options("X", c, 3)
+    assert all(_adjacent(o) == 1 for o in pl._day_options("X", c, 4))
+    assert all(_adjacent(o) == 3 for o in pl._day_options("X", c, 5))
+    assert all(_adjacent(o) == 5 for o in pl._day_options("X", c, 6))
+
+
+def test_day_options_for_three_to_six_honour_pins_and_forbidden_days():
+    c = cfg(pinned_days={"X": ["Wed"]}, forbidden_days={"X": ["Sun"]})
+    for n in (3, 4, 5, 6):
+        opts = pl._day_options("X", c, n)
+        assert opts and all(2 in o and 6 not in o and len(o) == n for o in opts)
+
+
+def test_a_four_day_room_and_a_three_day_room_land_on_disjoint_days():
+    c = cfg(daily_base=["Zone A"], cleans_per_week={"Zone Q": 4, "Zone O": 3})
+    p = pl.plan_week(AREAS, c)
+    four, three = set(_early_days(p, "Zone Q")), set(_early_days(p, "Zone O"))
+    assert len(four) == 4 and len(three) == 3 and not (four & three)
+    idx = {d: i for i, d in enumerate(pl.DAYS)}
+    assert _adjacent({idx[d] for d in four}) == 1 and _adjacent({idx[d] for d in three}) == 0
+
+
+def test_a_saved_per_week_beats_daily_base():
+    p = pl.plan_week(AREAS, cfg(daily_base=["Zone A"], cleans_per_week={"Zone A": 4}))
+    assert len(_early_days(p, "Zone A")) == 4 and "Zone A" not in p["base"] and p["base_minutes"] == 0
+    assert all("Zone A" not in d["extras"] for d in p["days"])
+    for saved in (1, 2):
+        p = pl.plan_week(AREAS, cfg(daily_base=["Zone A"], cleans_per_week={"Zone A": saved}))
+        assert _early_days(p, "Zone A") == [] and p["base"] == []
+        assert sum("Zone A" in d["extras"] for d in p["days"]) == saved
+
+
+def test_a_daily_base_room_with_no_saved_count_is_early_every_day():
+    p = pl.plan_week(AREAS, cfg(daily_base=["Zone A"]))
+    assert p["base"] == ["Zone A"] and len(_early_days(p, "Zone A")) == 7
+    assert all("Zone A" not in d["extras"] for d in p["days"])
+
+
+def test_summary_day_rooms_are_early_then_extras():
+    p = dict(pl.plan_week(AREAS, cfg(daily_base=["Zone A"], cleans_per_week={"Zone Q": 4, "Zone O": 2})), areas={})
+    s = pl.summary(p)
+    for got, day in zip(s["days"], p["days"]):
+        assert got["rooms"] == day["early"] + day["extras"]
 
 
 def test_a_config_area_override_wins_over_the_map():

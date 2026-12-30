@@ -1029,19 +1029,22 @@ class EditHandler(BaseHTTPRequestHandler):
             got = self.map_source()
             cfg = self._planner_config()
             analysis = self._analysed(got[0], got[1], cfg)
-            out = ec.plan_edit(attrs, (analysis["base"], {d["day"]: d["extras"] for d in analysis["days"]}), cfg["room_settings"])
+            early = {d["day"]: d["early"] for d in analysis["days"]}
+            out = ec.plan_edit(attrs, (early, {d["day"]: d["extras"] for d in analysis["days"]}), cfg["room_settings"])
             out["analysis"] = planner.summary(analysis)
-            return out
         except planner.UnmeasuredError as e:  # no draft at all: the plan file would delete and replace tasks too
             return {"ok": False, "error": f"No plan made: {e}"}
         except Exception as e:  # any map or config problem falls back to the plan file, plainly
             sys.stderr.write(f"{datetime.now():%H:%M:%S} planner unavailable, using the plan file: {type(e).__name__}: {e}\n")
             if self.fixture:  # the example plan only: dreame_sched's import-time BASE_ROOMS is the owner's real plan
-                out = ec.plan_edit(attrs, ds.load_plan(EXAMPLE_PLAN), ds.load_plan_settings(EXAMPLE_PLAN))
+                base, extras = ds.load_plan(EXAMPLE_PLAN)
+                out = ec.plan_edit(attrs, ({day: list(base) for day in ec.DISPLAY_DAYS}, extras), ds.load_plan_settings(EXAMPLE_PLAN))
             else:
                 out = ec.plan_edit(attrs)
             out["analysis"] = None
-            return out
+        if out.get("error"):  # over the robot's task limit: no draft, so the page shows the reason and sends nothing
+            return {"ok": False, "error": out["error"]}
+        return out
 
     def _token_missing(self):
         """ha_get exits when no Home Assistant token is set: a plain JSON 503 from any request that reads Home Assistant."""

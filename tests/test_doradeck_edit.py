@@ -1611,7 +1611,7 @@ def test_room_edit_weekly_accepts_daily_seven_and_refuses_three(tmp_path, monkey
         status, _, out = call(s, "POST", "/api/room-edit", {"room": "Zone A", "field": "weekly", "value": 7}, {"X-CSRF": tok})
         assert status == 200 and json.loads(out)["ok"] is True and json.loads(out)["weekly"] == 7
         assert json.loads(path.read_text("utf-8"))["cleans_per_week"]["Zone A"] == 7
-        status, _, out = call(s, "POST", "/api/room-edit", {"room": "Zone A", "field": "weekly", "value": 3}, {"X-CSRF": tok})
+        status, _, out = call(s, "POST", "/api/room-edit", {"room": "Zone A", "field": "weekly", "value": 8}, {"X-CSRF": tok})
         assert status == 400
     finally:
         s.shutdown()

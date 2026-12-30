@@ -13,6 +13,7 @@ CLI: python src/planner.py areas|plan [--cache data/cache]
 import argparse
 import hashlib
 import io
+import itertools
 import json
 import math
 import sys
@@ -266,7 +267,7 @@ def set_room_setting(name, suction, cycles, path=None, fallback=None, backup_dir
 
 
 def set_weekly(name, times, path=None, fallback=None, backup_dir=None):
-    """Save how many times a week one room is cleaned (1 or 2, local to this app, nothing goes to the robot). None removes it (once a week)."""
+    """Save how many times a week one room is cleaned (1 to 7, 7 is Daily; local to this app, nothing goes to the robot). None removes it (once a week)."""
     import shutil
     p = Path(path or PLANNER_FILE)
     with _PLAN_LOCK:
@@ -289,9 +290,9 @@ def set_weekly(name, times, path=None, fallback=None, backup_dir=None):
 
 
 def _per_week(name, v):
-    """Per week is 1, 2, or 7 (Daily). Real ints only: True and "2" are refused, not coerced."""
-    if isinstance(v, bool) or not isinstance(v, int) or v not in (1, 2, 7):
-        raise PlannerError(f"cleans_per_week for {name} must be 1, 2 or 7 (Daily), got {v!r}")
+    """Per week is a whole number from 1 to 7 (7 is Daily). Real ints only: True and "2" are refused, not coerced."""
+    if isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= 7:
+        raise PlannerError(f"cleans_per_week for {name} must be a whole number from 1 to 7 (7 is Daily), got {v!r}")
     return v
 
 
@@ -361,8 +362,16 @@ def room_minutes(name, m2, cfg):
     return round(m2 * per + cfg["overhead_min"].get(name, 0.0), 1)
 
 
+def _adjacent(days):
+    """Circularly adjacent pairs among a set of day indexes: Sun (6) and Mon (0) are adjacent."""
+    s = set(days)
+    return sum(1 for a in s if (a + 1) % 7 in s)
+
+
 def _day_options(name, cfg, cleans):
-    """Day index choices for one room: tuples of day indexes honouring pins, forbidden days and spacing."""
+    """Day index choices for one room: tuples of day indexes honouring pins and forbidden days.
+    1 is one day. 2 is a pair spaced by double_gaps. 3 to 6 are every set of that size with the fewest adjacent days
+    (none for 3, one for 4, three for 5, five for 6, before any restriction). 7 (Daily) is every allowed day."""
     pins = [DAYS.index(d) for d in cfg["pinned_days"].get(name, [])]
     banned = {DAYS.index(d) for d in cfg["forbidden_days"].get(name, [])}
     allowed = [d for d in range(7) if d not in banned]
@@ -370,6 +379,12 @@ def _day_options(name, cfg, cleans):
         return [tuple(allowed)] if allowed else []
     if cleans == 1:
         return [(d,) for d in (pins or allowed) if d not in banned]
+    if cleans in (3, 4, 5, 6):
+        sets = [c for c in itertools.combinations(allowed, cleans) if set(pins) <= set(c)]
+        if not sets:
+            return []
+        fewest = min(_adjacent(c) for c in sets)
+        return [c for c in sets if _adjacent(c) == fewest]
     pairs = set()
     for a in range(7):
         for g in cfg["double_gaps"]:
@@ -381,25 +396,14 @@ def _day_options(name, cfg, cleans):
     return sorted(pairs)
 
 
-def plan_week(areas, cfg):
-    """Balance the week. areas: {room: m2}. Returns {"days": [{day, rooms, base, minutes}], ...}."""
-    base = [r for r in cfg["daily_base"] if r in areas]
-    missing = [r for r in cfg["daily_base"] if r not in areas]
-    skip = set(cfg["skip_rooms"]) | set(base)
-    minutes = {r: room_minutes(r, a, cfg) for r, a in areas.items()}
-    base_min = sum(minutes[r] for r in base)
-    items = []
-    for r in sorted(areas, key=lambda r: -minutes[r]):
-        if r in skip:
-            continue
-        cleans = cfg["cleans_per_week"].get(r, 1)
-        opts = _day_options(r, cfg, cleans)
-        if not opts:
-            raise PlannerError(f"no allowed day for {r}")
-        items.append((r, minutes[r], opts))
-    items.sort(key=lambda it: -it[1] * len(it[2][0]))   # biggest weekly load first: tightest pruning
+def _balance(items, start):
+    """Best day choice for each item, minimising (longest day, sum of squares) of the loads that begin at start.
+    items: [(name, minutes, options)], already in the order to search. Returns (one day tuple per item, exact).
+    exact is False when NODE_BUDGET stopped the search and the best plan so far is returned."""
+    if not items:
+        return [], True
     best = {"key": (math.inf, math.inf), "assign": None}
-    loads = [base_min] * 7
+    loads = list(start)
     chosen = []
 
     def lower(rem):
@@ -417,7 +421,7 @@ def plan_week(areas, cfg):
             loads[d] += m
         chosen.append(pick)
     best["key"], best["assign"] = (round(max(loads), 6), round(sum(x * x for x in loads), 6)), list(chosen)
-    loads[:] = [base_min] * 7
+    loads[:] = list(start)
     chosen.clear()
     budget = {"nodes": 0, "stopped": False}
 
@@ -445,21 +449,59 @@ def plan_week(areas, cfg):
                 loads[d] -= m
 
     dfs(0)
-    if best["assign"] is None:
-        raise PlannerError("no plan found")
-    per_day = [[] for _ in range(7)]
-    for (name, _, _), days in zip(items, best["assign"]):
+    return best["assign"], not budget["stopped"]
+
+
+def _loads(items, assign, start):
+    """The day loads after the chosen days of each item are added to start."""
+    out = list(start)
+    for (_, m, _), days in zip(items, assign):
         for d in days:
-            per_day[d].append(name)
-    final = [base_min] * 7
-    for (name, m, _), days in zip(items, best["assign"]):
+            out[d] += m
+    return out
+
+
+def plan_week(areas, cfg):
+    """Balance the week. areas: {room: m2}. Returns {"days": [{day, early, extras, minutes}], "base", ...}.
+    early = the 13:00 rooms: a saved Per week of 3 or more (7 included), and a daily base room with no saved count (every day).
+    A saved count always wins over daily_base. They are placed first, on their own loads only.
+    extras = the 14:00 rooms (Per week 1 or 2), balanced on top of the early loads.
+    base = the rooms early on all seven days."""
+    saved = cfg["cleans_per_week"]
+    minutes = {r: room_minutes(r, a, cfg) for r, a in areas.items()}
+    early_items, extra_items = [], []
+    for r in sorted(areas, key=lambda r: -minutes[r]):
+        if r in cfg["daily_base"] and r not in saved:
+            early_items.append((r, minutes[r], [tuple(range(7))]))   # no saved count: every day, as before
+            continue
+        if r in cfg["skip_rooms"]:
+            continue
+        cleans = saved.get(r, 1)
+        opts = _day_options(r, cfg, cleans)
+        if not opts:
+            raise PlannerError(f"no allowed day for {r}")
+        (early_items if cleans >= 3 else extra_items).append((r, minutes[r], opts))
+    early_items.sort(key=lambda it: -it[1] * len(it[2][0]))   # biggest weekly load first: tightest pruning
+    extra_items.sort(key=lambda it: -it[1] * len(it[2][0]))
+    early_assign, early_exact = _balance(early_items, [0.0] * 7)
+    early_loads = _loads(early_items, early_assign, [0.0] * 7)
+    extra_assign, extra_exact = _balance(extra_items, early_loads)
+    final = _loads(extra_items, extra_assign, early_loads)
+    early_by_day, extras_by_day = [[] for _ in range(7)], [[] for _ in range(7)]
+    for (name, _, _), days in zip(early_items, early_assign):
         for d in days:
-            final[d] += m
-    days_out = [{"day": DAYS[d], "extras": per_day[d], "minutes": round(final[d], 1)} for d in range(7)]
+            early_by_day[d].append(name)
+    for (name, _, _), days in zip(extra_items, extra_assign):
+        for d in days:
+            extras_by_day[d].append(name)
+    every_day = [name for (name, _, _), days in zip(early_items, early_assign) if len(days) == 7]
+    base = [r for r in cfg["daily_base"] if r in every_day] + [r for r in every_day if r not in cfg["daily_base"]]
+    missing = [r for r in cfg["daily_base"] if r not in areas]
+    days_out = [{"day": DAYS[d], "early": early_by_day[d], "extras": extras_by_day[d], "minutes": round(final[d], 1)} for d in range(7)]
     over = [x["day"] for x in days_out if x["minutes"] > cfg["day_cap_min"]]
-    return {"base": base, "base_minutes": round(base_min, 1), "missing_base": missing, "days": days_out,
+    return {"base": base, "base_minutes": round(sum(minutes[r] for r in base), 1), "missing_base": missing, "days": days_out,
             "week_minutes": round(sum(final), 1), "longest": round(max(final), 1), "shortest": round(min(final), 1),
-            "over_cap": over, "room_minutes": minutes, "exact": not budget["stopped"]}
+            "over_cap": over, "room_minutes": minutes, "exact": early_exact and extra_exact}
 
 
 def analyse(attrs, png, cfg, last=None):
@@ -486,7 +528,7 @@ def analyse(attrs, png, cfg, last=None):
 
 def summary(plan):
     """The small view of an analysis the page needs: minutes per day, week totals, rooms whose area is rough."""
-    return {"days": [{"day": d["day"], "minutes": d["minutes"], "rooms": plan["base"] + d["extras"]} for d in plan["days"]],
+    return {"days": [{"day": d["day"], "minutes": d["minutes"], "rooms": d["early"] + d["extras"]} for d in plan["days"]],
             "week_minutes": plan["week_minutes"], "longest": plan["longest"], "shortest": plan["shortest"],
             "over_cap": plan["over_cap"], "missing_base": plan["missing_base"],
             "rough": sorted(n for n, v in plan["areas"].items() if v.get("rough"))}
@@ -525,7 +567,7 @@ def main(argv=None):
             p = analyse(attrs, png, cfg)
             print("base:", ", ".join(p["base"]), f'({p["base_minutes"]} min)')
             for d in p["days"]:
-                print(f'{d["day"]}  {d["minutes"]:5.1f} min  + {", ".join(d["extras"]) or "-"}')
+                print(f'{d["day"]}  {d["minutes"]:5.1f} min  13:00 {", ".join(d["early"]) or "-"}  14:00 {", ".join(d["extras"]) or "-"}')
             print(f'week {p["week_minutes"]} min, longest {p["longest"]}, shortest {p["shortest"]}')
     except (OSError, ValueError, KeyError, TypeError, ZeroDivisionError) as e:
         sys.stderr.write(f"planner: {type(e).__name__}: {e}\n")

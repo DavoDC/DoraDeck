@@ -49,11 +49,50 @@ def test_rooms_list_unknown_selected_map_falls_back_deduped():
 
 
 def test_plan_edit_by_name_resolves_ids_from_selected_map_only():
-    r = ec.plan_edit(TWO_MAPS, week=(["Zone D"], {}), settings={})
+    r = ec.plan_edit(TWO_MAPS, week=(_every_day(["Zone D"]), {}), settings={})
     assert r["missing"] == []
     assert r["adds"][0]["rooms"] == [3]
-    r = ec.plan_edit(TWO_MAPS, week=(["Zone A"], {}), settings={})
+    r = ec.plan_edit(TWO_MAPS, week=(_every_day(["Zone A"]), {}), settings={})
     assert r["missing"] == ["Zone A"]
+
+
+def _every_day(rooms):
+    return {d: list(rooms) for d in ec.DISPLAY_DAYS}
+
+
+def test_plan_edit_makes_one_1300_task_per_distinct_early_room_set():
+    early = {d: ["Zone D"] for d in ("Mon", "Tue", "Wed", "Thu")}
+    early.update({d: ["Zone B"] for d in ("Fri", "Sat", "Sun")})
+    r = ec.plan_edit(ATTRS, week=(early, {"Wed": ["Zone C"]}), settings={})
+    early_adds = [a for a in r["adds"] if a["time"] == ec.ds.PLAN_TIME]
+    assert [a["days"] for a in early_adds] == [["Mon", "Tue", "Wed", "Thu"], ["Fri", "Sat", "Sun"]]
+    assert [a["rooms"] for a in early_adds] == [[11], [9]]
+    extra = [a for a in r["adds"] if a["time"] == ec.ds.EXTRA_TIME]
+    assert [(a["days"], a["rooms"]) for a in extra] == [(["Wed"], [10])]
+    assert "error" not in r
+
+
+def _hand_made_tasks(n):
+    return [dict(HAND_MADE, id=100 + i) for i in range(n)]
+
+
+def test_a_plan_that_would_hold_more_than_ten_tasks_is_refused_with_the_count():
+    attrs = copy.deepcopy(ATTRS)
+    attrs["schedule"] = attrs["schedule"] + _hand_made_tasks(9)   # 9 kept tasks the plan does not know
+    early = {d: ["Zone D"] for d in ("Mon", "Tue", "Wed", "Thu")}
+    early.update({d: ["Zone B"] for d in ("Fri", "Sat", "Sun")})
+    r = ec.plan_edit(attrs, week=(early, {"Wed": ["Zone C"]}), settings={})
+    assert r["adds"] == [] and r["deletes"] == [] and r["missing"] == []
+    assert "12" in r["error"] and str(ec.MAX_TASKS) in r["error"]
+
+
+def test_exactly_the_robot_limit_is_allowed():
+    attrs = copy.deepcopy(ATTRS)
+    attrs["schedule"] = attrs["schedule"] + _hand_made_tasks(7)   # 3 planned + 7 kept = 10
+    early = {d: ["Zone D"] for d in ("Mon", "Tue", "Wed", "Thu")}
+    early.update({d: ["Zone B"] for d in ("Fri", "Sat", "Sun")})
+    r = ec.plan_edit(attrs, week=(early, {"Wed": ["Zone C"]}), settings={})
+    assert "error" not in r
 
 
 def test_next_ids_skips_used_and_counts_up():
@@ -579,7 +618,7 @@ def test_set_weekly_saves_validates_and_backs_up(tmp_path):
     assert json.loads(f.read_text(encoding="utf-8"))["cleans_per_week"]["Zone L"] == 2
     assert list((tmp_path / "bk").glob("planner-*.json"))
     with pytest.raises(planner.PlannerError):
-        planner.set_weekly("Zone L", 3, path=f, backup_dir=tmp_path / "bk")
+        planner.set_weekly("Zone L", 8, path=f, backup_dir=tmp_path / "bk")
     assert json.loads(f.read_text(encoding="utf-8"))["cleans_per_week"]["Zone L"] == 2  # a refused value writes nothing
     assert "Zone L" not in planner.set_weekly("Zone L", None, path=f)
 
