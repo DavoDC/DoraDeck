@@ -177,3 +177,26 @@ def test_a_corrupt_or_deleted_floor_picture_is_rewritten(tmp_path):
     (cache / "floor-zone-m.png").unlink()
     _save_floor(cache)
     assert (cache / "floor-zone-m.png").read_bytes() == PNG_HEADER
+
+
+def test_the_table_keeps_saved_settings_when_rooms_cannot_be_measured(tmp_path, monkeypatch):
+    name = next(iter(CAMERA["rooms"].values()))["name"]
+    cfg = dict(CFG, daily_base=[name], cleans_per_week={}, room_settings={name: (2, 1)})
+
+    def grey(*a, **k):
+        raise ed.planner.UnmeasuredError("grey")
+    monkeypatch.setattr(ed, "analysed_cached", grey)
+    monkeypatch.setattr(ed.EditHandler, "_planner_config", lambda self: cfg)
+    srv = ed.make_server("127.0.0.1", 0, SETTINGS, None, transport=FakeTransport(True), snapshot_dir=tmp_path, log_dir=tmp_path,
+                         map_source=lambda: (CAMERA, _real_png()),
+                         maps_source=lambda: [{"key": "current", "name": "MapA", "active": True}],
+                         saved_source=None, cache_dir=tmp_path / "cache")
+    threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+    try:
+        req = urllib.request.Request(f"http://127.0.0.1:{srv.server_address[1]}/api/map", headers={"Host": f"localhost:{srv.server_address[1]}"})
+        with urllib.request.urlopen(req, timeout=5) as r:
+            row = next(x for x in json.loads(r.read())["table"] if x["name"] == name)
+        assert row["daily"] is True and row["weekly"] == 7 and row["cycles"] == 1 and row["m2"] is None
+    finally:
+        srv.shutdown()
+        srv.server_close()

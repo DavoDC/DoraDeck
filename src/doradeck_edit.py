@@ -934,9 +934,14 @@ class EditHandler(BaseHTTPRequestHandler):
         try:  # the room table is a bonus: a planner or config problem must never hide the map
             cfg = self._planner_config()
             live = self._live_table(cam) if key == CURRENT_KEY and not self.fixture else None  # GET only; the robot's own values
-            out["table"] = ec.room_table(cam, analysed_cached(cam, png, cfg, None if self.fixture else self.cache_dir), cfg["room_settings"], cfg["cleans_per_week"], cfg["daily_base"], live=live)
+            analysis = None
+            try:
+                analysis = analysed_cached(cam, png, cfg, None if self.fixture else self.cache_dir)
+            except Exception as e:  # no areas, but the saved settings still show
+                sys.stderr.write(f"{datetime.now():%H:%M:%S} room table without areas: {type(e).__name__}: {e}\n")
+            out["table"] = ec.room_table(cam, analysis, cfg["room_settings"], cfg["cleans_per_week"], cfg["daily_base"], live=live)
         except Exception as e:
-            sys.stderr.write(f"{datetime.now():%H:%M:%S} room table without areas: {type(e).__name__}: {e}\n")
+            sys.stderr.write(f"{datetime.now():%H:%M:%S} room table without settings: {type(e).__name__}: {e}\n")
             out["table"] = ec.room_table(cam)
         if stale_at:
             out["stale_at"] = stale_at  # the robot gave no layout, so this is the last saved map
