@@ -999,10 +999,12 @@ class EditHandler(BaseHTTPRequestHandler):
         def names(c):
             return {r.get("name") for r in ((c or {}).get("rooms") or {}).values() if r.get("visibility") != "Hidden"}
         try:
-            for entry in self._maps_list():
-                if entry["key"] == CURRENT_KEY:
+            # not _maps_list: the floor list drops the live floor's own saved copy, which is the one wanted here
+            saved = "camera." + self.settings["entity"].split(".", 1)[-1] + "_map_"
+            for eid in sorted(str(x.get("entity_id", "")) for x in self.states_source()):
+                if not eid.startswith(saved):
                     continue
-                other, png = self.saved_source(entry["key"])[:2]
+                other, png = self.saved_source(eid)[:2]
                 if names(other) != names(cam):
                     continue
                 sizes = {n: v["m2"] for n, v in planner.measure_areas(other, png).items() if v["m2"] >= 0.05 * v["bbox_m2"]}

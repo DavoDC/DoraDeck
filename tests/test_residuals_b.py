@@ -212,7 +212,7 @@ def test_grey_rooms_take_their_size_from_the_saved_copy_of_the_floor(tmp_path, m
     monkeypatch.setattr(ed.planner, "measure_areas", lambda a, p: {name: {"m2": 5.0, "bbox_m2": 6.0}})
     monkeypatch.setattr(ed, "_analyse_cache", {})
     handler = SimpleNamespace(cache_dir=tmp_path, fixture=False, saved_source=lambda k: (CAMERA, _real_png()),
-                              _maps_list=lambda: [{"key": "current"}, {"key": "k1"}])
+                              settings={"entity": "vacuum.bot"}, states_source=lambda: [{"entity_id": "camera.bot_map"}, {"entity_id": "camera.bot_map_1"}])
     handler._seed_sizes = lambda cam, folder: ed.EditHandler._seed_sizes(handler, cam, folder)
     got = ed.EditHandler._analysed(handler, CAMERA, _real_png(), CFG)
     assert got["areas"][name]["m2"] == 5.0
