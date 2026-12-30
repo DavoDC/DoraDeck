@@ -187,7 +187,7 @@ def test_the_table_keeps_saved_settings_when_rooms_cannot_be_measured(tmp_path, 
         raise ed.planner.UnmeasuredError("grey")
     monkeypatch.setattr(ed, "analysed_cached", grey)
     monkeypatch.setattr(ed.EditHandler, "_planner_config", lambda self: cfg)
-    srv = ed.make_server("127.0.0.1", 0, SETTINGS, None, transport=FakeTransport(True), snapshot_dir=tmp_path, log_dir=tmp_path,
+    srv = ed.make_server("127.0.0.1", 0, SETTINGS, None, transport=object(), snapshot_dir=tmp_path, log_dir=tmp_path,
                          map_source=lambda: (CAMERA, _real_png()),
                          maps_source=lambda: [{"key": "current", "name": "MapA", "active": True}],
                          saved_source=None, cache_dir=tmp_path / "cache")
@@ -200,3 +200,19 @@ def test_the_table_keeps_saved_settings_when_rooms_cannot_be_measured(tmp_path, 
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_grey_rooms_take_their_size_from_the_saved_copy_of_the_floor(tmp_path, monkeypatch):
+    def fake(attrs, png, cfg, last=None):
+        if not last:
+            raise ed.planner.UnmeasuredError("grey")
+        return {"areas": {n: {"m2": v, "source": "last"} for n, v in last.items()}}
+    name = next(iter(CAMERA["rooms"].values()))["name"]
+    monkeypatch.setattr(ed.planner, "analyse", fake)
+    monkeypatch.setattr(ed.planner, "measure_areas", lambda a, p: {name: {"m2": 5.0, "bbox_m2": 6.0}})
+    monkeypatch.setattr(ed, "_analyse_cache", {})
+    handler = SimpleNamespace(cache_dir=tmp_path, fixture=False, saved_source=lambda k: (CAMERA, _real_png()),
+                              _maps_list=lambda: [{"key": "current"}, {"key": "k1"}])
+    handler._seed_sizes = lambda cam, folder: ed.EditHandler._seed_sizes(handler, cam, folder)
+    got = ed.EditHandler._analysed(handler, CAMERA, _real_png(), CFG)
+    assert got["areas"][name]["m2"] == 5.0

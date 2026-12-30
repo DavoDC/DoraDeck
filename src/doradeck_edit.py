@@ -936,7 +936,7 @@ class EditHandler(BaseHTTPRequestHandler):
             live = self._live_table(cam) if key == CURRENT_KEY and not self.fixture else None  # GET only; the robot's own values
             analysis = None
             try:
-                analysis = analysed_cached(cam, png, cfg, None if self.fixture else self.cache_dir)
+                analysis = self._analysed(cam, png, cfg)
             except Exception as e:  # no areas, but the saved settings still show
                 sys.stderr.write(f"{datetime.now():%H:%M:%S} room table without areas: {type(e).__name__}: {e}\n")
             out["table"] = ec.room_table(cam, analysis, cfg["room_settings"], cfg["cleans_per_week"], cfg["daily_base"], live=live)
@@ -984,6 +984,39 @@ class EditHandler(BaseHTTPRequestHandler):
                 pass
         return cam, png, stale_at
 
+    def _analysed(self, cam, png, cfg):
+        """analysed_cached; when rooms are grey and no size is saved yet, take them from the saved copy of this floor."""
+        folder = None if self.fixture else self.cache_dir
+        try:
+            return analysed_cached(cam, png, cfg, folder)
+        except planner.UnmeasuredError:
+            if not folder or not self._seed_sizes(cam, folder):
+                raise
+            return analysed_cached(cam, png, cfg, folder)
+
+    def _seed_sizes(self, cam, folder):
+        """Save room sizes from a saved floor camera with the same room names: the integration keeps those fully coloured."""
+        def names(c):
+            return {r.get("name") for r in ((c or {}).get("rooms") or {}).values() if r.get("visibility") != "Hidden"}
+        try:
+            for entry in self._maps_list():
+                if entry["key"] == CURRENT_KEY:
+                    continue
+                other, png = self.saved_source(entry["key"])[:2]
+                if names(other) != names(cam):
+                    continue
+                sizes = {n: v["m2"] for n, v in planner.measure_areas(other, png).items() if v["m2"] >= 0.05 * v["bbox_m2"]}
+                try:
+                    store = json.loads(_cache_get(folder, "areas.json") or b"{}")
+                except ValueError:
+                    store = {}
+                floor = str(cam.get("map_id"))
+                _cache_put(folder, "areas.json", json.dumps({**store, floor: {**sizes, **(store.get(floor) or {})}}).encode("utf-8"))
+                return bool(sizes)
+        except Exception as e:  # no saved copy to read: the caller keeps its "not measured" answer
+            sys.stderr.write(f"{datetime.now():%H:%M:%S} saved floor sizes unavailable: {type(e).__name__}: {e}\n")
+        return False
+
     def _planner_config(self):
         """The planner values: the owner's planner.json live, the tracked example in fixture mode."""
         return planner.load_config(path=EXAMPLE_PLANNER if self.fixture else None)
@@ -993,7 +1026,7 @@ class EditHandler(BaseHTTPRequestHandler):
         try:
             got = self.map_source()
             cfg = self._planner_config()
-            analysis = analysed_cached(got[0], got[1], cfg, None if self.fixture else self.cache_dir)
+            analysis = self._analysed(got[0], got[1], cfg)
             out = ec.plan_edit(attrs, (analysis["base"], {d["day"]: d["extras"] for d in analysis["days"]}), cfg["room_settings"])
             out["analysis"] = planner.summary(analysis)
             return out
